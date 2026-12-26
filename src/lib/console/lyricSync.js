@@ -77,9 +77,6 @@ export function setMark(starts, i, t) {
     return out;
 }
 
-// − / + (and dragging a marker): the same, by `d` seconds.
-export const nudge = (starts, i, d) => (isMark(starts[i]) ? setMark(starts, i, starts[i] + d) : starts.slice());
-
 // Recording (Espaço): slide `i` comes in at `t`. Later marks the new one
 // passes are cleared (they would be out of order); earlier ones stay — a
 // mistake on slide 12 never means redoing the song.
@@ -295,14 +292,6 @@ export function firstUnmarkedSlide(firsts, starts, count) {
 export function chunkGroups(count, n, label = "") {
     if (!(n > 0)) return [{ first: 0, label }];
     return Array.from({ length: Math.ceil(count / n) }, (_, k) => ({ first: k * n, label: k === 0 ? label : "" }));
-}
-
-// "Distribuir pelo tempo", one mark per slide: the slides spread evenly, the
-// time on each one's first line, the other lines unmarked.
-export function distributeSlides(firsts, count, total, intro = 0) {
-    const out = Array(Math.max(0, count)).fill(null);
-    distribute((firsts || []).length, total, intro).forEach((t, k) => { if (firsts[k] < count) out[firsts[k]] = t; });
-    return out;
 }
 
 // Several marks moved together (owner 2026-11-11: "arrastar múltiplas

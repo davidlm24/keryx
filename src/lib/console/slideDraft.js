@@ -239,9 +239,10 @@ export function swapEntry(entry, { from, to, cut = null }) {
 
 // A draft kept on this computer by a KERYX up to 0.2.40, which held the marks,
 // the rows, the slides and their seconds apart; its `durations` null: nobody
-// touched them, so they are `seconds`, the ones the page opened with.
+// touched them, so they are `seconds`, the ones the page opened with. 0.2.40 kept
+// the draft, with no place for the repetitions its rows say (`sized`).
 export function draftSaved(d, seconds = null) {
-    if (Array.isArray(d.draft)) return d.draft;
+    if (Array.isArray(d.draft)) return d.draft.map(sized);
     const own = d.durations ?? seconds;
     if (!(d.split > 0)) return draftOf({ lines: d.lineRows, groups: d.groupRows, starts: d.starts, seconds: own });
     const cut = takeLines(cutDraft(draftOf({ lines: d.lineRows, groups: d.groupRows }), d.split), d.starts);

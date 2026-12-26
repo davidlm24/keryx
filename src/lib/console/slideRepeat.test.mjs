@@ -4,18 +4,19 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { slidesFromLyrics } from "../songImport.js";
-import { distributeSlides, startsFromLines, withFollowStarts } from "./lyricSync.js";
+import { startsFromLines, withFollowStarts } from "./lyricSync.js";
 import { syncInputFor, marksPatch } from "./songMarks.js";
-import { draftOf, slideStarts, lineTimes, repeatStarts, againTimes, withStarts, spreadStarts, takeLines, insertSlide, cutDraft, undoneDraft, draftGroups, stopAfter, innerKeys, placeInner } from "./slideDraft.js";
+import { draftOf, slideStarts, lineTimes, repeatStarts, againTimes, withStarts, spreadStarts, takeLines, insertSlide, cutDraft, undoneDraft, draftSaved, draftGroups, stopAfter, innerKeys, placeInner } from "./slideDraft.js";
 import { countOf } from "./slideSource.js";
 import { withCount, timesSung, sized } from "./slideCount.js";
 import { withText, lyricsOf, editText, splitText, joinText, copyText, addText, guessedStarts } from "./slideText.js";
 import { withRepeats } from "./repeatTimes.js";
 import { rankRecordings } from "./lrcPick.js";
-import { shiftMarks } from "./lyricSync.js";
-import { alignedFrom, touchAligned, shiftAligned, nextToCheck, alignBand, hasRep } from "./marksAlign.js";
+import { setMark, shiftMarks } from "./lyricSync.js";
+import { sameRun, alignedFrom, touchAligned, shiftAligned, nextToCheck, alignBand, hasRep } from "./marksAlign.js";
 import { leaveWhy, recWords, recHelp } from "./blankSlide.js";
-import { setTimes, againRead, againWhy, putAgain, dragAgain, recordAgain, shareOut, firstChange, barWord, timesWord, chipWord, repeatNote, repeatWhy, repeatsWords } from "./slideRepeat.js";
+import { editWhy, APART } from "./slideText.js";
+import { setTimes, againRead, againWhy, putAgain, dragAgain, placeSlide, moveSlides, recordAgain, shareOut, firstChange, barWord, timesWord, chipWord, repeatNote, repeatWhy, repeatsWords } from "./slideRepeat.js";
 
 const _ = null;
 const LYRICS = "[Estrofe]\nQuero ver tua glória\nQuero te conhecer\n\n[Refrão]\n[G]Tu és tudo para mim\n//5x\n\n[Final]\nÚltima estrofe";
@@ -51,6 +52,21 @@ test("the count is written under the stanza, in place at the end of a one-line s
     assert.equal(timesSung({ text: "", body: "//2x" }), 0, "a slide with no words does not repeat");
 });
 
+test("a count above another note, or two of them: only the one chosen is left, where it is read", () => {
+    for (const [body, five, once] of [
+        ["Vem\nAmém\n//x2\n//fim", "Vem\nAmém\n//fim\n//5x", "Vem\nAmém\n//fim"],
+        ["Vem Santo //3x\n// 3x", "Vem Santo //5x", "Vem Santo"],
+        ["Vem Santo //3x\n// suave", "Vem Santo\n// suave\n//5x", "Vem Santo\n// suave"],
+        ["a\nb\n//2x\n//3x", "a\nb\n//5x", "a\nb"],
+    ]) {
+        assert.equal(withCount(body, 5), five, body);
+        assert.equal(countOf(five), 5, body);
+        assert.equal(withCount(body, 1), once, body);
+        assert.equal(withCount(five, 1), once, body);
+    }
+    assert.equal(withCount("a // 2x\nb", 1), "a // 2x\nb", "a line's own note stays");
+});
+
 test("Repete: the slide keeps its number and its mark, with one place for each time", () => {
     const draft = open(songOf(LYRICS.replace("\n//5x", "")));
     assert.deepEqual(draft[1].again, []);
@@ -65,6 +81,10 @@ test("Repete: the slide keeps its number and its mark, with one place for each t
     const three = setTimes(five, 1, 3);
     assert.deepEqual(repeatStarts(three.draft), [{ of: 131, again: [139.2, 147.1] }]);
     assert.deepEqual(repeatStarts(undoneDraft(five, three.draft, { text: three })), MARKED.repeat_starts);
+    // A page kept by 0.2.40 with //5x in its rows and no place for the times.
+    const kept = five.map((s) => ({ ...s, again: [] }));
+    assert.equal(draftSaved({ draft: kept })[1].again.length, 4);
+    assert.equal(setTimes(kept, 1, 5).draft[1].again.length, 4);
     const once = setTimes(five, 1, 1).draft;
     assert.deepEqual([repeatStarts(once), /x/.test(lyricsOf(once))], [[], false]);
 });
@@ -160,6 +180,62 @@ test("put, cleared and dragged: only that one moves; the slide's flag takes them
     assert.deepEqual([repeatStarts(off), off[1].again], [[], [_, _, _, _]]);
 });
 
+// Each slide's own time moved in every way the page has: a marked repetition is never lost.
+const marksOf = (draft) => againTimes(draft).map((again) => again.map((v) => v !== null));
+test("a slide moved, or the one after it, stops where a marked repetition would be lost", () => {
+    const song = (again) => open(songOf(LYRICS, [10, _, 20, 60], { repeat_starts: [{ of: 20, again }] }));
+    const d = song([30, 59.9, _, _]);
+    assert.deepEqual(placeSlide(d, 2, 20.1), slideStarts(d), "+ once: no room");
+    assert.deepEqual(placeSlide(d, 2, 50), slideStarts(d), "dragged");
+    assert.deepEqual(placeSlide(d, 2, 15), [10, _, 15, 60], "back there is room");
+    assert.deepEqual(placeSlide(d, 3, 45), slideStarts(d), "the next slide pulled back");
+    const some = song([30, 50, _, _]);
+    assert.deepEqual(placeSlide(some, 2, 99), [10, _, 29.9, 60], "its 3rd time a tenth before the next slide");
+    assert.deepEqual(placeSlide(some, 3, 5), [10, _, 20, 50.1], "a tenth after the 3rd time");
+    assert.deepEqual(placeSlide(withStarts(some, [10, _, 20, _]), 3, 40), [10, _, 20, 50.1], "Aqui too early");
+    assert.deepEqual(placeSlide(some, 2, null), [10, _, _, 60]);
+    assert.deepEqual(moveSlides(some, [2], 20), [10, _, 29.9, 60]);
+    assert.deepEqual(moveSlides(some, [3], -20), [10, _, 20, 50.1]);
+    assert.deepEqual(moveSlides(some, [0, 2], 20), [19.9, _, 29.9, 60]);
+    assert.deepEqual(moveSlides(some, [2, 3], 20), [10, _, 40, 80]);
+    assert.deepEqual(moveSlides(d, [2], 0.1), slideStarts(d));
+    // Times to the hundredth (LRCLIB's), moved together, keep their distances.
+    const lrc = open(songOf(LYRICS, [10, _, 20.05, 60.04], { repeat_starts: [{ of: 20.05, again: [30, 59.97] }] }));
+    for (const by of [0.1, 0.1, -0.1, 3.33]) assert.deepEqual(marksOf(withStarts(lrc, moveSlides(lrc, [2, 3], by))), marksOf(lrc));
+    // With no repetition marked: as it always was.
+    const plain = open(songOf());
+    for (const by of [-300, -7.77, 0.1, 25, 300]) {
+        assert.deepEqual(moveSlides(plain, [2, 3], by), shiftMarks(slideStarts(plain), [2, 3], by));
+        for (const i of [0, 2, 3]) assert.deepEqual(placeSlide(plain, i, 131 + by), setMark(slideStarts(plain), i, 131 + by));
+    }
+    // Whatever the times and the move.
+    let seed = 7;
+    const rnd = (n) => (seed = (seed * 16807) % 2147483647) % n;
+    for (let run = 0; run < 2000; run++) {
+        let t = 0;
+        const next = () => (t += 0.02 + rnd(900) / 100, Math.round(t * 100) / 100);
+        const at = [next(), _, next()];
+        const again = [0, 1, 2, 3].map(() => (rnd(3) ? next() : _));
+        const page = open(songOf(LYRICS, [...at, rnd(5) ? next() : _], { repeat_starts: [{ of: at[2], again }] }));
+        const by = (rnd(4000) - 2000) / 100;
+        const line = [0, 2, 3][rnd(3)];
+        const lines = [[0], [2], [3], [0, 2], [2, 3], [0, 3], [0, 2, 3]][rnd(7)];
+        for (const moved of [placeSlide(page, line, Math.max(0, (slideStarts(page)[line] ?? 30) + by)), moveSlides(page, lines, by)]) {
+            const now = withStarts(page, moved);
+            assert.deepEqual(marksOf(now), marksOf(page), JSON.stringify([slideStarts(page), again, line, lines, by]));
+            const order = moved.filter((v) => v !== null);
+            assert.ok(order.every((v, i) => !i || v > order[i - 1]), "still in order");
+        }
+    }
+});
+
+test("an adjustment is not put over a repetition changed while it ran", () => {
+    const five = open(songOf(LYRICS, undefined, MARKED));
+    const run = (d) => ({ media: "a", lineRows: "x", starts: slideStarts(d), repeats: repeatStarts(d) });
+    assert.equal(sameRun(run(five), run(five)), true);
+    assert.equal(sameRun(run(five), run(putAgain(five, 1, 1, _))), false);
+});
+
 test("recording: the slide, each repetition, then the next slide, and Depois da letra at the end", () => {
     const d = open(songOf());
     assert.deepEqual(stopAfter(d, 0), { slide: 1, row: 0 });
@@ -196,8 +272,7 @@ test("Distribuir: one share per time the slide is sung", () => {
     assert.deepEqual(repeatStarts(d), [{ of: 10, again: [20, 30, 40, 50] }]);
     // Nothing counts (no file, Avanço Não), or a song with none: as it always was.
     const plain = open(songOf(LYRICS.replace("\n//5x", "")));
-    const firsts = draftGroups(plain).map((g) => g.first);
-    assert.deepEqual(shareOut(plain, 3, 200, { from: 5 }), spreadStarts(plain, distributeSlides(firsts, 4, 200, 5)));
+    assert.deepEqual(shareOut(plain, 3, 200, { from: 5 }), spreadStarts(plain, [5, _, 70, 135]));
     assert.deepEqual(slideStarts(shareOut(open(songOf()), 3, 200, { from: 5, repeats: false })), slideStarts(shareOut(plain, 3, 200, { from: 5 })));
     const after = insertSlide(plain, 3, { label: "Solo" });
     assert.deepEqual(slideStarts(shareOut(after, 3, 90, { after: 90 })), [0, _, 30, 60, 90]);
@@ -272,6 +347,8 @@ test("the words", () => {
     assert.equal(repeatNote({ n: 5, counts: false, marked: true }), "As repetições só contam com Avanço: Pelas marcas.");
     assert.match(repeatNote({ n: 5, live: true }), /só com um vídeo ou áudio/);
     assert.equal(repeatWhy({}), "");
-    assert.equal(repeatWhy({ blank: true }), "Um slide sem letra não se repete.");
-    assert.equal(repeatWhy({ rec: true, blank: true }), "Pare de gravar (Esc) para mudar as repetições.");
+    assert.equal(repeatWhy({ blank: true }), "Um slide sem letra não se repete");
+    // One reason for the whole bar.
+    for (const why of [{ rec: true }, { dashed: true }, { apart: true }]) assert.equal(repeatWhy({ ...why, blank: true }), editWhy(why));
+    assert.equal(repeatWhy({ apart: true }), APART);
 });

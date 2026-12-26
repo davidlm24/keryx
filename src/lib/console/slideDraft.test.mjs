@@ -4,7 +4,7 @@
 // (`TODAY` is what SyncView.jsx did with one time per slide on its first line).
 import test from "node:test";
 import assert from "node:assert/strict";
-import { setMark, nudge, recordMark, shiftMarks, distributeSlides, fitMarks, chunkGroups, startsFromLines } from "./lyricSync.js";
+import { setMark, recordMark, shiftMarks, distribute, fitMarks, chunkGroups, startsFromLines } from "./lyricSync.js";
 import { anchorMarks, anchorIndex } from "./lrcPick.js";
 import { cutsPlan } from "./videoCuts.js";
 import { mapMarks } from "./audioAlign.js";
@@ -50,6 +50,7 @@ const PAGES = { "as it was": TODAY, "over the draft": DRAFT };
 
 // [the action, what it does to the slides' times, the times after it]
 const slide = (k) => FIRSTS[k];
+const spread = (total, from) => { const all = distribute(FIRSTS.length, total, from); return Array.from({ length: N }, (x, i) => all[FIRSTS.indexOf(i)] ?? null); };
 const typed = (k, v) => (s) => setMark(s, slide(k), v);
 const ACTIONS = [
     ["nothing", (s) => s, [10, 20, 40, 52]],
@@ -59,13 +60,13 @@ const ACTIONS = [
     ["a time typed on slide 2, or Aqui", typed(1, 28), [10, 28, 40, 52]],
     ["a time typed past the next slide", typed(1, 60), [10, 39.9, 40, 52]],
     ["a time typed before the slide before", typed(1, 3), [10, 10.1, 40, 52]],
-    ["− on slide 2", (s) => nudge(s, slide(1), -0.1), [10, 19.9, 40, 52]],
-    ["+ on slide 4", (s) => nudge(s, slide(3), 0.1), [10, 20, 40, 52.1]],
+    ["− on slide 2", (s) => setMark(s, slide(1), s[slide(1)] - 0.1), [10, 19.9, 40, 52]],
+    ["+ on slide 4", (s) => setMark(s, slide(3), s[slide(3)] + 0.1), [10, 20, 40, 52.1]],
     ["slide 1 dragged to the right", (s) => setMark(s, slide(0), 16.27), [16.3, 20, 40, 52]],
     ["slide 2 dragged over slide 1", (s) => setMark(s, slide(1), 0), [10, 10.1, 40, 52]],
     ["slides 2 and 3 moved together", (s) => shiftMarks(s, [slide(1), slide(2)], 5), [10, 25, 45, 52]],
     ["slides 2 and 3 as far as slide 4 lets them", (s) => shiftMarks(s, [slide(1), slide(2)], 30), [10, 31.9, 51.9, 52]],
-    ["Distribuir", () => distributeSlides(FIRSTS, N, 80, 4), [4, 23, 42, 61]],
+    ["Distribuir", () => spread(80, 4), [4, 23, 42, 61]],
     ["Tirar a marca of slide 2", typed(1, _), [10, _, 40, 52]],
     ["Tirar todas as marcações", (s) => s.map(() => _), [_, _, _, _]],
     ["the video's cuts", () => { const plan = cutsPlan([{ t: 9.1, s: 9 }, { t: 21.3, s: 9 }, { t: 39.7, s: 9 }, { t: 53.5, s: 9 }], 4, { left: 0, right: 80 }); const out = Array(N).fill(_); plan.values.forEach((v, k) => { out[slide(k)] = v; }); return out; }, [9.1, 21.3, 39.7, 53.5]],
@@ -166,7 +167,7 @@ test("a slide moved takes its lines along; the others' stay to the thousandth", 
     const raw = [10, 13, 131.1, 134.2, 138.456, _, 171, _, 180, 182.3];
     const page = open(raw);
     assert.deepEqual(lineTimes(page), [10, 13, 131.1, 134.2, 138.456, _, 171, 180, _, 182.3]);
-    const moved = DRAFT.act(page, (s) => nudge(s, 2, 0.1));
+    const moved = DRAFT.act(page, (s) => setMark(s, 2, s[2] + 0.1));
     assert.deepEqual(lineTimes(moved), [10, 13, 131.2, 134.3, 138.556, _, 171, 180, _, 182.3]);
     const both = DRAFT.act(page, (s) => shiftMarks(s, [2, 6], 2));
     assert.deepEqual(lineTimes(both), [10, 13, 133.1, 136.2, 140.456, _, 173, 180, _, 182.3]);
@@ -300,7 +301,7 @@ test("an old draft whose seconds nobody touched (durations null) keeps the song'
 
 test("Distribuir: the lines inside enter by estimate, the repetitions lose their times", () => {
     const page = open([10, 13, 16.5, _, 30, 34, 50, 54, 58, 70], { repeats: [{ of: 16.5, again: [40, 45] }], seconds: [_, 6, _, _] });
-    const out = spreadStarts(page, distributeSlides(FIRSTS, N, 296));
+    const out = spreadStarts(page, spread(296));
     assert.deepEqual(lineTimes(out), [0, _, 74, _, _, _, 148, 222, _, _], "no distance of the old recording");
     assert.deepEqual([repeatStarts(out), out[1].again, out[1].seconds], [[], [_, _], 6]);
 });

@@ -4131,8 +4131,9 @@ música").
 gold slide is sung N times (Uma vez só · 2x to 6x · Outro…, the bar's last button and the row's right click); no new
 slide, its number and its mark stay, the lyrics say `//5x` under it (in place at the end of a one-line slide). A
 chip under its words and a ring on the lane (no flag, lower, on a line from the slide's mark) for each time after
-the 1st: the chip's ordinal plays from it, its time is typed there, Aqui, ×; a time out of its place is refused
-with the reason. Espaço marks the slide, then each repetition ("Gravando · slide 8 · vez 2 de 5"; ↓ skips to the
+the 1st: the chip's ordinal plays from it, a click on its time opens the field with Aqui and × beside it, inside the
+chip; a time out of its place is refused with the reason, and a slide moved stops where a marked repetition would be
+lost (`placeSlide`, `moveSlides`). Espaço marks the slide, then each repetition ("Gravando · slide 8 · vez 2 de 5"; ↓ skips to the
 next slide), then the next slide. With some marked the others show "≈", by the same rule as on air
 (repeatTimes.js); with none, nothing counts. They count only following a video or playback by its marks (else a
 line says so and the chips hide), move with their slide, snap to no cut and are in no count of slides; Distribuir
@@ -4160,7 +4161,7 @@ ends in, in place of what was picked, Ctrl + Shift adding it: `pickRange` in
 lyricSync.js, tested; owner 2026-12-19); dragging a marker of one of them
 or − / + on one moves them all by the same amount, never out of order
 (`shiftMarks` in lyricSync.js, tested: stops a tenth before the nearest
-mark not moved), a tip saying "+2,4 s · 6 slides", one undo step; Distribuir spreads the slides (`distributeSlides`),
+mark not moved), a tip saying "+2,4 s · 6 slides", one undo step; Distribuir spreads the slides (`shareOut` in slideRepeat.js),
 the lines inside with no time (`spreadStarts`); the
 counters count slides; a finer split that leaves slides with no time
 says "n/m slides marcados" at the end of the strip under the play controls,

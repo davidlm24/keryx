@@ -5,10 +5,11 @@
 // the Palco counts while a file leads (repeatTimes.js: the one rule for the ones
 // with no mark, "≈" here). What the page may do with them and what it says.
 // Pure, tested (slideRepeat.test.mjs); the page is SyncView.jsx. Console only.
-import { snap, distribute, fmtTime, STEP } from "./lyricSync.js";
+import { snap, distribute, fmtTime, setMark, shiftMarks, STEP } from "./lyricSync.js";
 import { repeatTimes } from "./repeatTimes.js";
-import { againTimes, withStarts, spreadStarts, isBlank } from "./slideDraft.js";
+import { againTimes, slideStarts, withStarts, spreadStarts, isBlank } from "./slideDraft.js";
 import { timesSung, withCount, sized } from "./slideCount.js";
+import { editWhy } from "./slideText.js";
 
 const isMark = (v) => Number.isFinite(v);
 const exact = (v) => Math.round(v * 1e6) / 1e6;
@@ -22,7 +23,7 @@ export const MOST_TIMES = 99;
 // already is. Fewer: the last ones lose their times; more come with none.
 export function setTimes(draft, k, n) {
     const s = draft[k];
-    if (!s || typeof s.body !== "string" || Math.max(1, timesSung(s)) === n) return {};
+    if (!s || typeof s.body !== "string" || (Math.max(1, timesSung(s)) === n && s.again.length === n - 1)) return {};
     const slide = sized({ ...s, body: withCount(s.body, n) });
     return { draft: draft.map((x, i) => (i === k ? slide : x)), at: k, was: 1, now: 1, turned: 0 };
 }
@@ -75,6 +76,54 @@ export function dragAgain(draft, k, i, t) {
     return at > lo && at < hi ? putAgain(draft, k, i, at) : draft;
 }
 
+// ---------- The slides moved ----------
+
+// Each slide with a mark: its line, its time and its last marked repetition's
+// (its own time when it has none).
+const spansOf = (draft) => {
+    const times = againTimes(draft);
+    let line = 0;
+    return draft.flatMap((s, k) => { const i = line; line += s.lines.length; return isMark(s.at) ? [{ i, at: s.at, end: times[k].findLast(isMark) ?? s.at }] : []; });
+};
+const repeated = (spans) => spans.some((x) => x.end > x.at);
+const cent = (v) => Math.round(v * 100) / 100;
+
+// The slides' times with the one on line `i` at `t` (setMark), its repetitions
+// going along: no marked repetition is lost to a move, neither its own passing the
+// next slide nor the ones of the slide before. With no room it stays.
+export function placeSlide(draft, i, t) {
+    const starts = slideStarts(draft);
+    const spans = spansOf(draft);
+    if (!isMark(t) || !repeated(spans)) return setMark(starts, i, t);
+    const own = spans.find((x) => x.i === i);
+    const length = own ? own.end - own.at : 0;
+    const lo = spans.findLast((x) => x.i < i)?.end ?? -Infinity;
+    const hi = spans.find((x) => x.i > i)?.at ?? Infinity;
+    const v = snap(Math.max(0, lo + STEP, Math.min(hi - STEP - length, t)));
+    // A tenth away may be less than there is: never pushed the other way.
+    const back = own && Math.sign(v - own.at) !== Math.sign(t - own.at);
+    if (!back && v > lo && v + length < hi) starts[i] = v;
+    return starts;
+}
+
+// Several of them moved together (shiftMarks), as far as that goes.
+export function moveSlides(draft, lines, delta) {
+    const starts = slideStarts(draft);
+    const spans = spansOf(draft);
+    if (!repeated(spans)) return shiftMarks(starts, lines, delta);
+    const set = new Set(lines);
+    let far = Math.abs(delta);
+    spans.forEach((x, k) => {
+        if (!set.has(x.i)) return;
+        const next = delta > 0 ? spans[k + 1] : spans[k - 1];
+        if (!next && delta < 0) far = Math.min(far, x.at);
+        if (next && !set.has(next.i)) far = Math.min(far, (delta > 0 ? next.at - x.end : x.at - next.end) - STEP);
+    });
+    // By whole tenths, not each one to its own tenth: the distances stay.
+    const by = Math.floor(far / STEP + 1e-6) * STEP * Math.sign(delta);
+    return far > 0 ? starts.map((v, i) => (set.has(i) && isMark(v) ? cent(v + by) : v)) : starts;
+}
+
 // Recording: repetition `i` begins at `t`. What the recording passed goes, as when
 // a slide is recorded (recordMark): its own later ones and the next slides' marks.
 export function recordAgain(draft, k, i, t) {
@@ -121,11 +170,8 @@ export const chipWord = (at, guess = null) => (isMark(at) ? secs(at) : isMark(gu
 // The one line under the chips ("" when some have a time): why nothing counts.
 export const repeatNote = ({ live = false, counts = true, marked = false, n = 0 }) => (live ? "As repetições contam só com um vídeo ou áudio e Avanço: Pelas marcas."
     : !counts ? "As repetições só contam com Avanço: Pelas marcas." : marked ? "" : `Sem tempo nas repetições: no ar fica ${n}x parado.`);
-// Why Repete is off ("" when it is not).
-export const repeatWhy = ({ after = false, blank = false, apart = false, rec = false, dashed = false, run = false, open = false } = {}) => (after ? "Escolha um slide da letra"
-    : apart ? "Os slides desta música não seguem a letra. Abra no Editor de música."
-    : rec ? "Pare de gravar (Esc) para mudar as repetições."
-    : dashed ? "Use ou desfaça as marcas tracejadas antes."
-    : run ? "Espere o ajuste das marcas terminar"
-    : open ? "Termine de editar o slide aberto antes."
-    : blank ? "Um slide sem letra não se repete." : "");
+// Why Repete is off ("" when it is not): the bar's own reasons first (editWhy).
+export const repeatWhy = ({ after = false, blank = false, run = false, open = false, ...page } = {}) => (after ? "Escolha um slide da letra"
+    : editWhy(page) || (run ? "Espere o ajuste das marcas terminar"
+    : open ? "Termine de editar o slide aberto antes"
+    : blank ? "Um slide sem letra não se repete" : ""));

@@ -21,7 +21,7 @@ import { readSaved } from "@/lib/console/songRepeats";
 import { FOLLOW_LABEL, FOLLOW_MODES, followModeOf, slideSeconds, SLIDE_SECONDS_RANGE } from "@/lib/console/lyricSync";
 import { cutFor, cutSummary } from "@/lib/console/mediaEdit";
 import { isVideoUrl } from "@/lib/console/content";
-import { fmtTime, indexAt, nextUnmarked, nextToMark, nextSlideStart, firstUnmarkedSlide, shiftMarks, pickRange, clampEnd, clampStart, setMark, nudge, recordMark, distribute, markedCount, sameMarks, SPEEDS, SEEK_SECONDS, STEP, END_STEP } from "@/lib/console/lyricSync";
+import { fmtTime, indexAt, nextUnmarked, nextToMark, nextSlideStart, firstUnmarkedSlide, pickRange, clampEnd, clampStart, setMark, recordMark, distribute, markedCount, sameMarks, SPEEDS, SEEK_SECONDS, STEP, END_STEP } from "@/lib/console/lyricSync";
 import { anchorIndex, anchorMarks, fmtDelta } from "@/lib/console/lrcPick";
 import { useVideoCuts, CutsButton, CutsNotes, CropBox } from "./VideoCuts";
 import { snapToCut, snapWord, cutsInRange, cutsPlan, SNAP, CROP_START } from "@/lib/console/videoCuts";
@@ -33,7 +33,7 @@ import { hearable, fileName, changedMarks, firstOwner, usedOwner, marksBefore, m
 import { draftOf, draftRows, draftGroups, draftShape, slideStarts, lineTimes, repeatStarts, withStarts, takeLines, innerTimes, innerKeys, placeInner, insertSlide, removeSlide, partNo, partAt, isBlank, afterSlide, cutDraft, undoneDraft, swapDraft, swapEntry, draftSaved, spreadStarts, cutWaiting, againTimes, stopAfter } from "@/lib/console/slideDraft";
 import { SlideBar, SlideField, SlideCut, TimeField } from "./SlideField";
 import { RepeatChips, RepeatDialog } from "./SlideRepeat";
-import { setTimes, againRead, againWhy, putAgain, dragAgain, recordAgain, shareOut, firstChange, COUNTS, timesWord, barWord, REPEAT_TIP, repeatsWords, ordinal, repeatNote, repeatWhy } from "@/lib/console/slideRepeat";
+import { setTimes, againRead, againWhy, putAgain, dragAgain, placeSlide, moveSlides, recordAgain, shareOut, firstChange, COUNTS, timesWord, barWord, REPEAT_TIP, repeatsWords, ordinal, repeatNote, repeatWhy } from "@/lib/console/slideRepeat";
 import { menuItem } from "@/lib/console/menuLabels";
 import { withText, hasText, lyricsOf, editText, splitText, splitWhy, joinText, joinWhy, addText, copyText, dropText, dropWhy, guessedStarts, guessWords, editWhy, dropQuestion, turnedWords, APART, EMPTY_WORDS } from "@/lib/console/slideText";
 import { PARTS, BLANK_HERE, blankAt, leaveWhy, blankSpans, afterWords, blankWords, recWords, recHelp, leftBand, endCuts, bandOf } from "@/lib/console/blankSlide";
@@ -401,6 +401,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
         if (align) setAlign(null);
     };
     const MARKS_CHANGED = "Ajuste cancelado: as marcas mudaram.";
+    const runNow = () => ({ starts, lineRows: shape, repeats: repeatStarts(draft), media }); // what an adjustment is for (sameRun)
     // The marks touched leave the dashed; the last one done, they are this file's.
     const settleAligned = (lines, reps = []) => { if (!aligned) return; const left = touchAligned(aligned, lines, reps); if (!left) marksAreHere(); setAligned(left); };
     // `next`: the slides' times, their lines going along; or a draft made anew.
@@ -473,7 +474,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
         const at = before.findIndex((v, i) => (isMark(v) ? v !== starts[i] : isMark(starts[i])));
         const was = recut === null && draftShape(back) === shape ? firstChange(draft, back) : null; // it may be a repetition
         // Only the Fim or the Início undone: an adjustment going goes on.
-        if (!sameRun({ starts: before, lineRows: draftShape(back), media }, { starts, lineRows: shape, media })) marksTouched(MARKS_CHANGED);
+        if (!sameRun({ starts: before, lineRows: draftShape(back), repeats: repeatStarts(back), media }, runNow())) marksTouched(MARKS_CHANGED);
         setDraft(back);
         shutRow();
         setEdited(entry.edited);
@@ -594,7 +595,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
     // time (a slide with no words at the end, made when there is none).
     const takeOff = (at) => {
         if (rec !== null) focusPlay();
-        if (afterK >= 0) change(setMark(starts, afterLine, at)); else insertBlank(draft.length, PARTS[0], at);
+        if (afterK >= 0) change(placeSlide(draft, afterLine, at)); else insertBlank(draft.length, PARTS[0], at);
         setSel(afterLine);
         setRec(null);
         setFinished(true);
@@ -628,7 +629,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
     // A slide row's edits act on its first line; ✕ clears the whole slide.
     const slideRange = (g) => Array.from({ length: g.end - g.first }, (_, k) => g.first + k);
     const clearSlide = (g) => { change(setMark(starts, g.first, null)); pointAt(g.first); };
-    const setSlide = (g, v) => change(setMark(starts, g.first, v));
+    const setSlide = (g, v) => change(placeSlide(draft, g.first, v));
     // Repetition `i` of slide `k` at `v` (its chip's field, Aqui; null: ×), or refused.
     const setAgain = (k, i, v = now()) => {
         const why = v === null ? "" : againWhy(draft, k, i, v);
@@ -709,7 +710,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
         if (!hearable(media, libMedia)) { say?.(otherWhy({ media, slides: n, rows: libMedia })); return; }
         alignJob.current?.cancel();
         const play = media;
-        const run = { starts, lineRows: shape, media };
+        const run = runNow();
         setFinished(false);
         setAlign({ phase: "run", progress: 0, ref, door, play: fileName(play, libMedia) });
         const job = runAlign({ refUrl: ref.url, playUrl: play, starts: slideStarts(marks), inner: innerTimes(marks), onProgress: (p) => setAlign((a) => (a?.phase === "run" ? { ...a, progress: p } : a)) });
@@ -727,7 +728,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
     };
     // The result arrives: the marks dashed in place, undoable as one step.
     const gotAlign = (res, { ref, door, run, marks }) => {
-        if (!sameRun(run, { starts, lineRows: shape, media })) { setAlign(null); say?.(MARKS_CHANGED); return; }
+        if (!sameRun(run, runNow())) { setAlign(null); say?.(MARKS_CHANGED); return; }
         snapshot();
         const placed = undoneDraft(placeInner(marks, res.starts, res.inner), draft);
         const got = alignedFrom(res, { from: ref.name, url: ref.url, door, before: marksBefore(draft, aligned), now: starts, keys: innerKeys(marks) });
@@ -998,11 +999,12 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
             const w = laneRef.current?.getBoundingClientRect().width || 0;
             const s = cutsHere && !e.altKey && w ? snapToCut(v, cutsHere, Math.min(SNAP, (8 / w) * span)) : null;
             if (s) v = s.t;
-            setDragTip(s ? { text: "grudou no corte", left: pct(v) } : null);
-            setStarts(setMark(d.base, d.i, v), d.draft);
+            const next = placeSlide(d.draft, d.i, v);
+            setDragTip(s && Math.abs(next[d.i] - v) < STEP ? { text: "grudou no corte", left: pct(v) } : null);
+            setStarts(next, d.draft);
             return;
         }
-        const next = shiftMarks(d.base, d.group, timeAtX(e.clientX) - d.from);
+        const next = moveSlides(d.draft, d.group, timeAtX(e.clientX) - d.from);
         setStarts(next, d.draft);
         const moved = isMark(next[d.i]) && isMark(d.base[d.i]) ? next[d.i] - d.base[d.i] : 0;
         setDragTip({ text: `${moved >= 0 ? "+" : "−"}${Math.abs(moved).toFixed(1).replace(".", ",")} s · ${d.group.length} slides`, left: pct(next[d.i]) });
@@ -1106,7 +1108,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
     const rowText = (k) => allRows[k]?.text || "";
     // Several slides at once (owner 2026-11-11): Ctrl adds one, Shift a
     // range, the right click "daqui até o fim"; a marker of one of them
-    // dragged, or − / + on one, moves them all by the same amount (shiftMarks).
+    // dragged, or − / + on one, moves them all by the same amount (moveSlides).
     const rowOfLine = (i) => allRows.findIndex((r) => (r.g ? i >= r.g.first && i < r.g.end : r.i === i));
     const holderOf = (r) => (r.g ? slideRange(r.g).find((x) => isMark(starts[x])) ?? r.g.first : r.i);
     // The gold row: the slide marked next while recording, else the one
@@ -1412,13 +1414,15 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
                                 const dashed = dashedSet.has(holder);
                                 const low = dashed && lowSet.has(holder);
                                 const onAir = (g ? slideNow === k : i === playingIdx) && !sug;
-                                const step = (d) => (e) => { e.stopPropagation(); change(picked.has(k) && picked.size > 1 ? shiftMarks(starts, pickedLines(), d) : nudge(starts, holder, d)); };
+                                const step = (d) => () => change(picked.has(k) && picked.size > 1 ? moveSlides(draft, pickedLines(), d) : placeSlide(draft, holder, value + d));
                                 if (cutting && !last && k === cutting.k) return <SlideCut key={k} n={k + 1} lines={text.split("\n")} at={cutting.at} onAt={(to) => setCutting({ k, at: to })} onCut={(to) => cutHere(k, to)} onCancel={closeOpen} />;
                                 const fieldEl = field && !last && k === field.k && <SlideField key={field.add ? "new" : k} n={field.add ? "" : k + 1} add={field.add} value={field.text} onChange={(v) => setField((f) => f && { ...f, text: v })} onDone={keepField} onCancel={closeOpen} onDrop={!field.add && !dropWhy(draft, k) ? () => dropSlideAt(k) : null} />;
                                 if (fieldEl && !field.add) return fieldEl;
                                 const rowEl = (
                                     <div key={last ? "after" : k} data-k={k} role="listitem" className={`sync-row ${last ? "is-last" : ""} ${onAir ? "is-air" : ""} ${(sug ? inside(anchor) : k === goldRow) ? "is-prev" : ""} ${inside(sel) ? "is-sel" : ""} ${picked.has(k) ? "is-marked" : ""} ${sug || dashed ? "is-sug" : ""} ${!last && timesOf(k) > 1 ? "has-again" : ""}`}
-                                        onClick={(e) => { if ((e.ctrlKey || e.metaKey || e.shiftKey) && i < n) { pickRow(k, e); return; } goToRow(row); }}
+                                        // The row's own buttons and its chips: the click goes on to the console, which
+                                        // takes the focus off them after the mouse (else Espaço pressed them again).
+                                        onClick={(e) => { if (e.target.closest(".sync-acts, .sync-again")) return; if ((e.ctrlKey || e.metaKey || e.shiftKey) && i < n) { pickRow(k, e); return; } goToRow(row); }}
                                         onDoubleClick={(e) => { if (g && !last && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.target.closest(".sync-time, .sync-acts, .sync-again")) editSlideAt(k); }}
                                         onContextMenu={(e) => rowMenu(e, row)} title={last ? undefined : text}>
                                         {/* The slide itself is the button (its click is the row's); the field and the actions stand beside it, not inside. */}
@@ -1436,8 +1440,8 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
                                             <IconBtn small name="minus" title={`−${String(STEP).replace(".", ",")} s`} disabled={!isMark(value)} onClick={step(-STEP)} />
                                             <IconBtn small name="plus" title={`+${String(STEP).replace(".", ",")} s`} disabled={!isMark(value)} onClick={step(STEP)} />
                                             <Btn small disabled={last && Boolean(afterWhy)} title={last ? afterWhy || "A letra sai das telas no tempo de agora; o som continua" : "Marcar este slide no tempo de agora"}
-                                                onClick={(e) => { e.stopPropagation(); if (last) leaveHere(); else if (g) { setSlide(g, now()); setSel(i); setRep(null); if (rec !== null) goAfter(draft, starts, i); } else markHere(i); }}>Aqui</Btn>
-                                            <IconBtn small name="x" title={last ? "A letra fica até o fim" : "Tirar a marca · o dourado volta para cá"} disabled={!isMark(value)} onClick={(e) => { e.stopPropagation(); if (last) clearAfter(); else if (g) clearSlide(g); else unmark(i); }} />
+                                                onClick={() => { if (last) leaveHere(); else if (g) { setSlide(g, now()); setSel(i); setRep(null); if (rec !== null) goAfter(draft, starts, i); } else markHere(i); }}>Aqui</Btn>
+                                            <IconBtn small name="x" title={last ? "A letra fica até o fim" : "Tirar a marca · o dourado volta para cá"} disabled={!isMark(value)} onClick={() => { if (last) clearAfter(); else if (g) clearSlide(g); else unmark(i); }} />
                                         </span>
                                         {!last && timesOf(k) > 1 && <RepeatChips k={k} word={timesWord(timesOf(k))} why={repeatOff(k)} onMenu={(at) => openRepeat(k, at)} onBad={badTime}
                                             note={repeatNote({ live, counts: countsAgain, marked: again[k].some(isMark), n: timesOf(k) })}
