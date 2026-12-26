@@ -2500,7 +2500,9 @@ async function checkConsole(webContents, { live, outputs, videoFile }) {
                 // Repete (owner 2026-12-26): the 1st slide sung 3 times, the 2nd time typed on its chip; a ring on the timeline.
                 await click(".sync-list [data-k=\"0\"] .sync-slide", "Outra");
                 await click(".sync-lbar button", "Repete");
-                await click(".ctx-menu button", "3x");
+                // Outro… opens with its number ready to be typed over.
+                await click(".ctx-menu button", "Outro");
+                if (await waitFor(() => js("document.activeElement?.matches('.confirm-dialog input')"))) { await webContents.insertText("3"); await press("Enter"); }
                 if (await waitFor(() => js("document.querySelectorAll('.sync-list [data-k=\"0\"] .sync-chip').length === 2"))) {
                     await click(".sync-chip-t", "—");
                     if (await waitFor(() => js("document.activeElement?.matches('.sync-chip .sync-time')"))) {

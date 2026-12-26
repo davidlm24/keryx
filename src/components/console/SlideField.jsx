@@ -10,16 +10,15 @@ const isMark = (v) => Number.isFinite(v);
 // A time typed in the slide's row (m:ss.cc); Enter or leaving the field
 // keeps it, Esc puts back what was there, empty clears the mark; one that is
 // not a time is told (onBad) and what was there comes back (DEZ-223).
-// `autoFocus`, `onLeave`: open only while it is written (a repetition's, SlideRepeat.jsx).
+// `autoFocus`: open only while it is written (a repetition's, SlideRepeat.jsx).
 // `guess`: where a slide with no time comes in on air ("≈ 0:31.4", grey).
-export function TimeField({ value, guess = "", onCommit, onBad, sug = false, low = false, disabled = false, label = "Tempo do slide", autoFocus = false, onLeave }) {
+export function TimeField({ value, guess = "", onCommit, onBad, sug = false, low = false, disabled = false, label = "Tempo do slide", autoFocus = false }) {
     const [text, setText] = useState(null);
     const cancelled = useRef(false);
     const field = useRef(null);
     useLayoutEffect(() => { if (autoFocus) { field.current?.focus({ preventScroll: true }); field.current?.select(); } }, []); // eslint-disable-line react-hooks/exhaustive-deps
     const shown = text ?? (isMark(value) ? fmtTime(value) : "");
     const commit = () => {
-        onLeave?.();
         if (cancelled.current) { cancelled.current = false; setText(null); return; }
         if (text === null) return;
         const v = parseTime(text);

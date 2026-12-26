@@ -3174,7 +3174,7 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 .console .sync .sync-again { flex: 0 0 100%; min-width: 0; box-sizing: border-box; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); padding-left: 28px; font-size: var(--fs-ui); font-variant-numeric: tabular-nums; }
 .console .sync .sync-chip-n { height: 22px; padding: 0 var(--space-1) 0 0; font-weight: 600; color: var(--fg-1); }
 .console .sync .sync-chip-n:disabled { cursor: default; }
-.console .sync .sync-chip { position: relative; display: inline-flex; align-items: center; height: 22px; border-radius: 11px; background: var(--bg-3); box-shadow: inset 0 0 0 1px var(--line-strong); color: var(--fg-1); white-space: nowrap; }
+.console .sync .sync-chip { display: inline-flex; align-items: center; height: 22px; border-radius: 11px; background: var(--bg-3); box-shadow: inset 0 0 0 1px var(--line-strong); color: var(--fg-1); white-space: nowrap; }
 .console .sync .sync-chip-o { height: 22px; padding: 0 3px 0 8px; border-radius: 11px 0 0 11px; color: var(--fg-2); }
 .console .sync .sync-chip-t { height: 22px; padding: 0 8px 0 1px; border-radius: 0 11px 11px 0; }
 .console .sync .sync-chip:hover { background: var(--bg-4); }
@@ -3187,8 +3187,8 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 .console .sync .sync-chip.is-low > .sync-chip-t { color: var(--warn-fg); }
 .kx.console .sync .sync-chip > button:focus-visible, .kx.console .sync .sync-chip-n:focus-visible { outline-color: var(--fg-1); }
 .console .sync .sync-chip .sync-time { height: 20px; width: 66px; margin-right: 1px; border-radius: 10px; }
-.console .sync .sync-chip-acts { position: absolute; top: 100%; left: 0; z-index: var(--z-screen); display: none; align-items: center; gap: 2px; padding: 2px; border-radius: var(--radius-control); background: var(--bg-3); box-shadow: inset 0 0 0 1px var(--line-strong); }
-.console .sync .sync-chip:is(:hover, :focus-within) > .sync-chip-acts { display: inline-flex; }
+.console .sync .sync-chip-acts { display: inline-flex; align-items: center; padding-right: 3px; }
+.console .sync .sync-chip-acts > * { height: 20px; border-radius: 10px; }
 .console .sync .sync-again-note { flex: 1 1 100%; font-size: var(--fs-meta); color: var(--fg-2); }
 .console .confirm-dialog .kx-num { background: var(--bg-3); }
 .console .sync .sync-again-l { position: absolute; top: 43.5px; height: 1px; background: var(--fg-3); }
