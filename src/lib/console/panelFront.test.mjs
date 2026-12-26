@@ -4,7 +4,7 @@ import { frontModules, reachable, revealPanel } from "./panelFront.js";
 import { fromArrangement, fitDock, returnModule, moveModules, hideModule, pathOf } from "./dock.js";
 import { DEFAULT_LAYOUT } from "./layout.js";
 
-// The Painel brought back on a notebook: it joins the Prévia as a tab.
+// The Ferramentas panel brought back on a notebook: it joins the Prévia as a tab.
 const NB = { width: 1354, height: 656, tier: "medium", onairSpan: "columns" };
 const notebook = () => returnModule(fromArrangement({}, NB), "abas", NB);
 const fitNb = (d, more = {}) => fitDock(d, NB.width, NB.height, { gone: ["onair"], ...more });
@@ -32,7 +32,7 @@ test("a panel behind another tab is not on screen: its pedidos are neither read 
     assert.deepEqual(frontModules(null), []);
 });
 
-test("Ver on a pedido's toast shows the Painel whatever hides it, in one layout (DEZ-365)", () => {
+test("a menu that leads to a tab shows the Ferramentas panel whatever hides it, in one layout (DEZ-365)", () => {
     const base = { ...DEFAULT_LAYOUT, folded: { camadas: true, abas: true }, tabs: { ...DEFAULT_LAYOUT.tabs, panel: ["notas"] } };
     const wide = fromArrangement({}, WIDE);
     const frameOf = (dock, layout) => fitDock(dock, WIDE.width, WIDE.height, { gone: ["onair"], folded: Object.keys(layout.folded) });
@@ -59,10 +59,10 @@ test("Ver on a pedido's toast shows the Painel whatever hides it, in one layout 
     assert.ok(frontModules(fitNb(nb), tab.shown).includes("abas"));
     // Already there: the same layout, so nothing is written.
     const seen = { ...DEFAULT_LAYOUT, folded: {} };
-    assert.equal(revealPanel(seen, { dock: wide, frame: frameOf(wide, seen), id: "abas", row: "panel", tab: "pedidos" }).layout, seen);
+    assert.equal(revealPanel(seen, { dock: wide, frame: frameOf(wide, seen), id: "abas", row: "panel", tab: "avisos" }).layout, seen);
 });
 
-test("folded on a notebook, the Painel opened by Ver comes in front of the Prévia it then joins (DEZ-365)", () => {
+test("folded on a notebook, the Ferramentas panel opened by Ver comes in front of the Prévia it then joins (DEZ-365)", () => {
     for (const [width, height, tier] of [[1354, 656, "medium"], [1228, 736, "medium"], [948, 536, "narrow"]]) {
         const opts = { width, height, tier, onairSpan: "columns" };
         const dock = returnModule(fromArrangement({}, opts), "abas", opts);
@@ -76,10 +76,10 @@ test("folded on a notebook, the Painel opened by Ver comes in front of the Prév
     }
 });
 
-test("a Painel in a window of its own is within reach though a smaller console has it in the tray (DEZ-365)", () => {
+test("a Ferramentas panel in a window of its own is within reach though a smaller console has it in the tray (DEZ-365)", () => {
     const dock = fromArrangement({}, NB);
     assert.ok(dock.hidden.includes("abas"));
-    assert.equal(reachable(DEFAULT_LAYOUT, dock, "abas"), false, "the words say where: Ver › Painel");
+    assert.equal(reachable(DEFAULT_LAYOUT, dock, "abas"), false, "the words say where: Ver › Ferramentas");
     assert.equal(reachable({ ...DEFAULT_LAYOUT, detached: { abas: true } }, dock, "abas"), true, "its window comes forward");
     assert.equal(reachable(DEFAULT_LAYOUT, notebook(), "abas"), true);
     assert.equal(reachable(DEFAULT_LAYOUT, hideModule(notebook(), "abas"), "abas"), false);

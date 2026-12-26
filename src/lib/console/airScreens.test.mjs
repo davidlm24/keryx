@@ -189,7 +189,7 @@ test("an aviso under Tela preta or the Logo is one toast, which names them too (
     }
     const read = (file) => readFileSync(new URL(`../../${file}`, import.meta.url), "utf8");
     const page = read("pages/Console.jsx");
-    assert.equal((page.match(/alertLeft(=\{|: )alertLeftInLine/g) || []).length, 3, "the phone, Painel › Avisos and Ferramentas › Aviso rápido…");
+    assert.equal((page.match(/alertLeft(=\{|: )alertLeftInLine/g) || []).length, 3, "the phone, Ferramentas › Avisos and Ferramentas › Aviso rápido…");
     assert.match(read("components/console/TabsPanel.jsx"), /<AvisosTab [^>]*alertLeft=\{alertLeft\}/);
     assert.match(read("components/console/AvisosTab.jsx"), /<QuickAlert [^>]*alertLeft=\{alertLeft\}/);
 });

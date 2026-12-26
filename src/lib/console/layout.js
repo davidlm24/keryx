@@ -10,7 +10,7 @@ import { normalizeDock, onairSpanOf, canFoldModule, envModules, dockLocked, setD
 import { normalizePresets } from "./dockPresets.js";
 import { readStep } from "./bibleRead.js";
 import { normalizeLibGroup, normalizeFoldersOpen } from "./libraryFolders.js";
-import { normalizeDetached } from "./detach.js";
+import { normalizeDetached, attachModule } from "./detach.js";
 // Ver's module switches and the densities (layoutChoices.js: plain data the
 // church's preferences read without loading the dock).
 import { MODULES, DENSITIES } from "./layoutChoices.js";
@@ -64,8 +64,13 @@ export const DEFAULT_LAYOUT = {
     order: DEFAULT_ORDER,
     stacks: DEFAULT_STACKS,
     // The tabs each trimmable row shows (panelTabs.js): the panel beside
-    // the Prévia and the Biblioteca.
-    tabs: DEFAULT_TABS,
+    // the Prévia and the Biblioteca. (A new console has nothing to move:
+    // normalizeTabs, Pedidos and Chat.)
+    tabs: { ...DEFAULT_TABS, teamMoved: true },
+    // Pedidos e chat under the Setlist (teamPane.js, owner 2026-12-26): its
+    // height, or its width beside a low one, px; null = the first size.
+    teamH: null,
+    teamW: null,
     // The culto environment's arrangement as a tree (dock.js, Ver › Editar
     // painéis); null until the operator changes it: the console builds it
     // from the columns above (fromArrangement), so an old save keeps its look.
@@ -158,11 +163,13 @@ const ENV_KEYS = {
 export function restoreEnv(layout, env) {
     const k = ENV_KEYS[env] || ENV_KEYS.culto;
     const mine = envModules(env === "biblia" ? "biblia" : "culto");
+    // Back from their windows as by their own Voltar ao console (attachModule).
+    const home = mine.reduce((l, id) => attachModule(l, id), layout);
     return {
-        ...layout,
+        ...home,
         ...Object.fromEntries(k.keys.map((key) => [key, DEFAULT_LAYOUT[key]])),
         folded: { ...Object.fromEntries(Object.entries(layout.folded || {}).filter(([id]) => !mine.includes(id))), ...Object.fromEntries(Object.entries(DEFAULT_LAYOUT.folded).filter(([id]) => mine.includes(id))) },
-        detached: Object.fromEntries(Object.entries(layout.detached || {}).filter(([id]) => !mine.includes(id))),
+        detached: home.detached || {},
         order: { ...layout.order, [k.order]: DEFAULT_LAYOUT.order[k.order] },
         stacks: { ...layout.stacks, ...Object.fromEntries(k.stacks.map((s) => [s, DEFAULT_LAYOUT.stacks[s]])) },
         ...(k.also || {}),
@@ -207,12 +214,14 @@ export const densityOf = (layout) => (DENSITIES.some(([k]) => k === layout?.dens
 
 const KEY = (profile) => `keryx.console.layout.${profile || "default"}`;
 
+const px = (v) => (Number.isFinite(v) && v > 0 ? v : null);
+
 export function loadLayout(profile) {
     try {
         const raw = localStorage.getItem(KEY(profile));
         if (!raw) return { ...DEFAULT_LAYOUT };
         const { onairMin, ...saved } = JSON.parse(raw);
-        return { ...DEFAULT_LAYOUT, ...saved, hidden: { ...(saved.hidden || {}) }, ...normalizeArrangement(saved), tabs: normalizeTabs(saved.tabs), dock: saved.dock ? normalizeDock(saved.dock) : null, bibleDock: saved.bibleDock ? normalizeDock({ ...saved.bibleDock, env: "biblia" }) : null, dockPresets: normalizePresets(saved.dockPresets), dockPreset: typeof saved.dockPreset === "string" ? saved.dockPreset : null, trayFromChurch: saved.trayFromChurch !== false, bibleDockPreset: typeof saved.bibleDockPreset === "string" ? saved.bibleDockPreset : null, multiview: saved.multiview === true, mvTiles: normalizeTiles(saved.mvTiles), mvCount: normalizeCount(saved.mvCount), folded: normalizeFolded(saved.folded, onairMin), detached: normalizeDetached(saved.detached), onairSpan: onairSpanOf(saved.onairSpan), bibleGrid: ["small", "large"].includes(saved.bibleGrid) ? saved.bibleGrid : "medium", bibleRead: readStep(saved.bibleRead), temasThumb: saved.temasThumb === "large" ? "large" : "small", temasNames: saved.temasNames !== false, libShowArtist: saved.libShowArtist === true, libShowKey: saved.libShowKey !== false, libShowLength: saved.libShowLength !== false, libGroup: normalizeLibGroup(saved.libGroup), libFoldersOpen: normalizeFoldersOpen(saved.libFoldersOpen), dockTier: TIERS.includes(saved.dockTier) ? saved.dockTier : null, tierDocks: normalizeTierDocks(saved.tierDocks) };
+        return { ...DEFAULT_LAYOUT, ...saved, hidden: { ...(saved.hidden || {}) }, ...normalizeArrangement(saved), tabs: normalizeTabs(saved.tabs, { teamStays: saved.detached?.abas === true }), teamH: px(saved.teamH), teamW: px(saved.teamW), dock: saved.dock ? normalizeDock(saved.dock) : null, bibleDock: saved.bibleDock ? normalizeDock({ ...saved.bibleDock, env: "biblia" }) : null, dockPresets: normalizePresets(saved.dockPresets), dockPreset: typeof saved.dockPreset === "string" ? saved.dockPreset : null, trayFromChurch: saved.trayFromChurch !== false, bibleDockPreset: typeof saved.bibleDockPreset === "string" ? saved.bibleDockPreset : null, multiview: saved.multiview === true, mvTiles: normalizeTiles(saved.mvTiles), mvCount: normalizeCount(saved.mvCount), folded: normalizeFolded(saved.folded, onairMin), detached: normalizeDetached(saved.detached), onairSpan: onairSpanOf(saved.onairSpan), bibleGrid: ["small", "large"].includes(saved.bibleGrid) ? saved.bibleGrid : "medium", bibleRead: readStep(saved.bibleRead), temasThumb: saved.temasThumb === "large" ? "large" : "small", temasNames: saved.temasNames !== false, libShowArtist: saved.libShowArtist === true, libShowKey: saved.libShowKey !== false, libShowLength: saved.libShowLength !== false, libGroup: normalizeLibGroup(saved.libGroup), libFoldersOpen: normalizeFoldersOpen(saved.libFoldersOpen), dockTier: TIERS.includes(saved.dockTier) ? saved.dockTier : null, tierDocks: normalizeTierDocks(saved.tierDocks) };
     } catch {
         return { ...DEFAULT_LAYOUT };
     }
@@ -251,7 +260,7 @@ if (typeof window !== "undefined") window.addEventListener("pagehide", flushLayo
 export function layoutPatched(layout, patch = {}) {
     const out = { ...layout };
     const has = (k) => Object.prototype.hasOwnProperty.call(patch, k);
-    if (has("tabs")) out.tabs = normalizeTabs(patch.tabs);
+    if (has("tabs")) out.tabs = normalizeTabs(patch.tabs, { teamStays: layout.detached?.abas === true });
     if (has("libGroup")) out.libGroup = normalizeLibGroup(patch.libGroup);
     if (has("libFoldersOpen")) out.libFoldersOpen = normalizeFoldersOpen(patch.libFoldersOpen);
     for (const k of ["libShowArtist", "libShowKey", "libShowLength", "temasNames"]) if (has(k)) out[k] = patch[k] === true;

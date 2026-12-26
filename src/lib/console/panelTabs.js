@@ -16,11 +16,14 @@ export const PANEL_TABS = {
         // was "aviso", the Aviso rápido alone: RENAMED carries old saves.
         { id: "avisos", name: "Avisos", on: true },
         { id: "timers", name: "Timers", on: true },
-        // The Equipe's song requests and the chat with it, each its own tab
-        // (Rodada Q; S12 = B: PedidosTab.jsx, ChatTab.jsx).
-        { id: "pedidos", name: "Pedidos", on: true },
-        { id: "chat", name: "Chat", on: true },
-        { id: "ferramentas", name: "Ferramentas", hint: "relógio, cronômetro, timer" },
+        // The Equipe's song requests and the chat with it (PedidosTab.jsx,
+        // ChatTab.jsx). Off since 2026-12-26: their door is the balloon of the
+        // top bar, under the Setlist (TeamPane.jsx); here for who wants them in
+        // Ferramentas too, its own window above all.
+        { id: "pedidos", name: "Pedidos" },
+        { id: "chat", name: "Chat" },
+        // "Relógio" since the panel itself is Ferramentas (owner 2026-12-26).
+        { id: "ferramentas", name: "Relógio", hint: "relógio, cronômetro, timer" },
         { id: "historico", name: "Esteve no ar" },
     ],
     lib: [
@@ -59,8 +62,8 @@ const ids = (row) => PANEL_TABS[row].map((t) => t.id);
 export const DEFAULT_TABS = Object.fromEntries(Object.keys(PANEL_TABS).map((row) => [row, PANEL_TABS[row].filter((t) => t.on).map((t) => t.id)]));
 
 // Tabs that changed id: a saved list keeps them under the new one. The
-// Painel's "aviso" (the Aviso rápido alone) is "avisos" since 2026-11-09;
-// the Biblioteca's "avisos" is gone (the avisos live in the Painel).
+// Ferramentas panel's "aviso" (the Aviso rápido alone) is "avisos" since 2026-11-09;
+// the Biblioteca's "avisos" is gone (the avisos live in the Ferramentas panel).
 const RENAMED = { panel: { aviso: "avisos" }, lib: {} };
 const renamed = (row, list) => list.map((id) => RENAMED[row]?.[id] || id);
 
@@ -84,15 +87,24 @@ const KNOWN_BEFORE_SEEN = {
 // was saved before it existed (owner 2026-10-24: the Chat stayed hidden after
 // the update); `seen` keeps, per row, every tab that computer has met, so a
 // tab the operator hides afterwards stays hidden.
-export function normalizeTabs(saved) {
+// Pedidos and Chat leave a saved list once per computer (`teamMoved`, owner
+// 2026-12-26: they have the balloon); a list that held nothing else is the
+// defaults, and checked again they stay. `teamStays`: Ferramentas lives in a
+// window of its own, for whoever reads them on another monitor, so the list
+// is left alone until it comes back.
+const TEAM = ["pedidos", "chat"];
+export function normalizeTabs(saved, { teamStays = false } = {}) {
     const out = {};
+    const moved = saved?.teamMoved === true;
     for (const row of Object.keys(PANEL_TABS)) {
         const list = saved?.[row];
         if (!Array.isArray(list)) { out[row] = [...DEFAULT_TABS[row]]; continue; }
         const seen = Array.isArray(saved?.seen?.[row]) ? saved.seen[row] : KNOWN_BEFORE_SEEN[row];
         const fresh = DEFAULT_TABS[row].filter((id) => !seen.includes(id));
-        out[row] = normalizeRow(row, [...list, ...fresh]);
+        const known = normalizeRow(row, [...list, ...fresh]);
+        out[row] = row === "panel" && !moved && !teamStays ? normalizeRow(row, known.filter((id) => !TEAM.includes(id))) : known;
     }
+    if (moved || !teamStays) out.teamMoved = true;
     out.seen = Object.fromEntries(Object.keys(PANEL_TABS).map((row) => [row, ids(row)]));
     return out;
 }

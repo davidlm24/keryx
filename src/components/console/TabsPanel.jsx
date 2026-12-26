@@ -7,6 +7,7 @@ import { ReadyTimers, OnAirTimer, ToolsPicker } from "./QuickTools";
 import { historyStage } from "@/lib/console/restore";
 import { entryTitle } from "@/lib/console/bibleBack";
 import { TABS_MENU_TITLE } from "@/lib/console/panelTabs";
+import { panelTitle } from "@/lib/console/detach";
 import PedidosTab from "./PedidosTab";
 import AvisosTab from "./AvisosTab";
 import ChatTab from "./ChatTab";
@@ -19,7 +20,8 @@ import ChatTab from "./ChatTab";
 // cultos, Rodada O, O9): each tab's × (out of the Tab order: Delete on the
 // focused tab closes it), an optional dot before its name (`dot`: what it
 // means, said to screen readers too) and its right click (`onMenu(e, tab)`).
-// Without it a tab may carry a dot too, after its name (Pedidos' "novos").
+// Without it a tab may carry a dot too, after its name (Pedidos' "novos"), and
+// a quiet number before it (`count`: the pedidos still open, TeamPane.jsx).
 export function TabRow({ tabs, active, onPick, onClose = null, onMenu = null, label }) {
     const anyOn = tabs.some((t) => t.id === active);
     if (onClose) return (
@@ -49,11 +51,11 @@ export function TabRow({ tabs, active, onPick, onClose = null, onMenu = null, la
         </div>
     );
     return (
-        <div className="kx-tabs tabrow" role="tablist" onKeyDown={onTabsKey}>
+        <div className="kx-tabs tabrow" role="tablist" aria-label={label} onKeyDown={onTabsKey}>
             {tabs.map((t, i) => (
                 <button type="button" role="tab" aria-selected={active === t.id} tabIndex={tabStop(i, active === t.id, anyOn)} key={t.id} className={`kx-t ${active === t.id ? "is-on" : ""}`}
-                    aria-label={t.dot ? `${t.name} · ${t.dot}` : undefined} onClick={() => onPick(t.id)}>
-                    {t.name}{t.dot && <span className="kx-tc-dot" aria-hidden="true" />}
+                    aria-label={t.dot || t.count > 0 ? [t.name, t.count > 0 && `${t.count} em aberto`, t.dot].filter(Boolean).join(" · ") : undefined} onClick={() => onPick(t.id)}>
+                    {t.name}{t.count > 0 && <span className="tabrow-n">{t.count}</span>}{t.dot && <span className="kx-tc-dot" aria-hidden="true" />}
                 </button>
             ))}
         </div>
@@ -153,7 +155,8 @@ function AirHistory({ c, media, onPrepare, onGo }) {
 
 // The panel beside the Prévia (owner's design 2026-10-13, the console
 // audit): one tab at a time, the ones the operator checked in its chooser. Its
-// thin header (title "Painel", the chooser at its right) is Rodada E1's;
+// thin header (its title, the chooser at its right) is Rodada E1's; the name
+// is Ferramentas since 2026-12-26 ("Painel" before);
 // the fold chevron (`fold`, the dock's: Panel) right of it, Rodada F4.
 export default function TabsPanel({ c, data, tabs, active, setActive, onMenu, menuOpen, items, prevItemId, airItemId, service, onSaveNotes, onPrepare, onGo, fold, messages, onAddSong, onAddMedia, onAddStage, onLyricsSearch, onWriteMessage, onEditNotice, alertLeft, chatNew, onSettings }) {
     const strip = foldStrip(fold);
@@ -174,7 +177,7 @@ export default function TabsPanel({ c, data, tabs, active, setActive, onMenu, me
                 </div>
             ) : (
                 <div className="kx-panel-h tabs-panel-h">
-                    <span className="kx-section">Painel</span>
+                    <span className="kx-section">{panelTitle("abas")}</span>
                     {novoPedido}
                     {onMenu && <TabsPlus row="panel" onMenu={onMenu} menuOpen={menuOpen} />}
                     <FoldBtn fold={fold} />

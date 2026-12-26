@@ -95,7 +95,7 @@ export const JANELA_MESSAGES = {
     // The Autoplay's countdown (useSetlistAutoplay's pending), to every
     // detached Setlist; null when none.
     "console.autoplay": { from: "console", ok: (m) => m.pending === null || (isObj(m.pending) && ["count", "paused", "held"].includes(m.pending.kind) && isId(m.pending.nextId)) },
-    // Ver › Painel from a pedido's toast while the Painel is in a window:
+    // Ver › Ferramentas from a pedido's toast while the Ferramentas panel is in a window:
     // that window comes forward on the tab.
     "panel.focus": { from: "console", ok: (m) => isModule(m.module) && (m.tab === undefined || isId(m.tab)) },
     // The module went back to the console (Ver, Restaurar, Voltar ao

@@ -7,6 +7,7 @@ import { usePrefs } from "@/hooks/useUser";
 import { useLiveNow } from "@/hooks/useLiveState";
 import { useSyncStatus } from "@/hooks/useSyncStatus";
 import { cloudView } from "@/lib/console/syncView";
+import { countLabel, teamTitle } from "@/lib/console/teamPane";
 
 // The sync's cloud (Google Drive direto, PR 3; G5 = A: always in the bar,
 // grey with no account, a click invites to enter). Its dot: green em dia,
@@ -23,6 +24,22 @@ function SyncCloud({ open, onToggle }) {
         <span className="tb-sync">
             <IconBtn name="cloud" title={title} on={open} onClick={onToggle} aria-haspopup="dialog" aria-expanded={open} />
             {!open && <i className={`tb-sync-dot is-${sync.tone}${sync.busy ? " is-busy" : ""}`} aria-hidden="true" />}
+        </span>
+    );
+}
+
+// Pedidos e chat (owner 2026-12-26, request 6; the one icon that came to the
+// bar since 19/10): the balloon beside the cloud, a gold number with what this
+// operator has not seen, and the ring of the notice in the bar while a new one
+// shows (`wave` counts its starts, Toast.jsx). Pressed it opens the pane under
+// the Setlist (TeamPane.jsx), and closes it when it is on screen (`on`).
+function TeamBalloon({ on, count, open, wave, onToggle }) {
+    const n = countLabel(count);
+    return (
+        <span className="tb-team">
+            <IconBtn name="chat" title={teamTitle({ count, open })} on={on} onClick={onToggle} />
+            {n && <span className="tb-team-n" aria-hidden="true">{n}</span>}
+            {wave > 0 && <React.Fragment key={wave}><i className="tb-notice-wave" aria-hidden="true" /><i className="tb-notice-wave is-2" aria-hidden="true" /></React.Fragment>}
         </span>
     );
 }
@@ -79,17 +96,18 @@ function TopAlert({ card, onAct, onOuts, openMenu }) {
 // form ("◷ 19:00 · 9h46", the whole sentence in its tooltip: serviceClock in
 // src/lib/console/timeline.js; a click opens Planejar o culto), the clock,
 // the outputs status ("2 telas", the full label in its tooltip; with a
-// screens' alert — Travadas, an output failing — the alerts in its place), the sync's
+// screens' alert — Travadas, an output failing — the alerts in its place), the
+// balloon of Pedidos e chat, the sync's
 // cloud (always, G5 = A: its dot green em dia, amber esperando or sem
 // internet, red precisa de você, grey without an account; a click drops its
 // summary), Editar painéis, Ver and the bell. The screen actions (Tela preta, Logo, Limpar,
 // Encerrar) live in the Programa's pill since Rodada E1 (owner's pick B).
 // Nothing wraps: as the window narrows the bar drops the service's end,
 // then the clock, then shortens the search (container queries in console.css).
-export default function TopBar({ menus = [], env, setEnv, open, setOpen, outsLabel, outsCompact, outsState, logoUrl, unread = 0, verDot = false, editing = false, onEditLayout, svcAt, onPlanner, readyProblems = 0, menuKeysOff = false, inert = false, alerts = [], onAlert, openMenu, notice = null }) {
+export default function TopBar({ menus = [], env, setEnv, open, setOpen, outsLabel, outsCompact, outsState, logoUrl, unread = 0, team = null, editing = false, onEditLayout, svcAt, onPlanner, readyProblems = 0, menuKeysOff = false, inert = false, alerts = [], onAlert, openMenu, notice = null }) {
     const searchKey = keyHint("search", usePrefs().letter_keys);
     const toggle = (name) => setOpen(open === name ? null : name);
-    const verTitle = `Ver · painéis e densidade${verDot ? " · pedidos novos no Painel" : ""}`;
+    const verTitle = "Ver · painéis e densidade";
     const envTab = (value, label, title) => (
         <button type="button" role="tab" aria-selected={env === value} tabIndex={env === value ? 0 : -1} className={`kx-t ${env === value ? "is-on" : ""}`} title={`${title} · ${keyHint("env")}`} aria-keyshortcuts="Control+B" onClick={() => setEnv(value)}>{label}</button>
     );
@@ -129,10 +147,10 @@ export default function TopBar({ menus = [], env, setEnv, open, setOpen, outsLab
                         <i className="kx-dot" /><span className="tb-outs-l">{outsCompact}</span>
                     </button>
                 )}
+                {team && <TeamBalloon {...team} />}
                 <SyncCloud open={open === "sync"} onToggle={() => toggle("sync")} />
                 {/* Ver: the modules, the density and the arrangements; beside the bell. It says its
-                    name, for the toasts send people to it ("veja em Ver › Painel"; mark 9 = A, 2026-12-22).
-                    Its gold dot: pedidos not seen while the Painel is in the tray (Rodada Q, S9 = B). */}
+                    name, for some toasts send people to it (mark 9 = A, 2026-12-22). */}
                 <span className="tb-bell tb-panels">
                     <button type="button" className="kx-btn kx-t tb-edit-panels" aria-pressed={editing} onClick={onEditLayout}>
                         <Icon name="panels" />Editar painéis
@@ -140,7 +158,6 @@ export default function TopBar({ menus = [], env, setEnv, open, setOpen, outsLab
                     <button type="button" className={`kx-btn kx-t tb-ver ${open === "ver" ? "is-on" : ""}`} title={verTitle} aria-label={verTitle} onClick={() => toggle("ver")} aria-haspopup="menu" aria-expanded={open === "ver"}>
                         Ver<Icon name="chevron-down" size={14} />
                     </button>
-                    {verDot && open !== "ver" && <i className="tb-bell-dot tb-new-dot" aria-hidden="true" />}
                 </span>
                 {/* tb-notifs: the bell's own name, the Notificações popover's
                     anchor (Ver's wrapper above is a .tb-bell too). */}

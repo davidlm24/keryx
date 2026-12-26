@@ -4,7 +4,7 @@
 // window's size joined neighbours (fitDock's `collapsed`), the one clicked
 // there (`shown`, DockView's, by the group's path). A panel behind another
 // tab, folded to its header or away is not on screen, though the dock has
-// it: the Painel there marked the pedidos as read and said no toast. Pure:
+// it: the Ferramentas panel there marked the pedidos as read and said no toast. Pure:
 // no DOM.
 import { pathKey, pathOf, setActive } from "./dock.js";
 import { isDetached } from "./detach.js";

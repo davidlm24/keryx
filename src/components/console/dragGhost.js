@@ -122,7 +122,7 @@ export function claimGhost() {
     };
 }
 
-// A row of the Biblioteca or of Painel › Avisos can be dragged onto the Prévia (prepares), the Programa
+// A row of the Biblioteca or of Ferramentas › Avisos can be dragged onto the Prévia (prepares), the Programa
 // (sends) or the Setlist (adds the item there).
 // The pointer carries a card of the row's size (dragGhost.js: its icon, name
 // and length), never a picture of the row with its buttons. `build()` makes

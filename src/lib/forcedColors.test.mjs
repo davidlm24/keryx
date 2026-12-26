@@ -94,6 +94,18 @@ test("the controls that are fills or shadows get system-colour boundaries", () =
     assert.match(ruleFor(console, /select, textarea, input/), /border:\s*1px solid FieldText/);
 });
 
+// A rule of the block loses to a longer selector outside it, contrast theme or
+// not: the "novidade" dot of Pedidos e chat's tabs came out in the background's colour.
+test("every tab's dot keeps a colour of the system, by the selector that paints it", () => {
+    const css = read(CONSOLE);
+    const [block] = forcedBlocks(css);
+    const dots = (text) => rules(text).filter(([s, d]) => /\.kx-tc-dot$/.test(s) && /background:/.test(d)).flatMap(([s]) => s.split(/,\s*(?=\.console)/));
+    const forced = dots(block);
+    const painted = dots(css.replace(block, ""));
+    assert.ok(painted.length >= 3);
+    for (const s of painted) assert.ok(forced.includes(s), `${s} in the forced-colours block`);
+});
+
 test("what the congregation sees never takes the contrast theme", () => {
     const screens = optedOut(read("src/components/screen/screen.css"));
     for (const sel of ["html.ks-output-doc", ".ks", ".kl", ".ks-alert-layer", ".kx-stream-band"]) {

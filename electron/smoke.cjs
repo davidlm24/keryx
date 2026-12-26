@@ -1156,8 +1156,7 @@ async function checkConsole(webContents, { live, outputs, videoFile }) {
             if (!g || document.querySelector(".topbar .tb-screens")) return false;
             const bs = [...g.querySelectorAll("button")];
             const named = ["Tela preta", "Mostrar logo", "Limpar texto", "Encerrar a projeção"].every((t) => bs.some((b) => b.getAttribute("aria-label") === t && b.title));
-            // Ver and the bell each sit in a .tb-bell (Ver's carries the gold
-            // dot of pedidos not seen, Rodada Q S9): Ver's comes right before the bell's.
+            // Ver and the bell each sit in a .tb-bell: Ver's comes right before the bell's.
             const ver = document.querySelector(".topbar .tb-ver");
             const bell = document.querySelector('.topbar .tb-bell button[title^="Notificações"]');
             // Tela preta, Logo and Limpar carry their word in a .pp-w span (shown on a
@@ -1413,6 +1412,17 @@ async function checkConsole(webContents, { live, outputs, videoFile }) {
         result.slideAnimates = Boolean(main) && await waitFor(() => main.webContents.executeJavaScript("(() => { const t = document.querySelector('.ks-text'); return Boolean(t && (t.querySelector('.ks-fit') || t).textContent === 'Segundo' && t.getAnimations().some((a) => a.animationName === 'ks-fade')); })()").catch(() => false), 1500);
         await sleep(1000);
         result.slideSettles = Boolean(main) && await main.webContents.executeJavaScript("(() => { const t = document.querySelector('.ks-text'); return Boolean(t && t.getAnimations().length === 0 && getComputedStyle(t).opacity === '1'); })()").catch(() => false);
+        // A blank slide (request 2, 2026-12-26): the last words go transparent
+        // in the theme's time, then only the background; the next come in.
+        live.call("clear", {});
+        live.call("content.show", { kind: "lyrics", title: "Em branco", style: { transition_ms: 600 }, slides: [{ text: "Antes do solo" }, { text: "", label: "Instrumental" }, { text: "Depois do solo" }] });
+        await sleep(900);
+        live.call("content.next", {});
+        const blankText = "((document.querySelector('.ks-content .ks-fit') || {}).textContent || '')";
+        result.blankFades = Boolean(main) && await waitFor(() => main.webContents.executeJavaScript(`${blankText} === "Antes do solo" && document.querySelector(".ks-content").getAnimations().some((a) => a.animationName === "ks-out")`).catch(() => false), 1500)
+            && await waitFor(() => main.webContents.executeJavaScript("!document.querySelector('.ks-content .ks-text')").catch(() => false), 3000);
+        live.call("content.next", {});
+        result.blankLeaves = Boolean(main) && await waitFor(() => main.webContents.executeJavaScript(`${blankText} === "Depois do solo" && !document.querySelector(".ks-content").getAnimations().length`).catch(() => false), 1500);
         live.call("clear", {});
         live.call("content.show", { kind: "lyrics", title: "Teste de foco", style: { transition: "focus", transition_ms: 600 }, slides: [{ text: "Glória e paz\nCoração" }, { text: "Segunda linha" }] });
         const focusSelector = ".ks-lyrics-animated .ks-letter";
@@ -2017,14 +2027,14 @@ async function checkConsole(webContents, { live, outputs, videoFile }) {
         await click('[data-tabs-plus="panel"]');
         const tabsMenuOpen = await waitFor(() => js(`Boolean(document.querySelector(".tabs-menu"))`), 3000);
         await menuItem("Avisos");
-        const tabsHidden = await waitFor(async () => (await panelTabs()) === "Notas,Timers,Pedidos,Chat", 3000);
-        // Pedidos and Chat are default tabs too since Rodada Q (PR2, S12).
-        for (const t of ["Timers", "Pedidos", "Chat"]) { await menuItem(t); await sleep(200); }
+        const tabsHidden = await waitFor(async () => (await panelTabs()) === "Notas,Timers", 3000);
+        // Pedidos and Chat live under the Setlist (owner 2026-12-26): not default tabs.
+        for (const t of ["Timers"]) { await menuItem(t); await sleep(200); }
         await menuItem("Notas");
         await sleep(300);
         const tabsLastStays = (await panelTabs()) === "Notas";
         await menuItem("Restaurar abas padrão");
-        const tabsRestored = await waitFor(async () => (await panelTabs()) === "Notas,Avisos,Timers,Pedidos,Chat", 3000);
+        const tabsRestored = await waitFor(async () => (await panelTabs()) === "Notas,Avisos,Timers", 3000);
         await press("Escape");
         const tabsClosed = await waitFor(() => js(`!document.querySelector(".tabs-menu")`), 3000);
         result.tabsMenu = tabsMenuOpen && tabsHidden && tabsLastStays && tabsRestored && tabsClosed;
@@ -3547,7 +3557,7 @@ async function checkConsole(webContents, { live, outputs, videoFile }) {
         && result.sent && result.projected && result.projectorFont && result.systemFonts && result.churchFont && result.churchFontOutput && result.prevTitle12 && result.progTitle13 && result.progOneTitle && result.progPill && result.advanced && result.barFits && result.telasChip && result.splitterKeys && result.slidesMinW && result.targets24 && result.escEnded && result.escToast && result.escUndo
         && result.dblSent && result.autoOpened && result.autoFocusKept && result.projected2
         && result.closedBanner && result.closedCleared && result.onScreens
-        && result.outsPopover && result.outsAnchored && result.verify && result.verifyProjector && result.verifyClosed && result.outsLean === true && result.idleSet && result.idleBlack && result.idleWall && result.idleWallLoads && result.idleWallOff && result.slideAnimates && result.slideSettles && result.focusEffect && result.lineEffect && result.lookDefault && result.pillNoSince && result.titleHidden && result.bgPrefStamped && result.bgPrefDrawn && result.idlePrefStamped && result.idlePrefDrawn && result.idlePrefFollows && result.noticePrefStamped && result.noticePrefDrawn && result.chordStripped && result.chordProjector && result.stageWindow && result.chordStage && result.chordTranspose
+        && result.outsPopover && result.outsAnchored && result.verify && result.verifyProjector && result.verifyClosed && result.outsLean === true && result.idleSet && result.idleBlack && result.idleWall && result.idleWallLoads && result.idleWallOff && result.slideAnimates && result.slideSettles && result.blankFades && result.blankLeaves && result.focusEffect && result.lineEffect && result.lookDefault && result.pillNoSince && result.titleHidden && result.bgPrefStamped && result.bgPrefDrawn && result.idlePrefStamped && result.idlePrefDrawn && result.idlePrefFollows && result.noticePrefStamped && result.noticePrefDrawn && result.chordStripped && result.chordProjector && result.stageWindow && result.chordStage && result.chordTranspose
         && result.bgSongStays && result.libOpen && result.libClosed && result.fundoLocked && result.fundoHeld
         && result.bibleThemeSent && result.songThemeGone && result.temasSlots && result.itemTitleHidden
         && result.deleteAsks && result.deleteSafeFocus && result.deleteKept && result.simulationOk && result.timelineOk && result.deleteDone && result.bgNotInMedia && result.temasCard && result.serviceThemeSent && result.bgPrefFollows

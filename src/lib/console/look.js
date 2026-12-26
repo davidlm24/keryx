@@ -9,5 +9,5 @@
 
 export const TRANSITIONS = [["fade", "Esmaecer"], ["slide", "Deslizar"], ["focus", "Foco aleatório"], ["lines", "Revelar por linha"], ["cut", "Corte"]];
 export const TRANSITION_MS = [120, 600];
-// What each transition lasts when nobody chose a length (screen.css).
-export const NATURAL_MS = { fade: 400, slide: 350, focus: 360, lines: 300, cut: 0 };
+// What each transition lasts when nobody chose a length: the screens' own table.
+export { NATURAL_MS } from "../slideText.js";
