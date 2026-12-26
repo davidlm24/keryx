@@ -492,7 +492,8 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   with no lyrics) the last words fade out in the theme's own time, a theme on
   Corte cuts (owner 2026-12-26: `wordsOut` in slideText.js, tested;
   `useWordsOut` in ScreenRenderer's `Content` and the Transmissão), never the
-  exit ghost; the Palco and the Pastor cut, as at every slide. Every output renders the
+  exit ghost; the Palco cuts, as at every slide, and the Pastor's Monitor da
+  projeção fades as the projection does. Every output renders the
   live state; outputs can be
   opened by the main process (`keryx:displays:open`, "Abrir ao iniciar").
   Avisos (CommunicationVideo) are the `communication` layer, drawn in full
