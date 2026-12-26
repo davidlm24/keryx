@@ -46,13 +46,16 @@ export default function useKeepInView(ref, selector, deps, { pointerAt = null, e
         // slot or a hidden row.
         const sib = (n, dir) => { while (n && (n.hasAttribute?.("data-sort-tail") || n.classList?.contains("kx-sort-slot") || !n.getClientRects().length)) n = n[dir]; return n; };
         const item = { start: span(first).start, end: span(last).end };
+        // What stays over the list's top while it scrolls (a bar) hides a row
+        // as the edge does: the box says how tall it is, as for a focus.
+        const over = horizontal ? 0 : parseFloat(getComputedStyle(box).scrollPaddingTop) || 0;
         const target = keepInView(
-            { scroll: horizontal ? box.scrollLeft : box.scrollTop, size: horizontal ? box.clientWidth : box.clientHeight },
+            { scroll: horizontal ? box.scrollLeft : box.scrollTop + over, size: horizontal ? box.clientWidth : box.clientHeight - over },
             item,
             { next: span(sib(last.nextElementSibling, "nextElementSibling")), prev: span(sib(first.previousElementSibling, "previousElementSibling")) },
         );
         if (target === null) return;
-        if (horizontal) box.scrollLeft = target; else box.scrollTop = target;
+        if (horizontal) box.scrollLeft = target; else box.scrollTop = Math.max(0, target - over);
     }, deps); // eslint-disable-line react-hooks/exhaustive-deps
 }
 

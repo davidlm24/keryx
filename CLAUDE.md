@@ -1894,7 +1894,8 @@ the warnings stay). **Menus
   rebuilds the slides as the song editor does (`timedSlides`,
   `slidesToSave`, shared with it) and keeps every other slide's marks on
   their lines (`editMarks` in lyricSync.js; the edited slide's lines keep
-  theirs by their words, its own time on its first line: owner 2026-12-26);
+  theirs by their words, its own time on its first line; a part's name typed in
+the box is that slide's alone, the stanzas after it keep theirs, `keepNames`: owner 2026-12-26);
   the console's `songSaved`
   refreshes the Prévia and the song on air (locked: it says so). Refused
   with "Abrir no editor": an empty box, a part with no lyrics, saved slides
@@ -4048,6 +4049,22 @@ Salvar hands `extra.parts` and `marksPatch` writes them into the lyrics
 (`insertParts` in songImport.js, tested: between stanzas a block of its
 own, inside one it cuts it and the rest names itself again). The editor's
 [Instrumental] chip is a part with no lyrics, like [Ministração].
+**The slides are changed in the list** (owner 2026-12-26, request 1; `src/lib/console/slideText.js`
+and `slideSource.js`, tested; `SlideField.jsx`): a bar over the list, "Slide 8 · Editar · Dividir ·
+Juntar · Novo slide", stays while the list scrolls and acts on the gold slide (in a narrow column its
+name goes first, then the words of Juntar and Novo slide). Editar (F2, a double click) opens the row as
+a field with the slide's rows as the lyrics have them; the media goes on and every key typed is text;
+Pronto (Ctrl+Enter, or a press outside), Cancelar (Esc, first of all); an empty line makes two slides
+("vira 2 slides"). Dividir: two lines cut at once, more show the line that cuts (pointer, ↑ ↓, Enter);
+the second half takes its own first line's time, else none — never the time playing now —, and a slide
+with no time shows where it comes in, "≈ 0:31.4". Juntar com o próximo keeps the first's time, the
+second's stays on its line, so dividing there gives it back. The right click has them too, with
+Duplicar, Novo slide depois and Excluir… (asks; a blank slide just goes, one saved in the lyrics too).
+No other slide's time moves; each is one Desfazer; nothing is written before Salvar, which then writes
+the page's slides as the whole lyrics, a stanza each (`extra.lyrics`, `lines_per_slide` 0), and when the
+lyrics changed elsewhere asks "Salvar a letra e as marcas daqui por cima?". Off with the reason while
+recording, while dashed marks wait, and when the slides do not follow the lyrics ("abra no Editor de
+música").
 Marcar os tempos shows **one row and one time per slide** (owner
 2026-11-11: "se marco por slide, por que posso marcar as outras linhas?";
 a slide's time lives on its first line; the inner lines' times are kept,

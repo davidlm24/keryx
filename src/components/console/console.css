@@ -3082,6 +3082,33 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 .console .sync .sync-time.is-bad { box-shadow: inset 0 0 0 1px var(--warn); }
 .console .sync .sync-acts { flex: none; display: inline-flex; align-items: center; gap: 2px; opacity: .35; }
 .console .sync .sync-row:hover .sync-acts, .console .sync .sync-row.is-sel .sync-acts, .console .sync .sync-row:focus-within .sync-acts { opacity: 1; }
+.console .sync .sync-time::placeholder { color: var(--fg-3); opacity: 1; }
+/* The bar over the slides (owner 2026-12-26, request 1): it stays while the list scrolls under it and acts on the
+   gold slide. The group clips instead of hiding, or it would be the box the bar sticks to. A narrow column drops
+   the slide's name first, then the words of the last two; the buttons keep their glyph and tooltip. */
+.kx.console .sync .kx-group.is-open > .kx-group-b > .kx-group-in:has(> .sync-lbar) { overflow: clip; }
+.console .sync :has(> .kx-group .sync-lbar) { scroll-padding-top: 40px; }
+.console .sync .sync-lbar { position: sticky; top: 0; z-index: var(--z-screen); container: sync-lbar / inline-size; background: var(--bg-2); border-block: 1px solid var(--line-soft); }
+.console .sync .sync-lbar-in { display: flex; align-items: center; gap: 2px; height: var(--band); padding: 0 var(--space-1) 0 var(--space-3); }
+.console .sync .sync-lbar-n { margin-right: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-ui); font-weight: 600; color: var(--fg-1); font-variant-numeric: tabular-nums; }
+.console .sync .sync-lbar .kx-btn { flex: none; gap: var(--space-1); white-space: nowrap; }
+@container sync-lbar (max-width: 349px) {
+  .console .sync .sync-lbar-in { justify-content: flex-start; padding-left: var(--space-1); }
+  .console .sync .sync-lbar-n { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
+}
+@container sync-lbar (max-width: 299px) { .console .sync .sync-lbar .is-short > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+/* A slide open in its row: its words in a field, or its lines with the one that cuts it in two. */
+.console .sync .sync-row.sync-open { align-items: flex-start; margin: 2px 0; padding: var(--space-2); background: var(--bg-3); box-shadow: inset 0 0 0 1px var(--line-strong); }
+.console .sync .sync-open > .n { padding-top: 7px; }
+.console .sync .sync-open-in { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--space-1); }
+.console .sync .sync-ta { width: 100%; height: auto; min-height: 0; padding: 6px var(--space-2); resize: none; overflow: auto hidden; white-space: pre; font-size: var(--fs-ui); line-height: 20px; background: var(--bg-1); box-shadow: inset 0 0 0 1px var(--brand); }
+.kx.console .sync .sync-ta:focus-visible { outline-color: var(--brand); }
+.console .sync .sync-open-f { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); }
+.console .sync .sync-open-f > .kx-meta { margin-right: auto; }
+.console .sync .sync-open-f > .is-warn { color: var(--warn-fg); }
+.console .sync .sync-cutter { display: flex; flex-direction: column; padding: var(--space-1) 0; border-radius: var(--radius-control); background: var(--bg-1); cursor: row-resize; }
+.console .sync .sync-cutter > span { position: relative; padding: 2px var(--space-2); font-size: var(--fs-ui); line-height: 20px; color: var(--fg-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-top: 2px dashed transparent; }
+.console .sync .sync-cutter > .is-cut { border-top-color: var(--brand); }
 /* Buscar marcas (the mockup "Sincronizar · marcas do LRCLIB", S1–S4): the
    marks from the internet dashed in gold until the first slide is set, the
    note above the stage (gold while it asks, plain once they moved), the
@@ -3308,6 +3335,8 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
   .console .sync-marks .sm-row.is-prev .sm-radio { background: LinkText; }
   .console :is(.sync .sync-note, .sync-marks .sm-chip, .sync .sync-check) { outline: 1px solid CanvasText; outline-offset: -1px; }
   .console .align-dialog .sm-row.is-pick { outline: 2px solid Highlight; outline-offset: -2px; }
+  .console .sync .sync-open { outline: 1px solid CanvasText; outline-offset: -1px; }
+  .console .sync .sync-cutter > .is-cut { border-top-color: Highlight; }
   /* Marcar os tempos' Início and Fim flags (lines drawn as backgrounds). */
   .console .sync .sync-mk:is(.is-start, .is-end), .console .sync .sync-mk:is(.is-start, .is-end) > .sync-mk-n { background: CanvasText; color: Canvas; }
   /* Floating surfaces lose their shadow: an edge instead. */

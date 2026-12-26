@@ -2461,7 +2461,19 @@ async function checkConsole(webContents, { live, outputs, videoFile }) {
                 await click(".sync button", "Vídeo ou playback");
                 await click(".ed-mpick-list .kx-row", clip.title);
                 result.timelineLinked = await waitFor(() => js("Boolean(document.querySelector('.sync-stage video') && document.querySelector('.sync input[aria-label^=Fim]'))"));
+                // The slide's words changed in the list (owner 2026-12-26): F2
+                // opens it, an empty line makes a second slide with no time.
+                await press("F2");
+                if (await waitFor(() => js("document.activeElement?.matches('.sync-open textarea')"))) {
+                    await webContents.insertText("\n\nmais uma");
+                    await sleep(150);
+                    result.timelineField = await js("document.querySelector('.sync-open-f')?.textContent.includes('vira 2 slides')");
+                    await click(".sync-open button", "Pronto");
+                    result.timelineField = result.timelineField && await waitFor(() => js("document.querySelector('.sync-list [data-k=\"1\"]')?.textContent.includes('mais uma') && !document.querySelector('.sync-open')"));
+                }
+                await shot("sincronizar-slides");
                 await click(".win-bar button", "Salvar");
+                result.timelineField = result.timelineField && await waitFor(async () => (await timelineDb("Song", "get", [alternative.id]))?.lyrics === "Outra\n\nmais uma");
                 result.timelineLinked = result.timelineLinked && await waitFor(async () => {
                     const row = await timelineDb("Song", "get", [alternative.id]);
                     return row?.audio_url === clip.file_url && Number(row.end_at) === 12 && row.slides[0].start === 0;
@@ -2484,7 +2496,7 @@ async function checkConsole(webContents, { live, outputs, videoFile }) {
             await click(".kx-tabs button", "Letras");
         }
         result.simulationOk = Boolean(result.simOpen && result.simText && result.simTags && result.simIsolated && result.simLayout && result.simClosed);
-        result.timelineOk = Boolean(result.timelinePan && result.timelineOpen && result.timelineContinuous && result.timelineDraft && result.timelineCut && result.timelineLegacy && result.timelineClock && result.timelineLinked && result.timelineChoice && result.timelineSizes.every(Boolean) && result.timelineSaved && result.timelineVideo && result.timelinePreview && result.timelineAudio && result.timelineBlank);
+        result.timelineOk = Boolean(result.timelinePan && result.timelineOpen && result.timelineContinuous && result.timelineDraft && result.timelineCut && result.timelineLegacy && result.timelineClock && result.timelineLinked && result.timelineChoice && result.timelineSizes.every(Boolean) && result.timelineSaved && result.timelineVideo && result.timelinePreview && result.timelineAudio && result.timelineBlank && result.timelineField);
         step("timeline " + JSON.stringify(Object.fromEntries(Object.entries(result).filter(([k]) => k.startsWith("timeline")))));
 
         // Configurações, a window over the console: from the KERYX menu, every
