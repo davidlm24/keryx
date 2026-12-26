@@ -22,6 +22,12 @@ import ChordedLines, { twinFor } from "@/components/network/ChordedLines";
 // of every output's first load (scripts/bundle-budget.cjs; its stylesheet
 // stays in App.jsx's list). One that did not come draws the slide's text.
 const ActivityView = lazy(() => import("./ActivityView").catch(() => ({ default: ({ content }) => <Content content={content} showTitle={false} still /> })));
+// A song in Karaokê (owner 2026-12-26): its drawing comes on demand too, asked
+// for as soon as such a song is on air or prepared (its introduction covers the
+// wait). Until it is here, and if it cannot come, the slide is drawn whole, as
+// any song's; it is asked for again at the next slide.
+let Karaoke = null, karaokeComing = null;
+const bringKaraoke = () => { karaokeComing ||= import("./Karaoke").then((m) => { Karaoke = m.default; }).catch(() => { karaokeComing = null; }); return karaokeComing; };
 import { useContentFit, watchFit } from "@/hooks/useBoxFit";
 import { useExitGhost } from "@/hooks/useExitGhost";
 import { useWordsOut } from "@/hooks/useWordsOut";
@@ -37,7 +43,8 @@ import { idleBackground, idleLookOf, idleMedia, idleText } from "@shared/idleLoo
 // keeps its own, ticking only while it draws something that counts, so the
 // console around it never re-renders by the second; a fixed `now` is a still
 // frame. `preview` keeps media from playing (a poster instead) and
-// audio silent. `motion` is the console's Programa monitor: still a muted
+// audio silent. `plain` draws a song in Karaokê slide by slide (the Palco, the
+// Pastor). `motion` is the console's Programa monitor: still a muted
 // preview, but videos (the media layer and the video channel) really play,
 // in step with the screens, so the monitor mirrors the projector; every
 // other preview draws the clip's poster over the rest, as the clip is there.
@@ -88,7 +95,7 @@ const calmComputer = () => typeof window !== "undefined" && Boolean(window.match
 // entrance transition, no chime or track, no playlist moving on — and leaves
 // out what the screen under it draws the same way (its Fundo, its Aviso
 // rápido); its media keeps playing, its volume going down with the fade.
-function Screen({ state, now, logoUrl = "", preview = false, motion = false, audio = !preview, ghost = null, under = null, left }) {
+function Screen({ state, now, logoUrl = "", preview = false, motion = false, audio = !preview, ghost = null, under = null, left, plain = false }) {
     // The item's title on top of the slide: the item's choice (style.title),
     // else the theme's, stamped at send; this legacy church pref is only the
     // fallback for content no theme dressed (Rodada B 2026-10-14).
@@ -117,7 +124,7 @@ function Screen({ state, now, logoUrl = "", preview = false, motion = false, aud
                     ? <Presentation content={state.content} still={still} />
                     : currentSlide(state.content)?.activity
                     ? <Suspense fallback={null}><ActivityView content={state.content} now={now} audio={sound} look={activityLook(state.content, showTitle, still)} /></Suspense>
-                    : <Content content={state.content} showTitle={showTitle} still={still} fades={!still && !(preview && calmComputer())} left={left} exit={ghost && (nothingAfter(state, under) ? ghost.ms : 0)} />)}
+                    : <Lyrics content={state.content} plain={plain} showTitle={showTitle} still={still} fades={!still && !(preview && calmComputer())} left={left} exit={ghost && (nothingAfter(state, under) ? ghost.ms : 0)} />)}
                 {layer === "tool" && <Tool tool={state.tool} now={now} />}
                 {layer === "communication" && <Communication comm={state.communication} now={now} logoUrl={logoUrl} preview={preview} motion={motion} audio={sound} />}
                 {layer === "media" && (preview ? <MediaPoster media={state.media} motion={motion} /> : <LiveMediaView media={state.media} fadeOut={fadeOut} muted={!audio} />)}
@@ -433,6 +440,29 @@ function useFit(on, lines, size, nudge, deps) {
     // output's Escala changes its size, not the box's).
     React.useLayoutEffect(() => (on ? watchFit(measure, boxRef.current, textRef.current) : undefined), [on, measure, ...deps]);
     return { boxRef, textRef, probeRef, fit: on ? fit : NO_FIT };
+}
+
+// The words of the item on air: a song in Karaokê (content.stage.karaoke) in its
+// column, anything else its slide (Content). Never the column on a screen with
+// Cifra, Anotações or Nome da parte, for a slide with a picture, in letters in
+// degradê (one gradient over the whole text), nor `plain` (the Palco's and the
+// Pastor's drawings). The column owns how the words come, go and leave: neither
+// the theme's transition nor the fade into a blank slide is played over it.
+function Lyrics({ plain, ...props }) {
+    const { content, showTitle, still, fades, left, exit } = props;
+    const on = !plain && content.kind === "lyrics" && Boolean(content.stage?.karaoke);
+    const [, redraw] = React.useState(0);
+    React.useEffect(() => {
+        if (!on || Karaoke) return undefined;
+        let here = true;
+        bringKaraoke().then(() => { if (here && Karaoke) redraw(1); });
+        return () => { here = false; };
+    }, [on, content.index]);
+    const style = slideStyle(content);
+    const { chords, labels, annotations } = content.show || {};
+    if (!on || !Karaoke || chords || labels || annotations || introTitle(content) || currentSlide(content)?.image_url || style.text_color_2) return <Content {...props} />;
+    return <Karaoke content={content} titled={style.title === "hide" ? false : style.title === "show" || showTitle} still={still} calm={!still && !fades} ghost={exit !== null} left={left}
+        look={{ text: textStyle(style), extra: textExtra(style), vars: marginVars(style.text_margin), band: style.text_box === "band", nudge: style.text_nudge || 0, size: sizeCqw(style.font_size), pos: style.text_position || "middle", align: style.text_align || "center" }} />;
 }
 
 // still: a preview that does not move (the Prévia, thumbnails, samples) —

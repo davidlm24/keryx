@@ -42,7 +42,7 @@ export default function ScreenStart() {
     // new version for files it does not have (lateChunks.test.mjs).
     useEffect(() => {
         const id = setTimeout(() => {
-            for (const part of [import("@/components/screen/ActivityView"), import("@/components/screen/GeneratorGrain"), import("@/lib/generatorRenderer"), import("@/lib/generatorCanvas")]) part.catch(() => {});
+            for (const part of [import("@/components/screen/ActivityView"), import("@/components/screen/Karaoke"), import("@/components/screen/GeneratorGrain"), import("@/lib/generatorRenderer"), import("@/lib/generatorCanvas")]) part.catch(() => {});
         }, 5000);
         return () => clearTimeout(id);
     }, []);

@@ -40,6 +40,6 @@ export default function OutputScreen({ page, live, prefs, now, logoUrl, audio, s
     const vars = prefVars(pref);
     const screen = layout
         ? <LayoutRenderer teacher={instant} embed={simulation} motion={simulation} layout={layout} live={live} screenState={state} {...designProps(page, live, pref, state)} nowMs={now} logoUrl={logoUrl} upcoming={upcoming} hasService={hasService} church={church} audio={audio} />
-        : <ScreenRenderer fill preview={simulation} motion={simulation} state={state} now={now} logoUrl={logoUrl} audio={audio} />;
+        : <ScreenRenderer fill plain={instant} preview={simulation} motion={simulation} state={state} now={now} logoUrl={logoUrl} audio={audio} />;
     return vars ? <div className={prefClass(pref)} style={vars}>{screen}</div> : screen;
 }

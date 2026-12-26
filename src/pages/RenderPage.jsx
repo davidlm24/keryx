@@ -55,7 +55,7 @@ export default function RenderPage() {
     const state = frameState(doc, at);
     return (
         <div style={{ position: "fixed", inset: 0, background: "#000" }}>
-            <ScreenRenderer state={state} preview fill />
+            <ScreenRenderer state={state} preview fill plain />
         </div>
     );
 }
