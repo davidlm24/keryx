@@ -4,13 +4,13 @@
 // lyrics' own lines of that slide (chords inline, its [Parte] heading
 // outside); saving puts it back in the lyrics, rebuilds the slides the way
 // the song editor does, and keeps the marks of every other slide on their
-// lines (spliceMarks). Pure; the console writes the patch (Song.update) and
+// lines (editMarks). Pure; the console writes the patch (Song.update) and
 // runs songSaved. Console only.
 import { slidesFromLyrics, slidesBefore, linesLimit, withTimings, reflowLyrics } from "../songImport.js";
 import { hasInlineChords, hasNotes } from "../chords.js";
 import { readSaved } from "./songRepeats.js";
 import { slideSpan, stanzaAt } from "./lyricFit.js";
-import { startsFromLines, savedMarks, linesFromStarts, slideFirstLines, lineCount, fitMarks, spliceMarks } from "./lyricSync.js";
+import { startsFromLines, savedMarks, linesFromStarts, slideFirstLines, lineCount, fitMarks, editMarks, rowKeys } from "./lyricSync.js";
 
 const unCR = (s) => String(s || "").replace(/\r\n?/g, "\n");
 const isMark = (v) => Number.isFinite(v);
@@ -102,7 +102,8 @@ function lyricsWith(lyrics, saved, index, span, next, lines) {
 }
 
 // The Song patch for slide `index` now reading `text`, or { refused }
-// ("empty" too). Only lyrics, slides and line_starts change.
+// ("empty" too). Only lyrics, slides and line_starts change: the slide's own
+// time stays on its first line, so repeat_starts still finds it.
 export function editSlide(row, index, text) {
     const song = readSaved(row);
     const open = slideToEdit(song, index);
@@ -131,10 +132,12 @@ export function editSlide(row, index, text) {
     const had = fitMarks(savedMarks(song.slides, song.line_starts), total);
     const first = slideFirstLines(saved)[index];
     const [was, now] = [saved, base].map((list) => list.flatMap((s) => String(s.text || "").split("\n")));
-    const most = total - first - String(saved[index].text || "").split("\n").length;
+    const size = String(saved[index].text || "").split("\n").length;
+    const most = total - first - size;
     let after = 0;
     while (after < most && was[total - 1 - after] === now[now.length - 1 - after]) after += 1;
-    const splice = (byLine) => spliceMarks(byLine, first, total - first - after, Math.max(0, now.length - first - after));
+    const [wasKeys, nowKeys] = [rowKeys(saved).slice(first, total - after), rowKeys(base).slice(first, Math.max(first, now.length - after))];
+    const splice = (byLine) => editMarks(byLine, first, wasKeys, nowKeys, size);
     const lineStarts = splice(had);
     const marked = lineStarts.some(isMark);
     const followMode = song.follow_mode === "time" ? "time" : "";

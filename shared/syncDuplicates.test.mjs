@@ -78,6 +78,8 @@ const complete = {
     lines_per_slide: 1,
     audio_url: "keryx-media://playback.mp3",
     follow_mode: "marks",
+    karaoke: "1",
+    repeat_starts: [{ of: 9, again: [14, null] }],
     start_at: 1.2,
     end_at: 180,
     end_fade: 2,
@@ -96,7 +98,7 @@ test("the copy that stays takes what only the other had: chords, marks, playback
     const plan = mergePlan(group);
     assert.equal(plan.keep.id, "plain", "the rule of always: the most recent stays");
     const after = { ...plain, ...plan.patch };
-    for (const f of ["lyrics", "slides", "line_starts", "lines_per_slide", "audio_url", "follow_mode", "start_at", "end_at", "end_fade", "duration", "song_key", "bpm", "musician_notes"]) assert.deepEqual(after[f], complete[f], f);
+    for (const f of ["lyrics", "slides", "line_starts", "lines_per_slide", "audio_url", "follow_mode", "karaoke", "repeat_starts", "start_at", "end_at", "end_fade", "duration", "song_key", "bpm", "musician_notes"]) assert.deepEqual(after[f], complete[f], f);
     assert.equal(after.artist, "Coral");
     assert.equal(after.is_favorite, true);
     assert.equal(after.play_count, 5);
