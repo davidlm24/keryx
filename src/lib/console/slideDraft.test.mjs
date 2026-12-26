@@ -10,7 +10,7 @@ import { cutsPlan } from "./videoCuts.js";
 import { mapMarks } from "./audioAlign.js";
 import { syncInputFor, marksPatch } from "./songMarks.js";
 import { alignedFrom, marksOwner } from "./marksAlign.js";
-import { draftOf, draftRows, draftGroups, draftShape, slideStarts, lineTimes, repeatStarts, withStarts, takeLines, innerTimes, placeInner, insertSlide, cutDraft, undoneDraft, swapDraft, swapEntry, draftSaved, espacoStops } from "./slideDraft.js";
+import { draftOf, draftRows, draftGroups, draftShape, slideStarts, lineTimes, repeatStarts, withStarts, takeLines, innerTimes, placeInner, insertSlide, cutDraft, undoneDraft, swapDraft, swapEntry, draftSaved, spreadStarts, cutWaiting, espacoStops } from "./slideDraft.js";
 
 const _ = null;
 // Four slides: two lines, four lines, a part with no lyrics, three lines (its
@@ -281,6 +281,37 @@ test("a draft kept by a KERYX from before still opens, split or not", () => {
     const split = draftSaved({ starts: [10, _, 14, _], lineRows: rows, groupRows: [{ first: 0, label: "" }], durations: null, split: 2 });
     assert.deepEqual([split.length, slideStarts(split)], [2, [10, _, 14, _]]);
     assert.deepEqual(draftSaved({ starts: [], lineRows: null, groupRows: null, split: 0 }), []);
+});
+
+test("an old draft whose seconds nobody touched (durations null) keeps the song's, split or not", () => {
+    const old = { starts: onFirsts(LINES, FIRSTS, N), lineRows: ROWS, groupRows: GROUPS, durations: null, split: 0 };
+    assert.deepEqual(draftSaved(old, [_, 30, _, _]).map((s) => s.seconds), [_, 30, _, _]);
+    assert.deepEqual(draftSaved({ ...old, durations: [_, _, 5, _] }, [_, 30, _, _]).map((s) => s.seconds), [_, _, 5, _], "touched: the draft's own");
+    const rows = [..."abcd"].map((text) => ({ text, label: "" }));
+    const split = { starts: [10, _, 14, _], lineRows: rows, groupRows: [{ first: 0, label: "" }], split: 2 };
+    assert.deepEqual(draftSaved({ ...split, durations: null }, [30]).map((s) => s.seconds), [30, _]);
+    assert.deepEqual(draftSaved({ ...split, durations: [_, 9] }, [30]).map((s) => s.seconds), [_, 9], "given after the split");
+    assert.deepEqual(draftSaved({ draft: open(LINES, { seconds: [_, _, 7, _] }) }, [1, 2, 3, 4]).map((s) => s.seconds), [_, _, 7, _]);
+});
+
+test("Distribuir: the lines inside enter by estimate, the repetitions lose their times", () => {
+    const page = open([10, 13, 16.5, _, 30, 34, 50, 54, 58, 70], { repeats: [{ of: 16.5, again: [40, 45] }], seconds: [_, 6, _, _] });
+    const out = spreadStarts(page, distributeSlides(FIRSTS, N, 296));
+    assert.deepEqual(lineTimes(out), [0, _, 74, _, _, _, 148, 222, _, _], "no distance of the old recording");
+    assert.deepEqual([repeatStarts(out), out[1].again, out[1].seconds], [[], [_, _], 6]);
+});
+
+test("the lyrics split with a Desfazer waiting: the marks it goes back to are split too", () => {
+    const rows = [..."abcdef"].map((text) => ({ text, label: "" }));
+    const one = draftOf({ lines: rows, groups: [{ first: 0, label: "" }], starts: [5, 7, 9, 11, 13, 15] });
+    const page = cutDraft(one, 2);
+    const done = cutWaiting({ delta: 3, before: one }, 2);
+    assert.equal(done.delta, 3);
+    assert.deepEqual(slideStarts(undoneDraft(done.before, page)), [5, _, 9, _, 13, _]);
+    assert.equal(cutWaiting(done, 0).before.length, 1, "and one slide again with the page");
+    assert.equal(cutWaiting(null, 2), null);
+    const same = { before: one };
+    assert.equal(cutWaiting(same, null), same, "an undo entry cut as the page is");
 });
 
 test("the order of Espaço: the lines when asked, the repetitions, the next slide, Depois da letra", () => {

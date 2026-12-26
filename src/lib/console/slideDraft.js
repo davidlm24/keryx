@@ -105,6 +105,10 @@ export function withStarts(draft, starts) {
     });
 }
 
+// Distribuir: the slides spread, nothing kept of the pace there was. The lines
+// enter by estimate and the repetitions have no time.
+export const spreadStarts = (draft, starts) => withStarts(draft.map((s) => ({ ...s, at: null, lines: none(s.lines), again: none(s.again) })), starts);
+
 // Marks of the rows from elsewhere (a recording of LRCLIB): each slide at its
 // first row found, the rows after it at their own times. The repetitions
 // keep their distances.
@@ -150,6 +154,11 @@ export function cutDraft(draft, n) {
     });
 }
 
+// What waits on the page with the marks before it (`before`: a result, or the
+// tap that moved a recording's marks), cut as the page's draft is: its Desfazer
+// must not bring the slides back uncut. `n` null: it is already.
+export const cutWaiting = (waiting, n) => (waiting && n !== null ? { ...waiting, before: cutDraft(waiting.before, n) } : waiting);
+
 // Desfazer: the slides as an undo entry had them. The seconds are no mark, so
 // they stay as they are now, without the slide inserted since (`inserted`, its
 // number); `recut`: the split of the page now, when it is not the entry's.
@@ -173,11 +182,14 @@ export function swapEntry(entry, { from, to, cut = null }) {
 }
 
 // A draft kept on this computer by a KERYX up to 0.2.40, which held the marks,
-// the rows, the slides and their seconds apart.
-export function draftSaved(d) {
+// the rows, the slides and their seconds apart; its `durations` null: nobody
+// touched them, so they are `seconds`, the ones the page opened with.
+export function draftSaved(d, seconds = null) {
     if (Array.isArray(d.draft)) return d.draft;
-    const whole = draftOf({ lines: d.lineRows, groups: d.groupRows, starts: d.split > 0 ? [] : d.starts, seconds: d.durations });
-    return d.split > 0 ? takeLines(cutDraft(whole, d.split), d.starts) : whole;
+    const own = d.durations ?? seconds;
+    if (!(d.split > 0)) return draftOf({ lines: d.lineRows, groups: d.groupRows, starts: d.starts, seconds: own });
+    const cut = takeLines(cutDraft(draftOf({ lines: d.lineRows, groups: d.groupRows }), d.split), d.starts);
+    return cut.map((s, k) => ({ ...s, seconds: own?.[k] > 0 ? own[k] : null }));
 }
 
 // ---------- The order of Espaço ----------

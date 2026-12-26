@@ -29,7 +29,7 @@ import useKeepInView, { useFocusFollows } from "./useKeepInView";
 import AlignDialog from "./AlignDialog";
 import { runAlign, forgetDecoded } from "./marksAlignClient";
 import { hearable, fileName, changedMarks, firstOwner, usedOwner, marksBefore, marksOwner, sameRun, touchAligned, shiftAligned, alignedFrom, nextToCheck, saveWhy, alignBand, alignLine, offerWords, runWords, otherWhy } from "@/lib/console/marksAlign";
-import { draftOf, draftRows, draftGroups, draftShape, slideStarts, lineTimes, repeatStarts, withStarts, takeLines, innerTimes, placeInner, insertSlide, cutDraft, undoneDraft, swapDraft, swapEntry, draftSaved } from "@/lib/console/slideDraft";
+import { draftOf, draftRows, draftGroups, draftShape, slideStarts, lineTimes, repeatStarts, withStarts, takeLines, innerTimes, placeInner, insertSlide, cutDraft, undoneDraft, swapDraft, swapEntry, draftSaved, spreadStarts, cutWaiting } from "@/lib/console/slideDraft";
 
 // The parts with no lyrics Marcar os tempos inserts (songImport.js NO_LYRICS_RE).
 const PARTS = ["Ministração", "Instrumental", "Solo", "Interlúdio"];
@@ -248,7 +248,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
         setKaraoke(d.karaoke || "");
         setOptions(d.options);
         setSplit(d.split);
-        const back = draftSaved(d);
+        const back = draftSaved(d, secondsOf(opening.current));
         setDraft(back);
         setOwner(d.owner || { url: ownerAtOpen.url, kept: slideStarts(back) });
         // What waited on the page, and its undo, were of the marks before.
@@ -412,7 +412,8 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
     const undoLast = () => {
         if (!undo.length) return;
         const entry = undo[undo.length - 1];
-        const back = undoneDraft(entry.draft, draft, { recut: entry.split === split ? null : split, inserted: entry.inserted ?? null });
+        const recut = entry.split === split ? null : split;
+        const back = undoneDraft(entry.draft, draft, { recut, inserted: entry.inserted ?? null });
         const before = slideStarts(back);
         const at = before.findIndex((v, i) => (isMark(v) ? v !== starts[i] : isMark(starts[i])));
         // Only the Fim or the Início undone: an adjustment going goes on.
@@ -423,7 +424,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
         if (entry.endFade !== undefined) setEndFade(entry.endFade);
         if (entry.start !== undefined) setStart(entry.start);
         if (draftShape(back) !== shape) setPicked(new Set());
-        if (entry.aligned !== undefined) setAligned(entry.aligned);
+        if (entry.aligned !== undefined) setAligned(cutWaiting(entry.aligned, recut));
         setSug(entry.sug || null); // dashed again, or not: as those marks were
         if (entry.owner) setOwner(entry.owner);
         setUndo((u) => u.slice(0, -1));
@@ -509,8 +510,9 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
     const clearSlide = (g) => { change(setMark(starts, g.first, null)); pointAt(g.first); };
     const setSlide = (g, v) => change(setMark(starts, g.first, v));
     // Lyrics that are one slide, split here (0: one slide again): each new
-    // slide comes in at the time of its own first line.
-    const splitBy = (k) => { setSplit(k); if (k) { setRec(null); setAligned(null); } setDraft((d) => cutDraft(d, k)); };
+    // slide comes in at the time of its own first line; so do the marks a
+    // Desfazer on screen goes back to.
+    const splitBy = (k) => { setSplit(k); if (k) setRec(null); setAligned((a) => (k ? null : cutWaiting(a, k))); setDone((d) => cutWaiting(d, k)); setDraft((d) => cutDraft(d, k)); };
     // The file on the page goes (another one comes in; "" = none): it stops,
     // and with it the adjustment going and the result waiting, which were for
     // it (swapDraft: the marks before it come back), and so does "Todos os
@@ -627,7 +629,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
         // Up to the Fim when there is one (owner 2026-11-12, F4).
         // From the Início, when there is one (2026-11-28).
         const until = isMark(end) ? end : duration;
-        change(byLine ? distributeSlides(firsts, n, until, zero) : distribute(n, until, zero));
+        changeTo(spreadStarts(draft, byLine ? distributeSlides(firsts, n, until, zero) : distribute(n, until, zero)));
         marksAreHere();
     };
 
