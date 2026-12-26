@@ -102,8 +102,10 @@ export function bannerOf({ stale = false, unknown = false, locked = false, canUn
 }
 
 // What a slide says on the phone: its text, else its label (a PDF's
-// "Página 3"), else that it is a picture.
-export const slideText = (slide) => String(slide?.text || "").trim() || slide?.label || (slide?.image_url ? "Imagem" : "");
+// "Página 3"), else that it is a picture; a blank one, a part with no lyrics,
+// "Instrumental · em branco" (owner 2026-12-26).
+const isBlank = (slide) => Boolean(slide?.label) && !String(slide.text || "").trim() && !slide.image_url;
+export const slideText = (slide) => String(slide?.text || "").trim() || (isBlank(slide) ? `${slide.label} · em branco` : slide?.label || (slide?.image_url ? "Imagem" : ""));
 
 // Ao vivo's cards and arrows from the content on air. reveal: false, or what
 // → does there instead of changing slide (REVEAL_WORDS).
@@ -167,7 +169,8 @@ export function presentRows(content) {
     return slides.map((s, i) => ({
         i,
         label: [String(s.label || "").trim(), String(i + 1)].filter(Boolean).join(" · "),
-        text: slideText(s) || (s.label ? `${s.label} · sem letra` : `Slide ${i + 1}`),
+        // The name is already the card's label.
+        text: isBlank(s) ? "em branco" : slideText(s) || `Slide ${i + 1}`,
         state: i === at ? "air" : i === at + 1 ? "next" : i < at ? "past" : "",
     }));
 }
@@ -526,12 +529,13 @@ export function pulpitView(live, { stale = false, unknown = false } = {}) {
     if (s.has) {
         const label = String(content.slides[s.index]?.label || "").trim();
         const intro = Boolean(content.intro);
+        const blank = !intro && isBlank(content.slides[s.index]); // its name is in the title
         return {
             tone: covered ? "covered" : "air",
             title: [content.title || "Texto", intro ? "Introdução" : label].filter(Boolean).join(" · "),
             pos: s.count > 1 ? `${s.index + 1}/${s.count}` : "",
-            text: intro ? "" : s.now,
-            empty: intro ? "Introdução: a letra entra no próximo." : "",
+            text: intro || blank ? "" : s.now,
+            empty: intro ? "Introdução: a letra entra no próximo." : blank ? "Em branco" : "",
             next: s.reveal ? `Próximo: ${s.reveal[0]}` : intro ? `Próximo: ${oneLine(s.now)}` : s.next ? `Próximo: ${oneLine(s.next)}` : "Último slide",
             arrows: true, covered, banner,
         };

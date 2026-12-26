@@ -380,6 +380,21 @@ test("Apresentar: every slide whole, the one on air, the next and those already 
     assert.equal(onAirNow(applyOp(emptyState(T), "screen.set", { mode: "black" }, T)), true, "Tela preta is something to end");
 });
 
+test("a blank slide on the phone: its name once and “em branco” (owner 2026-12-26)", () => {
+    const slides = [{ text: "A\nB", label: "Refrão" }, { text: "", label: "Instrumental" }, { text: "C" }];
+    const [, row] = presentRows(song({ slides }).content);
+    assert.deepEqual([row.label, row.text], ["Instrumental · 2", "em branco"]);
+    assert.equal(slideRows(song({ slides }).content)[1].title, "Instrumental · em branco");
+    assert.equal(nowBarInfo(song({ slides })).next, "Próximo: Instrumental · em branco");
+    assert.equal(nowBarInfo(song({ slides, index: 1 })).now, "Instrumental · em branco");
+    const v = pulpitView(song({ slides, index: 1 }));
+    assert.deepEqual([v.title.split(" · ").at(-1), v.text, v.empty, v.next], ["Instrumental", "", "Em branco", "Próximo: C"]);
+    // A PDF's page is a picture, never a blank.
+    const page = song({ slides: [{ image_url: "p1.png", label: "Página 1" }] });
+    assert.equal(presentRows(page.content)[0].text, "Página 1");
+    assert.equal(pulpitView(page).text, "Página 1");
+});
+
 test("the dock: Letra with slides, Player with what plays, the operator's side kept while it means something", () => {
     assert.deepEqual(dockModes(emptyState(T)), { letra: false, player: false, mode: "letra" });
     assert.equal(dockModes(song()).mode, "letra");
