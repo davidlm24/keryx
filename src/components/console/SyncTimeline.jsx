@@ -18,6 +18,8 @@ import { readSound } from "@/lib/console/soundFile";
 // "Achar os cortes da letra"): a light triangle on the ruler and a dotted
 // line down the lane each, under the marks. The slides with no words (owner
 // 2026-12-26; `blanks`): a hollow flag (`is-blank`) and the stretch lightly hatched.
+// A slide sung several times (same day; `rings`, one entry a slide): a small ring
+// per repetition, with no flag and lower than them, on a thin line from its mark.
 // The wheel slides the window, Ctrl + the wheel zooms (onWheel). The marks'
 // drags are SyncView's (laneRef maps the pointer to a time).
 
@@ -104,7 +106,7 @@ function WaveCanvas({ wave, from, span, t }) {
     return <canvas ref={ref} className="sync-wave" aria-hidden="true" />;
 }
 
-export default function SyncTimeline({ duration, t, from, span, laneRef, markers = [], end = null, endFade = 3, onEndDown, onEndMove, onEndUp, onEndKey = null, start = null, onStartDown, onStartMove, onStartUp, onStartKey = null, tip = null, media = "", overviewMarks = [], cuts = [], blanks = [], onSeekStart, onSeekMove, onSeekEnd, onLaneClick, onCenter, onWheel }) {
+export default function SyncTimeline({ duration, t, from, span, laneRef, markers = [], end = null, endFade = 3, onEndDown, onEndMove, onEndUp, onEndKey = null, start = null, onStartDown, onStartMove, onStartUp, onStartKey = null, tip = null, media = "", overviewMarks = [], cuts = [], blanks = [], rings = [], onSeekStart, onSeekMove, onSeekEnd, onLaneClick, onCenter, onWheel }) {
     const { wave } = useWaveform(media || "");
     const pct = (x) => `${fracOf(x, from, span) * 100}%`;
     const whole = (x) => `${duration ? Math.min(100, Math.max(0, (x / duration) * 100)) : 0}%`;
@@ -191,6 +193,15 @@ export default function SyncTimeline({ duration, t, from, span, laneRef, markers
                     {markers.map((m) => (
                         <span key={m.key} className={`sync-mk ${m.cls || ""}`} style={{ left: pct(m.v) }} title={m.title}
                             onPointerDown={m.onPointerDown} onPointerMove={m.onPointerMove} onPointerUp={m.onPointerUp} onPointerCancel={m.onPointerUp}>{m.label !== "" && m.label != null && <span className="sync-mk-n">{m.label}</span>}</span>
+                    ))}
+                    {rings.map((r) => (
+                        <React.Fragment key={r.key}>
+                            <i className="sync-again-l" style={{ left: pct(r.from), width: `${((r.items.at(-1).v - r.from) / span) * 100}%` }} />
+                            {r.items.map((m) => (
+                                <span key={m.key} className={`sync-ring ${m.cls || ""}`} style={{ left: pct(m.v) }} title={m.title}
+                                    onPointerDown={m.onPointerDown} onPointerMove={m.onPointerMove} onPointerUp={m.onPointerUp} onPointerCancel={m.onPointerUp}>{m.label}</span>
+                            ))}
+                        </React.Fragment>
                     ))}
                     {Number.isFinite(end) && (
                         <span className="sync-mk is-end" style={{ left: pct(end) }} title={`Fim da música · ${fmtTime(end)} · o som desce em ${String(endFade).replace(".", ",")} s · arraste, ou ← → (Shift 1 s, Alt 0,01 s)`}

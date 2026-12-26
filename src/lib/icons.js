@@ -14,7 +14,7 @@ import {
     ChevronUp, ChevronsDownUp, ChevronsUpDown, Circle, CircleHelp, Clock, Cloud, Columns2, Copy, CornerDownLeft, Download,
     Ellipsis, Eraser, ExternalLink, Eye, EyeOff, Film, Folder, Footprints, Globe, GripVertical, History, Image, Info,
     Keyboard, Layers, LayoutGrid, LayoutPanelLeft, Library, Lightbulb, Link, List, ListChecks, Lock, LockOpen, Megaphone, Menu, MessageSquare, Mic, Minus, Monitor, Music, Radio,
-    Palette, Pause, Pencil, Pin, Pipette, Play, Plus, Power, Presentation, Projector, Redo2, RefreshCw, Rows2, Save,
+    Palette, Pause, Pencil, Pin, Pipette, Play, Plus, Power, Presentation, Projector, Redo2, RefreshCw, Repeat, Rows2, Save,
     QrCode, Scissors, Search, SendHorizontal, SkipBack, SkipForward, SlidersHorizontal, Square, Star, Tablet, Trash2, TriangleAlert, Tv,
     Type, Undo2, Unplug, User, Volume2, VolumeX, Wifi, WifiOff, X, Youtube,
 } from "lucide";
@@ -148,6 +148,7 @@ export const ICON_NODES = {
     // "Início e fim…" of a Mídia file (2026-12-07): where it starts and ends on air.
     scissors: Scissors,
     split: Split,
+    repeat: Repeat,
     join: Join,
     // The Equipe on the phone (Rodada Q PR4): its chat, a link, send.
     chat: MessageSquare,

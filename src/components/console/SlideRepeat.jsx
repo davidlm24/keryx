@@ -1,0 +1,63 @@
+import React, { useRef, useState } from "react";
+import { Btn, IconBtn, NumBox } from "./kx";
+import { TimeField } from "./SlideField";
+import { useDialogFocus } from "./useDialogFocus";
+import { chipWord, ordinal, MOST_TIMES } from "@/lib/console/slideRepeat";
+
+// Marcar os tempos › Repete (owner 2026-12-26, request 5; slideRepeat.js has the
+// rules, SyncView.jsx the page): the chips under a slide sung several times, one
+// per time after the 1st, and the question "Quantas vezes?".
+
+// One time: its ordinal plays from there, its time opens as a field, and Aqui
+// and × come under it on hover or focus. `chip`: { i, at, guess, cls }.
+function RepeatChip({ chip: { i, at, guess, cls }, onPlay, onTime, onBad }) {
+    const [open, setOpen] = useState(false);
+    const marked = Number.isFinite(at);
+    const name = `${ordinal(i)} vez`;
+    return (
+        <span className={`sync-chip ${marked ? "" : "is-off"} ${cls}`}>
+            <button type="button" className="sync-chip-o" onClick={() => onPlay(i)} title={marked || Number.isFinite(guess) ? `Tocar da ${name}` : `${name} · sem tempo`}>{ordinal(i)}</button>
+            {open
+                ? <TimeField value={at} autoFocus onBad={onBad} label={`Tempo da ${name}`} onCommit={(v) => onTime(i, v)} onLeave={() => setOpen(false)} />
+                : <button type="button" className="sync-chip-t" onClick={() => setOpen(true)} title={marked ? `Escrever o tempo da ${name}` : Number.isFinite(guess) ? "Entra por estimativa · Aqui marca" : `Escrever o tempo da ${name}`}>{chipWord(at, guess)}</button>}
+            {!open && <span className="sync-chip-acts">
+                <Btn small onClick={() => onTime(i)} title={`Marcar a ${name} no tempo de agora`}>Aqui</Btn>
+                <IconBtn small name="x" title={`Tirar o tempo da ${name}`} disabled={!marked} onClick={() => onTime(i, null)} />
+            </span>}
+        </span>
+    );
+}
+
+// `word`: "5x", the same menu as the bar's. `note`: why nothing counts.
+export function RepeatChips({ k, word, why = "", onMenu, chips = [], note = "", onPlay, onTime, onBad }) {
+    const own = (e) => e.stopPropagation();
+    return (
+        <div className="sync-again" role="group" aria-label={`Repetições do slide ${k + 1}`} onClick={own} onDoubleClick={own}>
+            <button type="button" className="sync-chip-n" disabled={Boolean(why)} title={why || "Mudar quantas vezes"} aria-haspopup="menu" onClick={(e) => onMenu(e.currentTarget)}>{word}</button>
+            {chips.map((chip) => <RepeatChip key={chip.i} chip={chip} onPlay={onPlay} onTime={onTime} onBad={onBad} />)}
+            {note && <span className="sync-again-note">{note}</span>}
+        </div>
+    );
+}
+
+// Outro…: 2 to 99. Enter uses it; Esc is the page's (escRef), as the scrim's Cancelar.
+export function RepeatDialog({ value, onUse, onClose }) {
+    const box = useRef(null);
+    const n = useRef(Math.max(2, value));
+    const [shown, setShown] = useState(n.current);
+    useDialogFocus(box, true);
+    return (
+        <>
+            <div className="scrim is-dim confirm-scrim" onClick={onClose} />
+            <div ref={box} className="dialog confirm-dialog" role="dialog" aria-modal="true" aria-label="Quantas vezes?"
+                onKeyDown={(e) => { if (e.key !== "Enter" || e.target.tagName !== "INPUT") return; e.preventDefault(); onUse(n.current); }}>
+                <div className="kx-section" style={{ color: "var(--fg-1)" }}>Quantas vezes?</div>
+                <div><NumBox label="Quantas vezes" value={shown} min={2} max={MOST_TIMES} unit="x" onChange={(v) => { n.current = v; setShown(v); }} /></div>
+                <div style={{ display: "flex", gap: "var(--space-2)", justifyContent: "flex-end" }}>
+                    <Btn kind="brand" onClick={() => onUse(n.current)}>Usar</Btn>
+                    <Btn onClick={onClose}>Cancelar</Btn>
+                </div>
+            </div>
+        </>
+    );
+}
