@@ -3150,12 +3150,12 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 .console .sync .sync-lbar { position: sticky; top: calc(-1 * var(--space-1)); z-index: var(--z-screen); container: sync-lbar / inline-size; background: var(--bg-2); border-block: 1px solid var(--line-soft); }
 .console .sync .sync-lbar-in { display: flex; align-items: center; gap: 2px; height: var(--band); padding: 0 var(--space-1) 0 var(--space-3); }
 .console .sync .sync-lbar-n { margin-right: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-ui); font-weight: 600; color: var(--fg-1); font-variant-numeric: tabular-nums; }
-.console .sync .sync-lbar .kx-btn { flex: none; gap: var(--space-1); white-space: nowrap; }
-@container sync-lbar (max-width: 349px) {
+.console .sync .sync-lbar .kx-btn { flex: none; gap: 3px; padding-inline: var(--space-1) !important; white-space: nowrap; }
+@container sync-lbar (max-width: 426px) {
   .console .sync .sync-lbar-in { justify-content: flex-start; padding-left: var(--space-1); }
   .console .sync .sync-lbar-n { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
 }
-@container sync-lbar (max-width: 299px) { .console .sync .sync-lbar .is-short > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+@container sync-lbar (max-width: 376px) { .console .sync .sync-lbar .is-short > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
 /* A slide open in its row: its words in a field, or its lines with the one that cuts it in two. */
 .console .sync .sync-row.sync-open { align-items: flex-start; margin: 2px 0; padding: var(--space-2); background: var(--bg-3); box-shadow: inset 0 0 0 1px var(--line-strong); }
 .console .sync .sync-open > .n { padding-top: 7px; }
@@ -3168,6 +3168,36 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 .console .sync .sync-cutter { display: flex; flex-direction: column; padding: var(--space-1) 0; border-radius: var(--radius-control); background: var(--bg-1); cursor: row-resize; }
 .console .sync .sync-cutter > span { position: relative; padding: 2px var(--space-2); font-size: var(--fs-ui); line-height: 20px; color: var(--fg-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-top: 2px dashed transparent; }
 .console .sync .sync-cutter > .is-cut { border-top-color: var(--brand); }
+/* Repete (owner 2026-12-26, request 5): a line of chips under the slide's words, one per time after the 1st, and
+   on the lane a ring each, with no flag, on a thin line from the slide's mark. Gold only on the one Espaço marks next. */
+.console .sync .sync-row.has-again { flex-wrap: wrap; row-gap: var(--space-1); padding-bottom: var(--space-1); }
+.console .sync .sync-again { flex: 0 0 100%; min-width: 0; box-sizing: border-box; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); padding-left: 28px; font-size: var(--fs-ui); font-variant-numeric: tabular-nums; }
+.console .sync .sync-chip-n { height: 22px; padding: 0 var(--space-1) 0 0; font-weight: 600; color: var(--fg-1); }
+.console .sync .sync-chip-n:disabled { cursor: default; }
+.console .sync .sync-chip { display: inline-flex; align-items: center; height: 22px; border-radius: 11px; background: var(--bg-3); box-shadow: inset 0 0 0 1px var(--line-strong); color: var(--fg-1); white-space: nowrap; }
+.console .sync .sync-chip-o { height: 22px; padding: 0 3px 0 8px; border-radius: 11px 0 0 11px; color: var(--fg-2); }
+.console .sync .sync-chip-t { height: 22px; padding: 0 8px 0 1px; border-radius: 0 11px 11px 0; }
+.console .sync .sync-chip:hover { background: var(--bg-4); }
+.console .sync .sync-chip.is-off { background: transparent; box-shadow: none; outline: 1px dashed var(--fg-3); outline-offset: -1px; }
+.console .sync .sync-chip.is-off > .sync-chip-t { color: var(--fg-2); }
+.console .sync .sync-chip.is-air > .sync-chip-o { color: var(--air); }
+.console .sync .sync-chip.is-sel { box-shadow: inset 0 0 0 1px var(--fg-1); }
+.console .sync .sync-chip:is(.is-next, .is-sug) { background: var(--bg-1); box-shadow: none; outline: 1px dashed var(--prev); outline-offset: -1px; }
+.console .sync .sync-chip.is-low { outline-color: var(--warn); }
+.console .sync .sync-chip.is-low > .sync-chip-t { color: var(--warn-fg); }
+.kx.console .sync .sync-chip > button:focus-visible, .kx.console .sync .sync-chip-n:focus-visible { outline-color: var(--fg-1); }
+.console .sync .sync-chip .sync-time { height: 20px; width: 66px; margin-right: 1px; border-radius: 10px; }
+.console .sync .sync-chip-acts { display: inline-flex; align-items: center; padding-right: 3px; }
+.console .sync .sync-chip-acts > * { height: 20px; border-radius: 10px; }
+.console .sync .sync-again-note { flex: 1 1 100%; font-size: var(--fs-meta); color: var(--fg-2); }
+.console .confirm-dialog .kx-num { background: var(--bg-3); }
+.console .sync .sync-again-l { position: absolute; top: 43.5px; height: 1px; background: var(--fg-3); }
+.console .sync .sync-ring { position: absolute; top: 34px; height: 20px; min-width: 20px; padding: 0 3px; box-sizing: border-box; transform: translateX(-50%); display: grid; place-items: center; border-radius: 10px; background: var(--bg-1); box-shadow: inset 0 0 0 1px var(--fg-3); color: var(--fg-1); font-size: var(--fs-meta); font-weight: 600; font-variant-numeric: tabular-nums; cursor: ew-resize; z-index: var(--z-screen); }
+.console .sync .sync-ring.is-sel { box-shadow: inset 0 0 0 1.5px var(--fg-1); }
+.console .sync .sync-ring.is-air { background: var(--air); color: var(--bg-0); box-shadow: none; }
+.console .sync .sync-ring:is(.is-next, .is-sug) { box-shadow: none; outline: 1px dashed var(--prev); outline-offset: -1px; color: var(--prev-fg); }
+.console .sync .sync-ring.is-air:is(.is-next, .is-sug) { color: var(--bg-0); }
+.console .sync .sync-ring.is-low { outline-color: var(--warn); color: var(--warn-fg); }
 /* Buscar marcas (the mockup "Sincronizar · marcas do LRCLIB", S1–S4): the
    marks from the internet dashed in gold until the first slide is set, the
    note above the stage (gold while it asks, plain once they moved), the
@@ -3341,6 +3371,15 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
   .console .sync .sync-mk.is-blank > .sync-mk-n { background: Canvas; color: CanvasText; outline: 1px solid CanvasText; outline-offset: -1px; }
   .console .sync .sync-mk.is-blank.is-air > .sync-mk-n { color: CanvasText; outline: 2px solid Highlight; outline-offset: -2px; }
   .console .sync .sync-blank { border-inline: 1px dotted CanvasText; }
+  /* A slide's repetitions: the ring round and never filled as a flag; playing, chosen and next as everywhere; confira dashed. */
+  .console .sync .sync-again-l { background: CanvasText; }
+  .console .sync :is(.sync-ring, .sync-chip) { background: Canvas; color: CanvasText; outline: 1px solid CanvasText; outline-offset: -1px; }
+  .console .sync .sync-ring.is-air { background: Highlight; color: HighlightText; }
+  .console .sync .sync-list .sync-row.is-air .sync-chip * { color: CanvasText; }
+  .console .sync .sync-chip.is-off { outline-style: dashed; }
+  .console .sync :is(.sync-ring, .sync-chip).is-sel { outline: 2px solid Highlight; outline-offset: -2px; }
+  .console .sync :is(.sync-ring, .sync-chip):is(.is-next, .is-sug) { outline: 2px dashed LinkText; outline-offset: -2px; }
+  .console .sync :is(.sync-ring, .sync-chip).is-low { outline: 2px dashed CanvasText; outline-offset: -2px; }
   /* The screens' alerts in the top bar: their tint is a background, so a Highlight ring; no wave. */
   .console .topbar .tb-alert { outline: 2px solid Highlight; outline-offset: -2px; }
   .console .topbar .tb-alert-act { outline: 1px solid ButtonText; outline-offset: -1px; }

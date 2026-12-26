@@ -7,7 +7,7 @@
 // Fim is another thing: where the SOUND ends. What the page may do and what
 // it says, pure (blankSlide.test.mjs); the page is SyncView.jsx.
 import { fmtTime, indexAt } from "./lyricSync.js";
-import { isBlank } from "./slideDraft.js";
+import { isBlank, againTimes } from "./slideDraft.js";
 
 const isMark = (v) => Number.isFinite(v);
 const secs = (v) => fmtTime(v).slice(0, -3);
@@ -42,6 +42,10 @@ export function leaveWhy(draft, t, after = -1) {
     const last = ats.findLastIndex(isMark);
     if (last < 0) return MARK_FIRST;
     if (t < ats[last]) return `O slide ${last + 1} entra em ${secs(ats[last])}: toque até onde a letra deve sair.`;
+    // Still being repeated then: the last time it is sung with a mark. (The row's own time does not hide one.)
+    const again = againTimes(after < 0 ? draft : draft.map((s, i) => (i === after ? { ...s, at: null } : s)))[last];
+    const i = again.findLastIndex(isMark);
+    if (i >= 0 && t < again[i]) return `A ${i + 2}ª vez do slide ${last + 1} entra em ${secs(again[i])}: toque até onde a letra deve sair.`;
     return t - ats[last] < JUST_IN ? early(last) : "";
 }
 
@@ -61,9 +65,10 @@ export function blankSpans(draft, until) {
 export const afterWords = (at, { live = false } = {}) => (isMark(at) ? `A letra sai em ${secs(at)}` : live ? "A letra fica até o fim" : "A letra fica até o som acabar");
 // On the picture, over a slide with no words.
 export const blankWords = (live) => (live ? "Em branco" : "Em branco: o som continua");
-// The button Gravar while it records: slide `k` next, or Depois da letra.
-export const recWords = (k, { after = false } = {}) => (after ? "Gravando · Espaço tira a letra" : `Gravando · slide ${k + 1}`);
-export const recHelp = ({ after = false, live = false } = {}) => (after ? `Espaço tira a letra${live ? "" : ", o som continua"} · Esc para` : "Espaço marca · ↓ pula para o próximo slide · Esc para");
+// The button Gravar while it records: slide `k` next, one of its repetitions
+// (`again`, 0 the 2nd time, of `count` times), or Depois da letra.
+export const recWords = (k, { after = false, again = null, count = 0 } = {}) => (after ? "Gravando · Espaço tira a letra" : `Gravando · slide ${k + 1}${again === null ? "" : ` · vez ${again + 2} de ${count}`}`);
+export const recHelp = ({ after = false, live = false, again = null } = {}) => (after ? `Espaço tira a letra${live ? "" : ", o som continua"} · Esc para` : `Espaço marca${again === null ? "" : ` a ${again + 2}ª vez`} · ↓ pula para o próximo slide · Esc para`);
 
 // The band once the recording reached its end or the lyrics got a time to
 // leave (`at`). A Fim (`end`) marked to take the lyrics off, as it was the only

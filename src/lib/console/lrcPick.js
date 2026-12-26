@@ -39,15 +39,25 @@ function outOfPlace(groups, synced) {
 // the share and `missing` (owner 2026-12-25). Best first: usable, then the
 // lyrics that match, the closest length (the same one within SAME_LENGTH_S),
 // the most slides found; the ones with no times (or none of ours) last.
-export function rankRecordings(recordings, { slides = [], firsts = null, duration = null } = {}) {
+// `repeats`: how many times more each slide is sung ("//5x": 4; owner
+// 2026-12-26). LRCLIB writes each one as its own lines, so each is asked for
+// with the whole stanza's words, after its slide -> `again`, their times by
+// slide. They are no slides: they count nowhere above.
+export function rankRecordings(recordings, { slides = [], firsts = null, duration = null, repeats = null } = {}) {
     const n = (slides || []).length;
     const starts = firsts || (slides || []).map((_, i) => i);
     const words = (s) => Boolean(String(s?.text || "").trim());
     const sung = (slides || []).filter(words).length;
     const known = Number.isFinite(duration) && duration > 0;
+    const asked = starts.flatMap((s, i) => {
+        const mine = (slides || []).slice(s, starts[i + 1] ?? n);
+        return [...mine.map((row) => ({ row })), ...Array.from({ length: repeats?.[i] || 0 }, () => ({ row: { text: mine.map((x) => x?.text || "").join("\n") }, of: i }))];
+    });
     const out = (recordings || []).map((r) => {
         const timed = Boolean(String(r?.synced || "").trim());
-        const marks = timed ? lrcMarks(slides, r.synced) : Array(n).fill(null);
+        const found = timed ? lrcMarks(asked.map((x) => x.row), r.synced) : asked.map(() => null);
+        const marks = found.filter((_, i) => asked[i].of === undefined);
+        const again = starts.map((_, k) => found.filter((__, i) => asked[i].of === k));
         const groups = starts.map((s, i) => ({ no: i + 1, sung: (slides || []).slice(s, starts[i + 1] ?? n).some(words), found: marks.slice(s, starts[i + 1] ?? n).some(isMark), lines: (slides || []).slice(s, starts[i + 1] ?? n).flatMap((x) => String(x?.text || "").split("\n")) }));
         const total = groups.filter((g) => g.sung).length;
         const matched = groups.filter((g) => g.found).length;
@@ -56,7 +66,7 @@ export function rankRecordings(recordings, { slides = [], firsts = null, duratio
         const diff = known && r.duration > 0 ? Math.round(r.duration - duration) : null;
         const length = diff === null ? "unknown" : Math.abs(diff) <= SAME_LENGTH_S ? "same" : "other";
         const few = timed && sung > 0 && share < FEW_LINES;
-        return { ...r, timed, marks, matched, total, missing, share, moved: timed && outOfPlace(groups, r.synced), diff, length, few, usable: timed && matched > 0 };
+        return { ...r, timed, marks, again, matched, total, missing, share, moved: timed && outOfPlace(groups, r.synced), diff, length, few, usable: timed && matched > 0 };
     });
     const off = (r) => (r.diff === null ? 0 : Math.abs(r.diff));
     const far = (r) => (r.length === "same" ? 0 : r.length === "other" ? off(r) : Infinity);

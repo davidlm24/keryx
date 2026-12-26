@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { snap, fmtTime, parseTime, marksOf, markedCount, indexAt, nextUnmarked, setMark, nudge, recordMark, distribute, fitMarks, sameMarks, followModeOf, slideSeconds, timedLength, followStarts, withFollowStarts, lineCount, slideFirstLines, startsFromLines, linesFromStarts, nextToMark, nextSlideStart, firstUnmarkedSlide, chunkGroups, distributeSlides, shiftMarks, pickRange, editMarks, clampEnd, remapMarks } from "./lyricSync.js";
+import { snap, fmtTime, parseTime, marksOf, markedCount, indexAt, nextUnmarked, setMark, recordMark, distribute, fitMarks, sameMarks, followModeOf, slideSeconds, timedLength, followStarts, withFollowStarts, lineCount, slideFirstLines, startsFromLines, linesFromStarts, nextToMark, nextSlideStart, firstUnmarkedSlide, chunkGroups, shiftMarks, pickRange, editMarks, clampEnd, remapMarks } from "./lyricSync.js";
 import { sungLines, slidesFromLyrics } from "../songImport.js";
 import { applyOp, emptyState, followIndex } from "../../../shared/live-state.mjs";
 
@@ -37,9 +37,8 @@ test("one mark at a time, always in order", () => {
     assert.deepEqual(setMark(s, 1, 30), [5, 19.9, 20], "never past the next one");
     assert.deepEqual(setMark(s, 1, 1), [5, 5.1, 20], "never before the previous one");
     assert.deepEqual(setMark(s, 1, null), [5, null, 20]);
-    assert.deepEqual(nudge(s, 2, 0.1), [5, 10, 20.1]);
-    assert.deepEqual(nudge(s, 0, -10), [0, 10, 20]);
-    assert.deepEqual(nudge([null, 1], 0, 1), [null, 1], "no mark: nothing to nudge");
+    assert.deepEqual(setMark(s, 2, s[2] + 0.1), [5, 10, 20.1]);
+    assert.deepEqual(setMark(s, 0, s[0] - 10), [0, 10, 20]);
 });
 
 test("recording keeps what came before and clears what the new mark passes", () => {
@@ -206,14 +205,13 @@ test("one press per slide (2026-11-11, option 1): Espaço jumps to the next slid
     assert.equal(firstUnmarkedSlide(firsts, [null, 12, null, null, null, null, 30], 8), 4);
 });
 
-test("one-slide lyrics split on the page, and Distribuir by slide", () => {
+test("one-slide lyrics split on the page", () => {
     assert.deepEqual(chunkGroups(8, 4, "Verso"), [{ first: 0, label: "Verso" }, { first: 4, label: "" }]);
     assert.deepEqual(chunkGroups(5, 2).map((g) => g.first), [0, 2, 4]);
     assert.deepEqual(chunkGroups(5, 0), [{ first: 0, label: "" }]);
     // The same groups as 2/4 linhas give a one-stanza lyric (what Aplicar sends to the editor).
     const lyrics = "a\nb\nc\nd\ne";
     assert.deepEqual(slideFirstLines(slidesFromLyrics(lyrics, { lines: 2 })), chunkGroups(5, 2).map((g) => g.first));
-    assert.deepEqual(distributeSlides([0, 4, 6], 8, 30), [0, null, null, null, 10, null, 20, null]);
 });
 
 test("several marks move together, never out of order (2026-11-11)", () => {

@@ -2520,9 +2520,27 @@ async function checkConsole(webContents, { live, outputs, videoFile }) {
                     await click(".sync-open button", "Pronto");
                     result.timelineField = result.timelineField && await waitFor(() => js("document.querySelector('.sync-list [data-k=\"1\"]')?.textContent.includes('mais uma') && !document.querySelector('.sync-open')"));
                 }
+                // Repete (owner 2026-12-26): the 1st slide sung 3 times, the 2nd time typed on its chip; a ring on the timeline.
+                await click(".sync-list [data-k=\"0\"] .sync-slide", "Outra");
+                await click(".sync-lbar button", "Repete");
+                // Outro… opens with its number ready to be typed over.
+                await click(".ctx-menu button", "Outro");
+                if (await waitFor(() => js("document.activeElement?.matches('.confirm-dialog input')"))) { await webContents.insertText("3"); await press("Enter"); }
+                if (await waitFor(() => js("document.querySelectorAll('.sync-list [data-k=\"0\"] .sync-chip').length === 2"))) {
+                    await click(".sync-chip-t", "—");
+                    if (await waitFor(() => js("document.activeElement?.matches('.sync-chip .sync-time')"))) {
+                        await webContents.insertText("0:02");
+                        await press("Enter");
+                        result.timelineRepeat = await waitFor(() => js("document.querySelectorAll('.sync-ring').length === 1 && document.querySelectorAll('.sync-list [data-k]:not(.is-last)').length === 2"));
+                    }
+                }
                 await shot("sincronizar-slides");
                 await click(".win-bar button", "Salvar");
-                result.timelineField = result.timelineField && await waitFor(async () => (await timelineDb("Song", "get", [alternative.id]))?.lyrics === "Outra\n\nmais uma");
+                result.timelineField = result.timelineField && await waitFor(async () => /^Outra\n(\/\/3x\n)?\nmais uma$/.test((await timelineDb("Song", "get", [alternative.id]))?.lyrics));
+                result.timelineRepeat = Boolean(result.timelineRepeat) && await waitFor(async () => {
+                    const row = await timelineDb("Song", "get", [alternative.id]);
+                    return row?.lyrics.includes("//3x") && JSON.stringify(row.repeat_starts) === JSON.stringify([{ of: 0, again: [2, null] }]);
+                });
                 result.timelineLinked = result.timelineLinked && await waitFor(async () => {
                     const row = await timelineDb("Song", "get", [alternative.id]);
                     return row?.audio_url === clip.file_url && Number(row.end_at) === 12 && row.slides[0].start === 0;
@@ -2545,7 +2563,7 @@ async function checkConsole(webContents, { live, outputs, videoFile }) {
             await click(".kx-tabs button", "Letras");
         }
         result.simulationOk = Boolean(result.simOpen && result.simText && result.simTags && result.simIsolated && result.simLayout && result.simClosed);
-        result.timelineOk = Boolean(result.timelinePan && result.timelineOpen && result.timelineContinuous && result.timelineDraft && result.timelineCut && result.timelineLegacy && result.timelineClock && result.timelineLinked && result.timelineChoice && result.timelineSizes.every(Boolean) && result.timelineSaved && result.timelineVideo && result.timelinePreview && result.timelineAudio && result.timelineBlank && result.timelineKaraoke && result.timelineField);
+        result.timelineOk = Boolean(result.timelinePan && result.timelineOpen && result.timelineContinuous && result.timelineDraft && result.timelineCut && result.timelineLegacy && result.timelineClock && result.timelineLinked && result.timelineChoice && result.timelineSizes && result.timelineSaved && result.timelineVideo && result.timelinePreview && result.timelineAudio && result.timelineBlank && result.timelineField && result.timelineRepeat && result.timelineKaraoke);
         step("timeline " + JSON.stringify(Object.fromEntries(Object.entries(result).filter(([k]) => k.startsWith("timeline")))));
 
         // Configurações, a window over the console: from the KERYX menu, every

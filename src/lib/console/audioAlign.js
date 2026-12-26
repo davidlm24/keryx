@@ -320,7 +320,7 @@ export function mapFrame(fi, path, d, segs, gaps) {
 // (C1 = A: the page shows every mark orange with the warning); `held` = the
 // marks were left where they were, not carried (DEZ-123: the page says which).
 // `inner`: times inside the slides (their lines, their repetitions), carried by
-// the same map -> `inner`, one per entry; they never count for the result nor
+// the same map -> `inner`, one per entry, and `innerLow`, the ones to check; they never count for the result nor
 // move a mark (owner 2026-12-26).
 export function mapMarks(starts, { path, d, hop, nx, ny }, inner = null) {
     const { segs, gaps } = segmentsOf(path);
@@ -340,17 +340,21 @@ export function mapMarks(starts, { path, d, hop, nx, ny }, inner = null) {
     const low = [];
     const conf = [];
     const inFile = (raw) => Math.min(playEnd, Math.max(0, Math.round(raw * 100) / 100));
-    for (const v of starts || []) {
-        if (!isMark(v)) { out.push(null); low.push(false); conf.push(null); continue; }
-        if (none) { out.push(v); low.push(true); conf.push(0); continue; }
+    const carry = (v) => {
+        if (!isMark(v)) return { t: null, bad: false, sure: null };
+        if (none) return { t: v, bad: true, sure: 0 };
         const m = mapFrame(v / hop, path, d, segs, gaps);
         const raw = m.at * hop;
-        const t = inFile(raw);
         const bad = m.where !== "path" || m.d > LOW_D || m.slope < 0.5 || m.slope > 2 || raw < 0 || raw > playEnd;
+        return { t: inFile(raw), bad, sure: Math.max(0, Math.min(1, Math.round((1 - m.d / (2 * LOW_D)) * 100) / 100)) };
+    };
+    for (const v of starts || []) {
+        const { t, bad, sure } = carry(v);
         out.push(t);
         low.push(bad);
-        conf.push(Math.max(0, Math.min(1, Math.round((1 - m.d / (2 * LOW_D)) * 100) / 100)));
+        conf.push(sure);
     }
+    const within = (inner || []).map(carry);
     // Marks must keep their order: one that would land before the one
     // before it (two marks near a cut) sits a tenth after it, and is checked.
     let last = -Infinity;
@@ -364,7 +368,7 @@ export function mapMarks(starts, { path, d, hop, nx, ny }, inner = null) {
     const match = !none && meanD <= MISMATCH_D && cover >= MIN_COVER && (!marked || lows / marked < LOW_SHARE);
     const span = count ? { ref: [path[0] * hop, path[2 * (count - 1)] * hop], play: [path[1] * hop, path[2 * count - 1] * hop] } : null;
     return { starts: out, low, conf, match, held: none, cover: Math.round(cover * 100) / 100, meanD: Math.round(meanD * 1000) / 1000, span,
-        ...(inner ? { inner: inner.map((v) => (!isMark(v) ? null : none ? v : inFile(mapFrame(v / hop, path, d, segs, gaps).at * hop))) } : {}) };
+        ...(inner ? { inner: within.map((x) => x.t), innerLow: within.map((x) => x.bad) } : {}) };
 }
 
 // The whole thing, for the worker and scripts/align-check.mjs: two mono

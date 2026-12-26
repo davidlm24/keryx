@@ -191,7 +191,7 @@ test("Novo slide: after the slide, with no time and the name there; three stanza
 test("Duplicar copies the words and the count, never the times", () => {
     const draft = open(songOf({ repeat_starts: [{ of: 20, again: [31] }] }));
     const d = copyText(draft, 1).draft;
-    assert.deepEqual([d[2].text, d[2].label, d[2].at, d[2].lines, d[2].again, countOf(d[2].body)], [draft[1].text, "Refrão", _, [_, _, _, _], [], 5]);
+    assert.deepEqual([d[2].text, d[2].label, d[2].at, d[2].lines, d[2].again.filter(Boolean), countOf(d[2].body)], [draft[1].text, "Refrão", _, [_, _, _, _], [], 5]);
     assert.deepEqual(d[1], draft[1]);
     assert.deepEqual(read(lyricsOf(d)), said(d));
 });
