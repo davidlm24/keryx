@@ -8,7 +8,7 @@ import ChordedLines, { twinFor, Transpose } from "@/components/network/ChordedLi
 import { hasInlineChords } from "@/lib/chords";
 import { transposeChords, transposeKey } from "@/utils/chordTranspose";
 import { stageLines } from "@/lib/activity";
-import { typeLabel } from "@/lib/console/setlist";
+import { typeLabel } from "@/lib/console/setlistTypes";
 import { FONT_MAP, typography } from "@/lib/deviceStyles";
 import { fontStack } from "@/lib/fonts";
 import { useBoxFit } from "@/hooks/useBoxFit";

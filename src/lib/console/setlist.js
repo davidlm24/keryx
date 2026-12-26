@@ -1,26 +1,14 @@
 // The service planner's arithmetic (Planejador de culto): when each item
 // starts, how long each section runs, when the service ends, and what a
-// template keeps. Plain JS, no imports, so node --test can check it.
+// template keeps. Plain JS, so node --test can check it.
 //
 // A "SECTION" item is a header in the Setlist (Pré-culto, Culto, Pós-culto):
 // it has no content, takes no time and is never sent to air.
 
-export const TYPE_INFO = {
-    SONG: { label: "Música", icon: "music" },
-    BIBLE: { label: "Bíblia", icon: "book" },
-    VIDEO: { label: "Vídeo", icon: "film" },
-    AUDIO: { label: "Áudio", icon: "volume" },
-    IMAGE: { label: "Imagem", icon: "image" },
-    PDF: { label: "Apresentação", icon: "presentation" },
-    POWERPOINT: { label: "Apresentação", icon: "presentation" },
-    ANNOUNCEMENT: { label: "Aviso", icon: "megaphone" },
-    TEXT: { label: "Texto", icon: "text" },
-    TIMER: { label: "Timer", icon: "clock" },
-    SECTION: { label: "Seção", icon: "list" },
-    MATERIAL: { label: "Escola bíblica", icon: "book" },
-};
-export const typeLabel = (t) => TYPE_INFO[String(t || "").toUpperCase()]?.label || String(t || "Item");
-export const typeIcon = (t) => TYPE_INFO[String(t || "").toUpperCase()]?.icon || "list";
+import { TYPE_INFO, typeLabel, typeIcon, isSection, playableItems } from "./setlistTypes.js";
+
+export { TYPE_INFO, typeLabel, typeIcon, isSection, playableItems };
+
 // An aviso (CommunicationVideo row) as a Setlist item: the Setlist's + ›
 // Aviso, the planner, and Novo aviso… started from either (2026-11-09). With
 // no duration, a minute; a cronômetro's 0 is "sem limite" (DEZ-428).
@@ -28,9 +16,6 @@ export const noticeItem = (p) => ({ type: "ANNOUNCEMENT", title: p?.title || p?.
 // Replace only the song identity and duration; the planned slot and the
 // operator's singer, notes, end action and enabled state belong to the item.
 export const songReplacement = (song) => ({ type: "SONG", title: song.title, contentId: song.contentId, duration: song.duration, take_id: "" });
-export const isSection = (item) => String(item?.type || "").toUpperCase() === "SECTION";
-// What the console can put on air (sections and disabled items cannot).
-export const playableItems = (items) => (items || []).filter((i) => !isSection(i) && i.enabled !== false);
 
 // The playable neighbours of the item on air, in SETLIST order (never the
 // history): { prev, next, prevIndex, nextIndex } (indexes in `items`, null

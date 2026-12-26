@@ -1,6 +1,9 @@
 // The one-time moves of the old preferences (migrate.js, useMigratePrefs.js)
 // are the console's alone: no screen loads them (scripts/bundle-budget.cjs has
-// the outputs' budget), and leaving them out changes nothing a screen reads.
+// the outputs' budget), and leaving them out changes nothing a screen reads. Nor
+// does a screen load the console's modules that only shared a file with
+// something it draws (the pill, the player, the planner: airTitle.js and
+// setlistTypes.js are what it needs of them).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -58,6 +61,13 @@ test("prefs: no screen loads the old one-time moves, nor reads a field they fill
     for (const file of ["src/hooks/useMigratePrefs.js", "src/lib/prefs/migrate.js"]) assert.equal(files.has(file), false, `a screen loads ${file}`);
     const reads = new RegExp(`\\b(${MOVED.join("|")})\\b`);
     for (const [file, code] of files) if (file !== "src/lib/prefs/schema.js") assert.doesNotMatch(code, reads, `${file} is a screen's and reads a field only the console fills on an old profile`);
+});
+
+test("the first load: a screen carries none of the console's pill, player and planner", () => {
+    const { "/Remote": _phone, ...pages } = OUTPUT_PAGES; // the Controle has a player of its own
+    const files = filesOf(["src/main.jsx", ...Object.values(pages), "src/pages/SoundEngine.jsx", "src/pages/RenderPage.jsx"]);
+    for (const file of ["airTitle.js", "setlistTypes.js"]) assert.ok(files.has(`src/lib/console/${file}`), `the walk reaches ${file}`);
+    for (const file of ["caption.js", "player.js", "setlist.js"]) assert.equal(files.has(`src/lib/console/${file}`), false, `a screen loads ${file}`);
 });
 
 test("prefs: the console and a detached page load them before they draw", () => {
