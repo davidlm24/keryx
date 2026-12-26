@@ -287,6 +287,10 @@ test("legacy setlist entries follow the linked song without losing the planned s
     assert.equal(songs[0].start_at, 3);
     assert.equal(songs[0].end_fade, 2);
     assert.equal(playbackSummary(songs[0]), "Só o som · 1/2 marcados");
+    // Where the lyrics leave is no slide to mark (Depois da letra, owner 2026-12-26).
+    const left = (start) => ({ ...songs[0], slides: [{ text: "a", start: 1 }, { text: "", label: "Instrumental", ...(start ? { start } : {}) }] });
+    assert.deepEqual([playbackSummary(left()), playbackSummary(left(9))], ["Só o som · Sincronizada", "Só o som · Sincronizada"]);
+    assert.equal(playbackSummary({ ...songs[0], slides: [{ text: "", label: "Solo" }, { text: "a", start: 1 }] }), "Só o som · 1/2 marcados");
     assert.equal(songMedia(songs[0]).video, null);
     assert.equal(song.start_at, undefined);
     assert.equal(playbackItems([item], [file], [...songs, { ...song, id: "alt" }])[0], item);
