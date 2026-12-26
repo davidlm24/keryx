@@ -20,7 +20,8 @@ export const PANEL_TABS = {
         // (Rodada Q; S12 = B: PedidosTab.jsx, ChatTab.jsx).
         { id: "pedidos", name: "Pedidos", on: true },
         { id: "chat", name: "Chat", on: true },
-        { id: "ferramentas", name: "Ferramentas", hint: "relógio, cronômetro, timer" },
+        // "Relógio" since the panel itself is Ferramentas (owner 2026-12-26).
+        { id: "ferramentas", name: "Relógio", hint: "relógio, cronômetro, timer" },
         { id: "historico", name: "Esteve no ar" },
     ],
     lib: [
@@ -59,8 +60,8 @@ const ids = (row) => PANEL_TABS[row].map((t) => t.id);
 export const DEFAULT_TABS = Object.fromEntries(Object.keys(PANEL_TABS).map((row) => [row, PANEL_TABS[row].filter((t) => t.on).map((t) => t.id)]));
 
 // Tabs that changed id: a saved list keeps them under the new one. The
-// Painel's "aviso" (the Aviso rápido alone) is "avisos" since 2026-11-09;
-// the Biblioteca's "avisos" is gone (the avisos live in the Painel).
+// Ferramentas panel's "aviso" (the Aviso rápido alone) is "avisos" since 2026-11-09;
+// the Biblioteca's "avisos" is gone (the avisos live in the Ferramentas panel).
 const RENAMED = { panel: { aviso: "avisos" }, lib: {} };
 const renamed = (row, list) => list.map((id) => RENAMED[row]?.[id] || id);
 

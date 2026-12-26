@@ -60,8 +60,8 @@ export function gerarProgress(st, now = Date.now()) {
 // Why "precisa de você" (the page's text under its title).
 export function needsWords(st) {
     const reason = st?.needs?.reason;
-    if (reason === "revoked") return "Um administrador desconectou este computador no GERAR. Os pedidos e o chat do GERAR não chegam mais aqui. Peça um código novo e conecte de novo. O que já chegou continua no Painel.";
-    return "O GERAR não aceita mais a sessão deste computador. Os pedidos e o chat do GERAR não chegam mais aqui. Peça um código novo a um administrador do GERAR e conecte de novo. O que já chegou continua no Painel.";
+    if (reason === "revoked") return "Um administrador desconectou este computador no GERAR. Os pedidos e o chat do GERAR não chegam mais aqui. Peça um código novo e conecte de novo. O que já chegou continua no painel Ferramentas.";
+    return "O GERAR não aceita mais a sessão deste computador. Os pedidos e o chat do GERAR não chegam mais aqui. Peça um código novo a um administrador do GERAR e conecte de novo. O que já chegou continua no painel Ferramentas.";
 }
 
 // A refused Conectar: how the line under the field looks.

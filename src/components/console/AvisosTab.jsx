@@ -24,7 +24,7 @@ const SEARCH_FROM = 8;
 const NONE = [];
 const fold = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
-// Painel › Avisos (owner 2026-11-09, mockup "Avisos · um lugar só", A1 = A):
+// Ferramentas › Avisos (owner 2026-11-09, mockup "Avisos · um lugar só", A1 = A):
 // the one place the avisos live. The Aviso rápido on top (it goes straight to
 // the screens), then the church's avisos: a click puts one in the Prévia, a
 // double click sends it, a drag takes it to the Prévia, the Programa or the
@@ -120,7 +120,7 @@ export default function AvisosTab({ c, data, alertLeft, onPrepare, onGo, onEditN
             <div className="listhead">
                 <span className="kx-section">Avisos <span className="kx-count">· {pieces.length}</span></span>
                 <span style={{ flex: 1 }} />
-                {/* Glyphs, so the heading keeps its count in a narrow Painel; the words in the tooltip. */}
+                {/* Glyphs, so the heading keeps its count in a narrow panel; the words in the tooltip. */}
                 {shown.length > 1 && <IconBtn name="play" small title="Tocar todos: pôr na prévia todos os avisos desta lista, um depois do outro, em loop · um aviso sem duração fica de fora" aria-label="Tocar todos" onClick={playAll} />}
                 {onEditNotice && <IconBtn name="plus" small title="Novo aviso: abre o editor de aviso" aria-label="Novo aviso" onClick={() => onEditNotice("new")} />}
             </div>

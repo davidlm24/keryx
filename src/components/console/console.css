@@ -436,7 +436,7 @@
 /* A row of tabs the operator trims (TabsPanel.jsx, the Biblioteca): the
    (+) that opens the list with check marks sits in the panel's header, at
    the level of its title like every module's + (Rodada E1). The panel
-   beside the Prévia got a thin header of its own for it ("Painel"). */
+   beside the Prévia got a thin header of its own for it ("Ferramentas"). */
 .console .kx-panel-h > :is(.tabs-plus, .tabs-novo-pedido) { flex: none; width: var(--control-sm); height: var(--control-sm); }
 /* A header is symmetric (owner 2026-10-16): its title sits 12 px from the
    left edge and its last button 12 px from the right one, its controls 8 px
@@ -449,10 +449,10 @@
 .console .tabrow > button[role="tab"] { height: var(--row); white-space: nowrap; min-width: 0; max-width: 100%; overflow: clip; overflow-clip-margin: 1px; text-overflow: ellipsis; }
 .console .tabs-panel > .kx-tabs { flex: none; overflow: hidden; }
 .console .tabs-pad { padding-top: var(--space-2); }
-/* Painel › Avisos (AvisosTab.jsx): the Aviso rápido stays, the avisos scroll under it. */
+/* Ferramentas › Avisos (AvisosTab.jsx): the Aviso rápido stays, the avisos scroll under it. */
 .console .avisos-tab { display: flex; flex-direction: column; min-height: 0; height: 100%; }
 .console .avisos-list { flex: 1; min-height: 0; overflow: auto; }
-/* Ferramentas › Aviso rápido… (2026-11-09, A3 = A): the Painel's box, floating under the top bar. */
+/* Ferramentas › Aviso rápido… (2026-11-09, A3 = A): the Ferramentas panel's box, floating under the top bar. */
 .console .qa-pop { position: absolute; z-index: var(--z-dialog); left: 50%; transform: translateX(-50%); top: var(--pop-top); width: 480px; max-width: calc(100vw - 2 * var(--gutter)); border-radius: var(--radius-panel); padding: var(--space-1) 0 var(--space-2); }
 /* Configurações › Telas e saídas › Avisos: the sample bar over a still screen. */
 .cfg .cfg-avisos > .cfg-avisos-sample, .cfg .cfg-avisos > .cfg-avisos-note { grid-column: 1 / -1; }
@@ -539,7 +539,7 @@
 .console .ped-c-time { font-size: var(--fs-meta); color: var(--fg-3); font-variant-numeric: tabular-nums; }
 .console .ped-c-l2 { grid-column: 2; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: var(--fs-meta); color: var(--fg-3); }
 .console .ped-c-acts { grid-column: 3; display: flex; justify-content: flex-end; gap: 2px; }
-/* A file that did not come (owner 2026-12-22, mark 34): what is wrong has the whole line, Tentar de novo and the actions the one under it (beside it they left "Arquivo …" of a 300 px Painel). */
+/* A file that did not come (owner 2026-12-22, mark 34): what is wrong has the whole line, Tentar de novo and the actions the one under it (beside it they left "Arquivo …" of a 300 px panel). */
 .console .ped-card.is-nofile :is(.ped-c-l2, .ped-c-acts) { grid-column: 2 / -1; }
 .console .ped-song { display: flex; align-items: baseline; gap: 7px; font-size: var(--fs-content-lg); line-height: 1.35; color: var(--fg-1); overflow-wrap: anywhere; }
 .console .ped-song > svg { flex: none; align-self: center; width: 15px; height: 15px; color: var(--brand); }

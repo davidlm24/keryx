@@ -610,8 +610,8 @@ an entry in `MODULES` and in `modulePanels`.
 
 **The culto's default dock** by width tier (one arrangement kept per tier):
 - **Wide** (≥ 1400 px): Biblioteca | Slides | the centre — the Programa with
-  the player under it, then the Prévia (44 %) and the Painel (Notas, Aviso
-  rápido, Timers, Ferramentas, Esteve no ar) — | Camadas, Temas, Setlist;
+  the player under it, then the Prévia (44 %) and the Ferramentas panel (Notas,
+  Avisos, Timers, Pedidos, Chat; Relógio, Esteve no ar off at first) — | Camadas, Temas, Setlist;
   No ar along the bottom beside the Setlist's column.
 - **Medium** (≥ 1100 px): no right column; Camadas a drawer from the pill,
   the Setlist beside the Prévia, No ar in the tray.

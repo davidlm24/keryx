@@ -3,7 +3,7 @@ import { freshMessages, messageSay, hasUnread, newestAt, pedidosOf, chatOf, isPe
 import { chatSeen, chatUnread, messagePlace, placeWords } from "@/lib/console/gerarCulto";
 
 // What the console says when the Equipe writes (Rodada Q, PR2), mounted once
-// in Console.jsx (never in /Janela; a Painel in a window of its own uses
+// in Console.jsx (never in /Janela; a Ferramentas panel in a window of its own uses
 // only its dots, useSeenTabs below). The runner's chat.send / request.send
 // are quiet: the toast comes from here, from the culto's ServiceMessage rows,
 // so a pedido synced from another computer is said too, and never twice —
@@ -12,7 +12,7 @@ import { chatSeen, chatUnread, messagePlace, placeWords } from "@/lib/console/ge
 // What the operator wrote never makes a toast or a dot. Pedidos and Chat are
 // two tabs (S12 = B): a fresh row puts its tab back among the panel's tabs
 // when the operator's saved list leaves it out (`show(ids)`), and its toast's
-// Ver opens it (`focus(id)`) — only while the Painel is on screen
+// Ver opens it (`focus(id)`) — only while the Ferramentas panel is on screen
 // (`reachable`): the dock never moves by itself, so otherwise the toast says
 // where it is (owner's S9 = B, Rodada Q) and the top bar's Ver wears the
 // dot. A row whose tab is open on screen (`open[id]`) says nothing: the
@@ -74,14 +74,14 @@ export function usePedidos({ c, messages, open = {}, reachable = true, show, foc
         // Nowhere to open it yet: its culto is not near.
         if (place === "away") con.say(words, null, { important: true });
         else if (canSee) con.say(words, { label: "Ver", run: see }, { important: true });
-        else con.say(`${words} · veja em Ver › Painel`, null, { important: true });
+        else con.say(`${words} · veja em Ver › Ferramentas`, null, { important: true });
     }, [messages]);
 
     return { unread: useSeenTabs({ messages, open, view: gerar.view }) };
 }
 
 // Each tab's dot: a row newer than the last one seen with that tab open
-// (localStorage, this computer). The console's Painel and one in a window of
+// (localStorage, this computer). The console's panel and one in a window of
 // its own (PanelPage.jsx, "Painéis em janela") both mark and read them, so a
 // row read in either clears the dot in both (the `storage` event). The Chat
 // has a mark per culto of the GERAR (`view`: useGerarChat's): `cultos` are

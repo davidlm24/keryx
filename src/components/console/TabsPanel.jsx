@@ -7,6 +7,7 @@ import { ReadyTimers, OnAirTimer, ToolsPicker } from "./QuickTools";
 import { historyStage } from "@/lib/console/restore";
 import { entryTitle } from "@/lib/console/bibleBack";
 import { TABS_MENU_TITLE } from "@/lib/console/panelTabs";
+import { panelTitle } from "@/lib/console/detach";
 import PedidosTab from "./PedidosTab";
 import AvisosTab from "./AvisosTab";
 import ChatTab from "./ChatTab";
@@ -153,7 +154,8 @@ function AirHistory({ c, media, onPrepare, onGo }) {
 
 // The panel beside the Prévia (owner's design 2026-10-13, the console
 // audit): one tab at a time, the ones the operator checked in its chooser. Its
-// thin header (title "Painel", the chooser at its right) is Rodada E1's;
+// thin header (its title, the chooser at its right) is Rodada E1's; the name
+// is Ferramentas since 2026-12-26 ("Painel" before);
 // the fold chevron (`fold`, the dock's: Panel) right of it, Rodada F4.
 export default function TabsPanel({ c, data, tabs, active, setActive, onMenu, menuOpen, items, prevItemId, airItemId, service, onSaveNotes, onPrepare, onGo, fold, messages, onAddSong, onAddMedia, onAddStage, onLyricsSearch, onWriteMessage, onEditNotice, alertLeft, chatNew, onSettings }) {
     const strip = foldStrip(fold);
@@ -174,7 +176,7 @@ export default function TabsPanel({ c, data, tabs, active, setActive, onMenu, me
                 </div>
             ) : (
                 <div className="kx-panel-h tabs-panel-h">
-                    <span className="kx-section">Painel</span>
+                    <span className="kx-section">{panelTitle("abas")}</span>
                     {novoPedido}
                     {onMenu && <TabsPlus row="panel" onMenu={onMenu} menuOpen={menuOpen} />}
                     <FoldBtn fold={fold} />

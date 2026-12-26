@@ -18,7 +18,7 @@ import { MODULES } from "./dock.js";
 // BibleEnv's state).
 export const DETACHABLE = ["lib", "slides", "abas", "setlist", "camadas", "temas"];
 // The ones PanelPage hosts: every one of them (the Biblioteca, the Setlist
-// and the Painel first; Camadas, Temas and the Slides since the second PR).
+// and the Ferramentas panel first; Camadas, Temas and the Slides since the second PR).
 export const HOSTED = DETACHABLE;
 export const canDetach = (id) => HOSTED.includes(id);
 
@@ -50,7 +50,7 @@ export function attachModule(layout, id) {
 
 // The dock changed (before → after): a panel this change took to the tray
 // closes its window too, as Ver's switch always did. One already in the tray
-// keeps it: on a smaller window the default leaves the Painel, Camadas and
+// keeps it: on a smaller window the default leaves the Ferramentas panel, Camadas and
 // Temas there while they are used on another monitor (DEZ-370).
 export const trayed = (layout, before, after) => detachedList(layout)
     .filter((id) => after?.hidden?.includes(id) && !before?.hidden?.includes(id))

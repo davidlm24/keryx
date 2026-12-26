@@ -89,7 +89,7 @@ function TopAlert({ card, onAct, onOuts, openMenu }) {
 export default function TopBar({ menus = [], env, setEnv, open, setOpen, outsLabel, outsCompact, outsState, logoUrl, unread = 0, verDot = false, editing = false, onEditLayout, svcAt, onPlanner, readyProblems = 0, menuKeysOff = false, inert = false, alerts = [], onAlert, openMenu, notice = null }) {
     const searchKey = keyHint("search", usePrefs().letter_keys);
     const toggle = (name) => setOpen(open === name ? null : name);
-    const verTitle = `Ver · painéis e densidade${verDot ? " · pedidos novos no Painel" : ""}`;
+    const verTitle = `Ver · painéis e densidade${verDot ? " · pedidos novos em Ferramentas" : ""}`;
     const envTab = (value, label, title) => (
         <button type="button" role="tab" aria-selected={env === value} tabIndex={env === value ? 0 : -1} className={`kx-t ${env === value ? "is-on" : ""}`} title={`${title} · ${keyHint("env")}`} aria-keyshortcuts="Control+B" onClick={() => setEnv(value)}>{label}</button>
     );
@@ -131,8 +131,8 @@ export default function TopBar({ menus = [], env, setEnv, open, setOpen, outsLab
                 )}
                 <SyncCloud open={open === "sync"} onToggle={() => toggle("sync")} />
                 {/* Ver: the modules, the density and the arrangements; beside the bell. It says its
-                    name, for the toasts send people to it ("veja em Ver › Painel"; mark 9 = A, 2026-12-22).
-                    Its gold dot: pedidos not seen while the Painel is in the tray (Rodada Q, S9 = B). */}
+                    name, for the toasts send people to it ("veja em Ver › Ferramentas"; mark 9 = A, 2026-12-22).
+                    Its gold dot: pedidos not seen while the Ferramentas panel is in the tray (Rodada Q, S9 = B). */}
                 <span className="tb-bell tb-panels">
                     <button type="button" className="kx-btn kx-t tb-edit-panels" aria-pressed={editing} onClick={onEditLayout}>
                         <Icon name="panels" />Editar painéis

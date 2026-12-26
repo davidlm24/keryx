@@ -23,7 +23,7 @@ test("sent, it goes; what was written while it was going out stays", () => {
     assert.equal(drafts.get("chat", ""), "Já vai, no próximo louvor");
 });
 
-test("one box in two places (the Aviso rápido in the Painel and in the menu) shows one text", () => {
+test("one box in two places (the Aviso rápido in the Ferramentas panel and in the menu) shows one text", () => {
     const drafts = createDrafts();
     const seen = [];
     const off = drafts.subscribe("alert", () => seen.push(drafts.get("alert", "")));

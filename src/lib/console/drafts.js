@@ -1,4 +1,4 @@
-// What the operator is writing in the Painel and has not sent (the Aviso
+// What the operator is writing in the Ferramentas panel and has not sent (the Aviso
 // rápido, the Mensagem ao palco, the reply in the Chat, a Novo pedido): kept
 // apart from its field, which leaves the page with its tab, with the Bíblia
 // or behind another panel (DEZ-366). In this window's memory only: never

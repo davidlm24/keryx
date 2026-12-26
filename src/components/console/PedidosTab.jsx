@@ -36,7 +36,7 @@ import { pedidosOf, isPedido, isDone, sentTime, songOfPedido, mediaOfPedido, ped
 // (owner 2026-10-28, C1 = A): "X canta Y", its marks and the hour; then who
 // noted it and the note, cut with "…" (whole in the tooltip), and the
 // actions as glyphs, always on screen. Novo pedido is the (+) beside the
-// eye in the Painel's header (owner 2026-11-10; TabsPanel holds `noting`):
+// eye in the Ferramentas panel's header (owner 2026-11-10; TabsPanel holds `noting`):
 // the form takes the tab's place until Anotar pedido or Cancelar (the
 // phone's fields; the card says "Anotado por você" with an "operador"
 // badge, and the Equipe sees it too).
@@ -60,7 +60,7 @@ export default function PedidosTab({ c, data, messages, onPrepare, onAddSong, on
             {noting
                 ? <NewPedido songs={data.songs || []} media={data.media || []} onWrite={onWrite} onDone={(ok) => { setNoting(false); if (ok) c.say("Pedido anotado."); }} />
                 : !rows.length
-                    ? <Empty icon="user" title="Nenhum pedido">O que a equipe pedir pelo celular, com o código da Equipe, ou você anotar no + do Painel, aparece aqui.</Empty>
+                    ? <Empty icon="user" title="Nenhum pedido">O que a equipe pedir pelo celular, com o código da Equipe, ou você anotar no +, aparece aqui.</Empty>
                     : (
                         <div className="ped-list" ref={listRef} role="log" aria-label="Pedidos de louvor">
                             {rows.map((r) => {

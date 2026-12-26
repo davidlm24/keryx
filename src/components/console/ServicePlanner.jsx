@@ -687,7 +687,7 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
                                         },
                                         onDragEnd: () => { pickDrag.current = null; },
                                     }} />)}
-                                {!["BIBLE", "TEXT", "SECTION", "TIMER"].includes(adding) && !pickList.length && <Empty title="Nada encontrado">{adding === "SONG" ? (onNewSong ? "Nenhuma música com esse nome. Use Nova música, acima, para criá-la neste culto." : "Cadastre a música na Biblioteca › Letras.") : adding === "MATERIAL" ? "Crie o material em Ferramentas › Escola bíblica." : adding === "ANNOUNCEMENT" ? (onNewNotice ? "Nenhum aviso ainda: use Novo aviso, acima." : "Crie o aviso em Painel › Avisos.") : "Adicione o arquivo na Mídia."}</Empty>}
+                                {!["BIBLE", "TEXT", "SECTION", "TIMER"].includes(adding) && !pickList.length && <Empty title="Nada encontrado">{adding === "SONG" ? (onNewSong ? "Nenhuma música com esse nome. Use Nova música, acima, para criá-la neste culto." : "Cadastre a música na Biblioteca › Letras.") : adding === "MATERIAL" ? "Crie o material em Ferramentas › Escola bíblica." : adding === "ANNOUNCEMENT" ? (onNewNotice ? "Nenhum aviso ainda: use Novo aviso, acima." : "Crie o aviso em Ferramentas › Avisos.") : "Adicione o arquivo na Mídia."}</Empty>}
                             </div>
                         </div>
                     )}

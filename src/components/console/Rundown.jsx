@@ -178,7 +178,7 @@ export default function Rundown({ service, items, loaded = true, airItemId, airN
     // (ServiceItem.requested_by, the gold tag on the row; the Equipe's
     // Setlist shows it too), set from its right click — one row, or every
     // row marked at once; "Tirar quem canta" clears it. It replaced the
-    // Painel's Novo pedido: whoever is at the console already has the song.
+    // Ferramentas panel's Novo pedido: whoever is at the console already has the song.
     const writeSinger = async (rows, name) => {
         try {
             await Promise.all(rows.map((it) => keryx.entities.ServiceItem.update(it.id, { requested_by: name })));

@@ -173,7 +173,7 @@ export function useLiveOps(live, say, bgPrefs, heard = null) {
     // The church's Transições (Rodada F2), for every window that sends.
     const prefs = usePrefs();
     // The Aviso rápido's look, the church's (owner 2026-11-09, A4 = A):
-    // stamped on every alert.show sent here (the Painel, the menu, the
+    // stamped on every alert.show sent here (the Ferramentas panel, the menu, the
     // controle remoto); before it was set, the Projeção's own (churchAlertLook).
     const { pref: projPref } = useOutputPref("/Projection");
     const alertLook = useMemo(() => sentAlertLook(churchAlertLook(prefs.alert_look, projPref?.options)), [prefs.alert_look, projPref]);

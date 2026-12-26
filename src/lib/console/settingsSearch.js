@@ -96,7 +96,7 @@ export const SETTINGS_INDEX = [
     e("culto", "Previsão do culto", "a hora de cada item, termina ~ e passou N min; só em cultos com horário", ["horas", "horários", "previsão", "atraso", "termina", "passou", "fim", "duração"]),
     e("culto", "Pausa entre itens", "com o Autoplay ligado, quanto a Setlist espera antes de mandar o próximo", ["avançar sozinho", "autoplay", "setlist automática", "pausa", "próximo", "automático", "segundos", "contagem"]),
 
-    e("console", "Módulos", "Biblioteca, Slides, Painel, Camadas, Temas e No ar · deste computador", ["biblioteca", "slides", "painel", "camadas", "temas", "no ar", "mostrar", "esconder", "ocultar"]),
+    e("console", "Módulos", "Biblioteca, Slides, Ferramentas, Camadas, Temas e No ar · deste computador", ["biblioteca", "slides", "ferramentas", "painel", "camadas", "temas", "no ar", "mostrar", "esconder", "ocultar"]),
     e("console", "Densidade", "automática, confortável ou compacta · deste computador", ["automática", "compacta", "confortável", "linhas", "altura", "notebook", "tela pequena"]),
     e("console", "Painéis", "restaurar os painéis, a densidade e as colunas · deste computador", ["escopo", "Restaurar", "restaurar painéis", "restaurar disposição", "disposição", "layout", "colunas", "tamanhos", "padrão"]),
     e("console", "Este computador", "zoom, ao fechar e iniciar com o Windows · deste computador", ["máquina", "zoom", "fechar", "iniciar", "windows"]),
@@ -108,7 +108,7 @@ export const SETTINGS_INDEX = [
     e("console", "Iniciar com o Windows", "abrir o KERYX quando o computador liga", ["windows", "iniciar", "ligar", "automático", "inicialização"]),
     e("console", "Atalhos", "as teclas do console: Enter, setas, B, L, C, Esc", ["teclado", "teclas", "atalho", "enter", "esc"]),
 
-    e("conexoes", "GERAR", "os pedidos e o chat dos cultos do GERAR no Painel; o estado da conexão deste computador", ["gerar", "planejamento", "escala", "pedidos", "chat", "mesa", "conectar", "desconectar", "precisa de você", "conexão"]),
+    e("conexoes", "GERAR", "os pedidos e o chat dos cultos do GERAR no painel Ferramentas; o estado da conexão deste computador", ["gerar", "planejamento", "escala", "pedidos", "chat", "mesa", "conectar", "desconectar", "precisa de você", "conexão"]),
     e("conexoes", "Código do GERAR", "o código de uso único que um administrador do GERAR gera para este computador", ["código", "vincular", "conectar", "gerar"]),
     e("conexoes", "Receber os pedidos", "receber os pedidos do GERAR neste computador; os outros recebem pela Sincronização", ["receber", "pedidos", "gerar", "neste computador", "computador do operador"]),
     e("conexoes", "Andamento", "o último contato com o GERAR e Buscar agora", ["andamento", "buscar agora", "último contato", "sem internet"]),

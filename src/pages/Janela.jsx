@@ -19,7 +19,7 @@ import { chooseSongVersion } from "@/components/console/chooseSongVersion";
 // page gets a light `c` (useJanelaConsole).
 //
 // A dock PANEL of the console comes here too (owner 2026-11-09, "Painéis em
-// janela": the Biblioteca, the Setlist or the Painel, ?page=panel&module=<id>,
+// janela": the Biblioteca, the Setlist or the Ferramentas panel, ?page=panel&module=<id>,
 // PanelPage.jsx), its own window per panel (keryx-janela-panel-<id>); the
 // console reopens it when it opens and takes the panel back when it closes.
 //

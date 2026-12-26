@@ -4,6 +4,8 @@ import { PANEL_TABS, DEFAULT_TABS, normalizeRow, normalizeTabs, toggleTab, showT
 
 test("the panel beside the Prévia and the Biblioteca: what each offers and shows by default", () => {
     assert.deepEqual(PANEL_TABS.panel.map((t) => t.id), ["notas", "avisos", "timers", "pedidos", "chat", "ferramentas", "historico"]);
+    // The panel is Ferramentas (owner 2026-12-26): no tab of its own has that name.
+    assert.equal(PANEL_TABS.panel.find((t) => t.id === "ferramentas").name, "Relógio");
     assert.deepEqual(DEFAULT_TABS.panel, ["notas", "avisos", "timers", "pedidos", "chat"]);
     assert.deepEqual(DEFAULT_TABS.lib, ["letras", "imagens", "videos"], "the Biblioteca is songs and media only (2026-11-09)");
     assert.deepEqual(PANEL_TABS.lib.map((t) => t.id), ["letras", "imagens", "videos", "audios", "apresentacoes"], "Áudios and Apresentações in the (+), off at first");
@@ -68,7 +70,7 @@ test("a tab checked by default appears once on a list saved before it existed, a
     assert.deepEqual(normalizeTabs({ panel: ["notas"], seen: { panel: "x" } }).panel, ["notas", "avisos", "pedidos", "chat"]);
 });
 
-test("the Painel's Aviso rápido tab became Avisos (2026-11-09): shown stays shown, hidden comes once", () => {
+test("the Ferramentas panel's Aviso rápido tab became Avisos (2026-11-09): shown stays shown, hidden comes once", () => {
     assert.deepEqual(normalizeRow("panel", ["notas", "aviso", "timers"]), ["notas", "avisos", "timers"]);
     const before = { panel: ["notas", "aviso", "timers", "pedidos", "chat", "ferramentas", "historico"], lib: ["letras"] };
     // Shown before: still shown, in its place.

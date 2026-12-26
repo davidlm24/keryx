@@ -52,7 +52,7 @@ export function Menu({ open, setOpen, layout, setLayout, restoreLayout, presets 
         const items = [
             // The panels of the environment on screen (the Culto's, or the Bíblia's).
             { head: envName ? `Ver · ${envName}` : "Ver" },
-            // `newIn`: the module with something new in it (the Painel's
+            // `newIn`: the module with something new in it (the Ferramentas panel's
             // pedidos, Rodada Q S9 = B) wears the gold dot.
             ...modules.map(([key, name]) => ({ label: name, role: "menuitemcheckbox", checked: !layout.hidden[key], kbd: newIn === key ? <><i className="ver-new-dot" aria-hidden="true" /><span className="kx-sr">pedidos novos</span></> : layout.detached?.[key] ? <><Icon name="external" /><span className="kx-sr">em janela</span></> : undefined, title: layout.detached?.[key] ? "Numa janela própria · desmarque para tirar para a bandeja" : undefined, onSelect: () => setLayout({ ...layout, hidden: { ...layout.hidden, [key]: !layout.hidden[key] } }) })),
             "sep",

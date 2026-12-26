@@ -905,7 +905,7 @@ export default function Console() {
     const endsAlone = useCallback((it) => itemEndsAlone(it, { songs: data.songs, media: data.media }), [data.songs, data.media]);
 
     // What changes the list and its rows (useSetlistWrites.js, shared with a
-    // Setlist, Painel or Biblioteca in a window of its own).
+    // Setlist, Ferramentas or Biblioteca in a window of its own).
     // Exportar vídeo com a letra (Música › Letra no tempo; owner 2026-11-11).
     const exportVideo = useExportVideo({ themeInUse: c.themeId, say: c.say });
     const exporting = useExportWatch(c.say);
@@ -1022,10 +1022,10 @@ export default function Console() {
         if (action === "update") updateNow();
         else if (action === "whatsnew") openWhatsNew();
         else if (action.startsWith("settings:")) openSettings(action.slice("settings:".length));
-        // A pedido (painel:pedidos): its tab, when the Painel is on screen.
+        // A pedido (painel:pedidos): its tab, when the Ferramentas panel is on screen.
         else if (action.startsWith("painel:")) {
             if (pedidosReachable) focusTeamTab(action.slice("painel:".length));
-            else c.say("Os pedidos ficam no Painel: abra-o em Ver › Painel.");
+            else c.say("Os pedidos ficam em Ferramentas: abra em Ver › Ferramentas.");
         }
         // A YouTube download (media:<id>): the Mídia, on that file.
         else if (action.startsWith("media:")) openMedia(`select:${action.slice("media:".length)}`);
@@ -1408,7 +1408,7 @@ export default function Console() {
     const pedidosReachable = reachable(layout, dock, "abas");
     const focusTeamTab = (id) => {
         setOpen(null); setPanelTab(id);
-        // The Painel in a window of its own: that window, on the tab.
+        // The Ferramentas panel in a window of its own: that window, on the tab.
         if (isDetached(layout, "abas")) { showPanelTabs([id]); openPanelWindow("abas"); relaySend("console", "panel.focus", { module: "abas", tab: id }); return; }
         // Whatever hides it: THE window's pages leave (each may ask), then
         // the fold, the tab, the group's tab in one layout (DEZ-365).
@@ -1425,12 +1425,12 @@ export default function Console() {
         reachable: pedidosReachable, show: showPanelTabs, focus: focusTeamTab,
         bell: (note) => upd.call("notificationAdd", note).catch(() => {}) });
     const pedidosUnread = teamUnread.pedidos || teamUnread.chat;
-    // Ferramentas › Avisos (owner 2026-11-09, A3 = A): Painel › Avisos, shown
-    // again if it was unchecked; with the Painel in the tray the toast says
+    // The menu Ferramentas › Avisos (owner 2026-11-09, A3 = A): the panel's tab, shown
+    // again if it was unchecked; with the Ferramentas panel in the tray the toast says
     // where (S9 = B: the dock never moves by itself).
     const openNotices = () => {
         focusTeamTab("avisos");
-        if (!pedidosReachable) c.say("Avisos: veja em Ver › Painel.");
+        if (!pedidosReachable) c.say("Avisos: veja em Ver › Ferramentas.");
     };
     // A YouTube link the player refused on air (live.refused): say why, offer the download.
     useYouTubeRefused({ c, media: data.media, askText });
@@ -1637,7 +1637,7 @@ export default function Console() {
     // Camadas' + (owner 2026-10-14, "Frente 2 = A"): only what goes over the
     // projection and is in no theme, the text overlay and the logo. Clock,
     // stopwatch, timer, free text and Aviso rápido live in the tabs panel
-    // (Ferramentas, Timers, Aviso rápido) and the Setlist's +.
+    // (Relógio, Timers, Aviso rápido) and the Setlist's +.
     const camadasMenu = (e) => openMenu(e, { title: "Adicionar camada", items: camadasAddItems(c, () => addOverlayRef.current?.()) });
     const camadasPanel = (
         <Panel title="Camadas" count={!editing && layout.folded?.camadas === true ? layersSummary(c.cur) : undefined} actions={<IconBtn name="plus" title="Adicionar: sobreposição de texto, logo no canto" small onClick={camadasMenu} />}>
@@ -1645,7 +1645,7 @@ export default function Console() {
         </Panel>
     );
     // The tabs panel: the tabs the operator checked in its (+) (Notas, Aviso
-    // rápido, Timers, Pedidos, Chat, Ferramentas, Esteve no ar); Pedidos and
+    // rápido, Timers, Pedidos, Chat, Relógio, Esteve no ar); Pedidos and
     // Chat each with its dot.
     const panelTabsShown = shownTabs("panel", tabLists.panel).map((t) => (teamUnread[t.id] ? { ...t, dot: "novos" } : t));
     const panelOnScreen = onScreen("abas");
@@ -1859,9 +1859,9 @@ export default function Console() {
             openPackage: () => openPackage(),
             bibleTheme: () => chooseBibleTheme({ getC: () => cNow.current, pick: pickFromLibrary, themes: data.themes }),
             bibleSetup: () => setBibleAsk("menu"),
-            // With the Painel in the tray the tab is chosen for when it comes
+            // With the Ferramentas panel in the tray the tab is chosen for when it comes
             // back, and the toast says where (Rodada Q S9 = B: the dock never moves by itself).
-            teamTab: (id) => { focusTeamTab(id); if (!pedidosReachable) c.say(`${id === "chat" ? "Chat" : "Pedidos"}: veja em Ver › Painel.`); },
+            teamTab: (id) => { focusTeamTab(id); if (!pedidosReachable) c.say(`${id === "chat" ? "Chat" : "Pedidos"}: veja em Ver › Ferramentas.`); },
             syncNow: () => { setSyncRunning(true); syncNow(c.say).catch(() => c.say("Não foi possível sincronizar agora.")).finally(() => setSyncRunning(false)); },
             // As the cloud's popover: Sincronização shows "Termine a entrada no navegador".
             syncSignIn: () => { openSettings("sincronizacao"); signInWithGoogle({ say: c.say, songsHere: data.songs.length, status: currentSyncStatus() }); },
@@ -1873,7 +1873,7 @@ export default function Console() {
             playerToggle: () => { playerDo.current(barLayer, "toggle"); },
             notices: () => openNotices(),
             newNotice: () => openNotice("new"),
-            // The same Aviso rápido box as Painel › Avisos (2026-11-09, A3 = A):
+            // The same Aviso rápido box as Ferramentas › Avisos (2026-11-09, A3 = A):
             // the field, the mensagens prontas and Tirar while one is on air.
             quickAlert: () => setOpen("quickalert"),
             stageCue: () => setOpen("stagecue"),
