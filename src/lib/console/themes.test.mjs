@@ -309,6 +309,16 @@ test("the Editor de temas' group summaries are one pt-BR line each", async () =>
     assert.equal(m.transitionSummary({ transition: "cut" }), "Corte");
 });
 
+test("Ver de novo: a song's words leave first, unless the theme cuts or this computer asks for less motion", async () => {
+    const m = await import("./themes.js");
+    assert.equal(m.demoExitMs({ transition: "focus", transition_ms: 900 }, "lyrics", false), 1050);
+    assert.equal(m.demoExitMs({ transition: "focus", transition_ms: 120 }, "lyrics", false), 450, "past the 300 ms of a rapid change");
+    assert.equal(m.demoExitMs({}, "lyrics", false), 550, "Padrão is Esmaecer");
+    assert.equal(m.demoExitMs({ transition: "cut" }, "lyrics", false), 0);
+    assert.equal(m.demoExitMs({ transition: "focus" }, "lyrics", true), 0, "an empty screen for a second, with nothing leaving");
+    assert.equal(m.demoExitMs({ transition: "focus" }, "bible", false), 0);
+});
+
 test("the text bar's keys (Rodada P, P8-1) are part of the look and fill like the other extras", () => {
     const t = { id: "t", text_decoration: "underline", text_justify: "justify", text_case: "capitalize" };
     const s = themeStyle(t);

@@ -3861,8 +3861,9 @@ and below, "" = 8; an EXTRA_KEY and a `STYLE_RANGES` key, drawn as
 `marginOf`, `marginFromEdge` in themeBox.js and `textBudget` follow it; the
 Editor de temas' Posição has Sem/P/M/G and the dashed area's four corners
 drag it; the output's Margens still add on top). **Choosing a transition
-plays it** on the Editor de temas' canvas (the next slide comes in with
-`motion` on for a moment; "Ver de novo"). **A song wears the theme in use**
+plays it** on the Editor de temas' canvas (a song's words leave, the canvas
+empty for a moment, then the next slide comes in, `motion` on meanwhile; "Ver
+de novo"; owner 2026-12-26, `demoExitMs`). **A song wears the theme in use**
 (S1/S2 of 2026-10-30 gave it a theme of its own; the owner removed it on
 2026-11-09: see "A song has no theme of its own" above); there is no
 console switch for it either (`User.song_themes` stays stored, unread).

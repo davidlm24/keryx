@@ -22,7 +22,7 @@ import { useLibraryPicker, ALL_KINDS } from "../console/library/libraryContext";
 import { applyOp, emptyState } from "@shared/live-state.mjs";
 import Icon from "../console/Icon";
 import { IconBtn } from "../console/kx";
-import { TEXT_SIZES, themeStyle, themeBackgroundArgs, defaultTheme, defaultChanges, themeName, boxOpacity, boxSummary, placeSummary, fundoSummary, transitionSummary } from "@/lib/console/themes";
+import { TEXT_SIZES, themeStyle, themeBackgroundArgs, defaultTheme, defaultChanges, themeName, boxOpacity, boxSummary, placeSummary, fundoSummary, transitionSummary, demoExitMs } from "@/lib/console/themes";
 import { SIZE_RANGE, sizeCqw, sizePreset, sizeValue } from "@/lib/textSize";
 import FontPicker, { fontNote } from "./FontPicker";
 import TextBar from "./TextBar";
@@ -44,6 +44,7 @@ import { useWinCol } from "@/components/console/winLayout";
 import useDraftHistory from "@/hooks/useDraftHistory";
 import { historyKey, hasOwnUndo } from "@/lib/editorHistory";
 import UndoRedo from "./UndoRedo";
+const calmComputer = () => { try { return window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch { return false; } };
 // The samples the canvas dresses (as ThemeStudio had them, folded in here
 // 2026-10-13): what the theme looks like on a song, a passage and a text,
 // with their own slides.
@@ -128,6 +129,9 @@ export default function ThemeEditor({ say, themeId, onClose, onSaved, onSwitch, 
     // after them (`out`, owner 2026-12-26), as at an [Instrumental] or at Esc.
     const [demo, setDemo] = useState({ n: 0, on: false, out: false });
     const showTransition = useCallback(() => setDemo((d) => ({ n: d.n + 1, on: true })), []);
+    // Another example or slide chosen by hand: the canvas is a still again and
+    // the demonstration's timers never move it (n 0 clears them).
+    const stopDemo = () => setDemo({ n: 0, on: false, out: false });
     const loaded = useRef(false);
     const rowRef = useRef(null); // the row as it was read
     const adopt = (row) => { rowRef.current = row; const start = pick(row); setDraft(start); setSaved(start); resetHistory(start); };
@@ -338,15 +342,14 @@ export default function ThemeEditor({ say, themeId, onClose, onSaved, onSwitch, 
         } catch { return null; }
     }, [viewDraft, sample, slide, bgPrefs]);
     const slides = SAMPLES[sample].args.slides.length;
+    const demoExit = demoExitMs(draft, SAMPLES[sample].args.kind, calmComputer());
     const shown = useMemo(() => (doc && demo.out ? { ...doc, content: { ...doc.content, slides: [...doc.content.slides, { text: "" }], index: doc.content.slides.length } } : doc), [doc, demo.out]);
     useEffect(() => {
         if (!demo.n) return undefined;
         const ms = transitionMs(draft);
-        const leaves = ms > 0 && SAMPLES[sample].args.kind === "lyrics";
         const next = () => { setDemo((d) => ({ ...d, out: false })); if (slides > 1) setSlide((s) => (s === 0 ? 1 : 0)); };
-        const empty = leaves ? Math.max(ms, 300) + 150 : 0; // past 300 ms, or the next words count as rapid (slideChange)
-        if (leaves) setDemo((d) => ({ ...d, out: true })); else next();
-        const timers = [leaves && setTimeout(next, empty), setTimeout(() => setDemo((d) => ({ ...d, on: false })), empty + ms + 500)];
+        if (demoExit) setDemo((d) => ({ ...d, out: true })); else next();
+        const timers = [demoExit && setTimeout(next, demoExit), setTimeout(() => setDemo((d) => ({ ...d, on: false })), demoExit + ms + 500)];
         return () => timers.forEach(clearTimeout);
     }, [demo.n]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -595,7 +598,7 @@ export default function ThemeEditor({ say, themeId, onClose, onSaved, onSwitch, 
                                 {draft.transition && draft.transition !== "cut" && <><input type="range" className="le-range" min={TRANSITION_MS[0]} max={TRANSITION_MS[1]} step={20} value={Number(draft.transition_ms) || NATURAL_MS[draft.transition] || 400} onChange={(e) => set({ transition_ms: Number(e.target.value) })} onPointerUp={showTransition} onKeyUp={showTransition} aria-label="Duração da transição do tema" /><span className="kx-meta">{Number(draft.transition_ms) || NATURAL_MS[draft.transition] || 400} ms</span></>}
                             </span>
                             <span className="k" />
-                            <span className="nv-inline"><Btn small onClick={showTransition} title="Na tela ao lado, a letra sai e o próximo slide entra com esta transição"><Icon name="play" size={12} />Ver de novo</Btn></span>
+                            <span className="nv-inline"><Btn small onClick={showTransition} title={demoExit ? "Na tela ao lado, a letra sai e o próximo slide entra com esta transição" : "A tela ao lado passa ao próximo slide com esta transição"}><Icon name="play" size={12} />Ver de novo</Btn></span>
                             </div>
                         </CfgGroup>
                     </div>
@@ -612,11 +615,11 @@ export default function ThemeEditor({ say, themeId, onClose, onSaved, onSwitch, 
             <div className="col center">
                 <Panel title={<>Tela <span className="kx-count">· 16:9</span></>} actions={<>
                     {/* The sample: a song, a passage or a text, with its slides. */}
-                    <Seg small label="Exemplo" value={sample} options={Object.entries(SAMPLES).map(([k, s]) => [k, s.label])} onChange={(v) => { setSample(v); setSlide(0); }} />
+                    <Seg small label="Exemplo" value={sample} options={Object.entries(SAMPLES).map(([k, s]) => [k, s.label])} onChange={(v) => { stopDemo(); setSample(v); setSlide(0); }} />
                     {slides > 1 && <>
-                        <IconBtn name="chevron-left" small title="Slide anterior do exemplo" disabled={slide === 0} onClick={() => setSlide((n) => Math.max(0, n - 1))} />
+                        <IconBtn name="chevron-left" small title="Slide anterior do exemplo" disabled={slide === 0} onClick={() => { stopDemo(); setSlide((n) => Math.max(0, n - 1)); }} />
                         <span className="kx-meta">{slide + 1}/{slides}</span>
-                        <IconBtn name="chevron-right" small title="Próximo slide do exemplo" disabled={slide >= slides - 1} onClick={() => setSlide((n) => Math.min(slides - 1, n + 1))} />
+                        <IconBtn name="chevron-right" small title="Próximo slide do exemplo" disabled={slide >= slides - 1} onClick={() => { stopDemo(); setSlide((n) => Math.min(slides - 1, n + 1)); }} />
                     </>}
                     {/* How the canvas works, behind a "?" (audit 2026-12-08, L13: it was a fixed paragraph under the canvas). */}
                     <IconBtn name="help" small aria-label="Como usar a tela" title="Como usar: a caixa abraça a letra como ela está, dentro da área segura (tracejada): mudou o tamanho, ela acompanha · arraste a letra para onde quiser: perto de Alto, Meio e Baixo ela encaixa · com a caixa em foco, ↑ ↓ ajustam 0,5 % (Shift 2,5 %) e ← → trocam a coluna · dois cliques voltam ao Meio · as alças mudam a largura e os cantos do tracejado, a margem · um slide que não cabe diminui até caber." />
