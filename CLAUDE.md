@@ -4056,7 +4056,8 @@ ends in, in place of what was picked, Ctrl + Shift adding it: `pickRange` in
 lyricSync.js, tested; owner 2026-12-19); dragging a marker of one of them
 or − / + on one moves them all by the same amount, never out of order
 (`shiftMarks` in lyricSync.js, tested: stops a tenth before the nearest
-mark not moved), a tip saying "+2,4 s · 6 slides", one undo step; Distribuir spreads the slides (`distributeSlides`); the
+mark not moved), a tip saying "+2,4 s · 6 slides", one undo step; Distribuir spreads the slides (`distributeSlides`),
+the lines inside with no time (`spreadStarts`); the
 counters count slides; a finer split that leaves slides with no time
 says "n/m slides marcados" at the end of the strip under the play controls,
 "Os demais entram por estimativa" its tooltip (a per-line mode was weighed
