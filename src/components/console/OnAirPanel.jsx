@@ -3,7 +3,7 @@ import { dblSends, dblWord } from "./dblSend";
 import { Empty, SrState } from "./kx";
 import { useContextMenu } from "./ContextMenu";
 import useKeepInView from "./useKeepInView";
-import { SlideText } from "./SlidesPanel";
+import { AirSlideText, SlideText } from "./SlidesPanel";
 import { stageAirSlide, liveStageId } from "@/lib/console/stage";
 import { menuItem } from "@/lib/console/menuLabels";
 import SlideEditPop, { songOnAir } from "./SlideEditPop";
@@ -55,7 +55,7 @@ export default function OnAirPanel({ c, onSongSaved, onOpenSong }) {
                                 menuItem("enviarAoAr", { air: true, onSelect: () => go(i) }),
                             ] }); }} title={`${i === index ? (c.training ? "Treino" : "No ar") : `Pôr na prévia${dblWord(" · 2 cliques enviam")}`}\n\n${sl.text || sl.label || ""}`}>
                             <span className="kx-slide-n">{i + 1}</span><SrState cls={cls} />
-                            <SlideText slide={sl} />
+                            {i === index ? <AirSlideText slide={sl} live={cur} /> : <SlideText slide={sl} />}
                         </button>
                     );
                 })}

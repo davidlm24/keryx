@@ -1,5 +1,5 @@
 import React from "react";
-import { parseChordLine, byWords, transposeInline, noteOf, stripNote, isNoteLine, hasNotes, notesOnly, dropNotes } from "@/lib/chords";
+import { parseChordLine, byWords, transposeInline, noteOf, stripNote, isNoteLine, hasNotes, notesOnly, dropNotes, dropCount } from "@/lib/chords";
 import { semitoneLabel } from "@/utils/chordTranspose";
 
 // A slide's lines with their chords riding above the syllables (the Palco,
@@ -49,9 +49,9 @@ export const chordedOf = (song, index, plain) => {
 
 // What a screen draws for the slide's twin by its own switches (Cifra,
 // Anotações): the chords and the notes, either alone, or null (the plain
-// text).
-export const twinFor = (song, index, plain, { chords = false, annotations = false } = {}) => {
-    const c = chordedOf(song, index, plain);
+// text). `counted`: the screen draws the times still to sing itself.
+export const twinFor = (song, index, plain, { chords = false, annotations = false, counted = false } = {}) => {
+    const c = counted ? dropCount(chordedOf(song, index, plain) || "") : chordedOf(song, index, plain);
     if (!c || (!chords && !annotations)) return null;
     const out = chords ? (annotations ? c : dropNotes(c)) : (hasNotes(c) ? notesOnly(c) : null);
     return out != null && out !== (plain || "") ? out : null;

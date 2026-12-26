@@ -10,6 +10,8 @@ import { lyricsOnAir } from "@/lib/console/dock";
 import { menuItem } from "@/lib/console/menuLabels";
 import { columnSource } from "@/lib/console/lastOnAir";
 import SlideEditPop, { songOfStage, songOnAir } from "./SlideEditPop";
+import { useLiveNow } from "@/hooks/useLiveState";
+import { timesLeft, timesWord } from "@shared/live-state.mjs";
 
 // The item in hand (owner 2026-10-14, as in Holyrics): the Prévia's slides
 // whenever it holds an item, even one of a single slide; with nothing
@@ -112,7 +114,7 @@ export default function SlidesPanel({ c, onGo, airTabs = false, onSongSaved, onO
                                 menuItem("enviarAoAr", { air: true, onSelect: () => go(i) }),
                             ] }); }} title={`${onAir ? airLabel : `${gone && i === index ? "Parou aqui · " : ""}Pôr na prévia${dblWord(" · 2 cliques enviam")}`}\n\n${sl.text || sl.label || ""}`}>
                             <span className="kx-slide-n">{i + 1}</span><SrState cls={cls} />
-                            <SlideText slide={sl} stopped={gone && i === index} />
+                            {onAir ? <AirSlideText slide={sl} live={cur} /> : <SlideText slide={sl} stopped={gone && i === index} />}
                             <StateTag cls={cls} />
                         </button>
                     );
@@ -154,7 +156,8 @@ export default function SlidesPanel({ c, onGo, airTabs = false, onSongSaved, onO
 // line and ends in "…" when the column is too narrow (owner 2026-10-14; the
 // whole text is in the card's tooltip and in the Prévia).
 // stopped: the slide where an item that left the air stopped ("parou aqui").
-export function SlideText({ slide, stopped = false }) {
+// times: how many times still ("3x"), beside the part's name.
+export function SlideText({ slide, stopped = false, times = "" }) {
     const label = slide.label || (slide.is_chorus ? "Refrão" : "");
     const stop = stopped && <span className="kx-slide-stop">parou aqui</span>;
     // A presentation's page (Rodada F3): its picture and its name.
@@ -177,10 +180,18 @@ export function SlideText({ slide, stopped = false }) {
     }
     return (
         <span className="kx-slide-body">
-            {(label || stop) && <span className="kx-slide-lab">{label}{label && stop && " · "}{stop}</span>}
+            {(label || stop || times) && <span className="kx-slide-lab">{[label, times].filter(Boolean).join(" · ")}{label && stop && " · "}{stop}</span>}
             {String(slide.text || "").split("\n").map((line, i) => <span key={i} className="kx-ln">{line || " "}</span>)}
         </span>
     );
+}
+
+// The slide on air, here and in No ar: one that repeats (//5x) says how many
+// times still while the playback leads, as the Palco does (owner 2026-12-26).
+export function AirSlideText({ slide, live }) {
+    const now = useLiveNow(250, Boolean(slide.again));
+    const left = timesLeft(live, now);
+    return <SlideText slide={slide} times={left?.counts ? timesWord(left.n) : ""} />;
 }
 
 // The title the Slides module shows in its header.

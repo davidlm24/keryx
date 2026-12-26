@@ -412,7 +412,14 @@ export function followStarts(slides, { each = null, length = null, from = 0 } = 
     const out = marksOf(list);
     const marked = out.flatMap((v, i) => (isMark(v) ? [i] : []));
     if (!marked.length) return out;
-    const spread = (from, to, t0, t1) => { for (let k = from + 1; k < to; k++) out[k] = round(t0 + ((t1 - t0) * (k - from)) / (to - from)); };
+    const spread = (from, to, t0, t1) => {
+        // A slide that repeats (`again`, repeatTimes.js) leaves after its last
+        // time: the ones with no mark share what comes after it, one more at its
+        // pace each when the length is before it (another recording's).
+        const [last, before = t0] = [...(list[from]?.again || [])].reverse();
+        if (last > t0) { t1 = t1 > last ? t1 : last + (last - before) * (to - from); t0 = last; }
+        for (let k = from + 1; k < to; k++) out[k] = round(t0 + ((t1 - t0) * (k - from)) / (to - from));
+    };
     const first = marked[0];
     const last = marked[marked.length - 1];
     if (first > 0) {
