@@ -1,9 +1,6 @@
 import { useRef, useState } from "react";
 import { wordsOut, wordsLeft } from "@/lib/slideText";
 
-// The style of what leaves (`out`): its fade, or the end its pieces wait for.
-export const wordsFade = (name, out) => ({ animation: `${name} ${out.ms}ms linear ${-out.gone}ms forwards` });
-
 // What a screen draws of the content on air: the content itself, but for the
 // moment the song reaches a blank slide — the last words stay, going
 // transparent in the theme's time (wordsOut), then the blank is drawn. The
@@ -14,8 +11,9 @@ export const wordsFade = (name, out) => ({ animation: `${name} ${out.ms}ms linea
 // how the words on it came in (`came`, slideChange) says how they leave.
 //   -> { shown: the content to draw, out: what is leaving, or null — wordsOut's,
 //        and in a ghost `own` (it leaves the words alone), `whole` (they leave
-//        with it, unless in pieces) and `came` —, onAnimationEnd: for the
-//        element that wears the fade }
+//        with it, unless in pieces) and `came` —, time: the exit's, for the
+//        classes ks-goes and ks-leaves (screen.css), onAnimationEnd: for the
+//        element that wears one }
 export function useWordsOut(content, on = true, left = null, exit = null) {
     const track = useRef({ was: null, out: null }).current;
     const [, redraw] = useState(0);
@@ -23,14 +21,16 @@ export function useWordsOut(content, on = true, left = null, exit = null) {
         if (exit === null) return null;
         const at = performance.now(), { out, came } = left.current;
         const going = wordsLeft(out, content, at, exit || undefined) || (exit && { from: content, ms: exit, gone: 0, at, whole: true });
-        return going ? { ...going, own: exit > 0, came } : null;
+        return going && { ...going, own: exit, came };
     });
     track.out = on ? wordsOut(track.was, content, track.out, performance.now()) : ghost;
     if (on && left && track.out) left.current.out = track.out;
     track.was = content;
+    const { out } = track;
     return {
-        shown: track.out ? track.out.from : content,
-        out: track.out,
+        shown: out ? out.from : content,
+        out,
+        time: out && { "--ks-out": `${out.ms}ms`, "--ks-gone": `${out.gone}ms` },
         // Not the words' own entrance, which bubbles up here.
         onAnimationEnd: (e) => { if (track.out && e.target === e.currentTarget) { track.out = null; redraw((n) => n + 1); } },
     };

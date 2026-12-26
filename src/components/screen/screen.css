@@ -100,13 +100,13 @@
   from { opacity: .25; mask-image: linear-gradient(90deg, #000 47%, transparent 53%); mask-size: 250% 100%; mask-repeat: no-repeat; mask-position: 100% 0; }
   to { mask-image: linear-gradient(90deg, #000 47%, transparent 53%); mask-size: 250% 100%; mask-repeat: no-repeat; mask-position: 0 0; }
 }
-/* The last words leave as they came in (owner 2026-12-26; ScreenRenderer
-   .ks-leaves, leavesIn in slideText.js): each letter out of focus in the same
-   scattered order, each line closing back, all gone within --ks-out (--ks-gone
-   of it past already). The rest of the slide fades in that time: its name, its
-   picture, the Faixa or block behind the words and the spaces between them
-   (the theme's underline runs through). */
-.ks-leaves :is(.ks-chorus, .ks-slide-img, .ks-blank) { animation: ks-out var(--ks-out) linear calc(-1 * var(--ks-gone)) forwards; }
+/* The last words leave (useWordsOut) within --ks-out, --ks-gone of it past
+   already: whole (.ks-goes), or as they came in (.ks-leaves; owner 2026-12-26,
+   leavesIn in slideText.js): each letter out of focus in the same scattered
+   order, each line closing back. The rest of the slide fades in that time: its
+   name, its picture, the Faixa or block behind the words and the spaces
+   between them (the theme's underline runs through). */
+.ks-goes, .ks-leaves :is(.ks-chorus, .ks-slide-img, .ks-blank) { animation: ks-out var(--ks-out) linear calc(-1 * var(--ks-gone)) forwards; }
 .ks-leaves .ks-text { animation: ks-unbox var(--ks-out) linear calc(-1 * var(--ks-gone)) forwards; }
 .ks-leaves .ks-lyrics-animated :is(.ks-letter, .ks-focus-line) {
   animation: ks-unfocus calc(var(--ks-out) * .65) ease-in forwards;
@@ -116,6 +116,7 @@
   animation: ks-unreveal calc(var(--ks-out) * .7) ease-in forwards;
   animation-delay: calc(var(--ks-out) * .3 * var(--ks-delay) - var(--ks-gone));
 }
+.ks-leaves { animation: ks-leave var(--ks-out) linear calc(-1 * var(--ks-gone)) forwards; }
 @keyframes ks-leave { to { --ks-left: 1; } } /* only its end counts: the words are gone */
 @keyframes ks-unbox { to { background-color: transparent; } }
 @keyframes ks-unfocus { to { opacity: 0; filter: blur(.18em); } }

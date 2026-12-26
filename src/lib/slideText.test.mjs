@@ -192,7 +192,7 @@ test("which effect they leave with: the one they came in with, once all of them 
     assert.equal(leave({ transition: "focus" }, { rapid: true }), "", "a rapid change drew them whole");
     assert.equal(leave({ transition: "focus", transition_ms: 900 }, {}, 1500), "", "still coming in: they would jump");
     assert.equal(leave({ transition: "focus" }, { key: "s:1" }), "", "another slide's record");
-    assert.equal(leavesIn("focus", undefined, "s:0", {}, 9000), "", "a screen that never drew them");
+    assert.equal(leavesIn("focus", {}, "s:0", {}, 9000), "", "a screen that never drew them");
     // The introduction is a change of its own, its index the first slide's.
     const intro = { startedAt: 5, index: 0, intro: true };
     assert.notEqual(slideKey(intro), slideKey({ ...intro, intro: false }));
@@ -208,6 +208,9 @@ test("the exit's pieces end with it, gone, and nothing on them fades twice", () 
     }
     // The ghost fades what is around the words, never the words again.
     assert.match(css, /\.ks-ghost:has\(\.ks-own\) \{ animation: none; \}/);
+    // Whatever leaves lasts what the exit says (useWordsOut's `time`), its end told by one animation.
+    assert.match(css, /\.ks-goes, \.ks-leaves [^{]*\{ animation: ks-out var\(--ks-out\) linear calc\(-1 \* var\(--ks-gone\)\) forwards; \}/);
+    assert.match(css, /\.ks-leaves \{ animation: ks-leave var\(--ks-out\) /);
     assert.match(css, /\.ks-ghost:has\(\.ks-own\) > :not\(:has\(\.ks-own\)\) \{ animation: ks-out linear forwards; animation-duration: inherit; \}/);
     assert.match(renderer, /exit=\{ghost && \(nothingAfter\(state, under\) \? ghost\.ms : 0\)\}/);
 });

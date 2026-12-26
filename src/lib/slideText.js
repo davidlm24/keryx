@@ -73,7 +73,7 @@ export function wordsLeft(out, now, at, room = Infinity) {
 // (a picture, a timer, Tela preta): there the whole screen fades, as ever.
 export function nothingAfter(was, now) {
     const layer = mainLayer(now);
-    return !was.video && (layer === "none" || (layer === "content" && now.content.startedAt !== was.content?.startedAt && blank(now.content)));
+    return !was.video && (layer === "none" || (layer === "content" && now.content.startedAt !== was.content.startedAt && blank(now.content)));
 }
 
 // The slide on air (`key`) since `at`; `rapid`: it came less than 300 ms after
@@ -81,7 +81,7 @@ export function nothingAfter(was, now) {
 // on air: words still leaving into a blank (`leaving`) keep what they had.
 export const slideKey = (content) => `${content.startedAt}:${content.intro ? "i" : content.index}`;
 export const slideChange = (was, key, at, leaving) =>
-    (was.key === key ? was : { key, at, rapid: leaving ? was.rapid : at - was.at < 300 });
+    (was.key === key ? was : { key, at, rapid: leaving ? was.rapid : at - was.at < 300 }); // the first one: {} has no `at`
 
 // The words that leave last leave as they came in (owner 2026-12-26): each
 // letter out of focus (Foco aleatório), each line closing (Revelar por linha),
@@ -89,4 +89,4 @@ export const slideChange = (was, key, at, leaving) =>
 // slideChange of the words `key`, leaving since `at`. "" fades them whole:
 // drawn whole, after a rapid change, or still coming in (they would jump).
 export const leavesIn = (effect, came, key, style, at) =>
-    (effect && came?.key === key && !came.rapid && at - came.at >= transitionMs(style) ? effect : "");
+    (effect && came.key === key && !came.rapid && at - came.at >= transitionMs(style) ? effect : "");
