@@ -488,7 +488,12 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   150 ms are one for its ghost (`ghostTrack`, `GHOST_BURST_MS`): the Fundo
   then the text of one send fade together from the screen before. The
   Avisos screen's `noticeView` carries `rev`/`updatedAt`/`fade`. The
-  slide-to-slide transition stays the theme's. Every output renders the
+  slide-to-slide transition stays the theme's; into a **blank slide** (a part
+  with no lyrics) the last words fade out in the theme's own time, a theme on
+  Corte cuts (owner 2026-12-26: `wordsOut` in slideText.js, tested;
+  `useWordsOut` in ScreenRenderer's `Content` and the Transmissão), never the
+  exit ghost; the Palco cuts, as at every slide, and the Pastor's Monitor da
+  projeção fades as the projection does. Every output renders the
   live state; outputs can be
   opened by the main process (`keryx:displays:open`, "Abrir ao iniciar").
   Avisos (CommunicationVideo) are the `communication` layer, drawn in full
@@ -1903,7 +1908,9 @@ the warnings stay). **Menus
   saves, Esc cancels first; `editSlide` puts the lines back in the lyrics,
   rebuilds the slides as the song editor does (`timedSlides`,
   `slidesToSave`, shared with it) and keeps every other slide's marks on
-  their lines (`spliceMarks` in lyricSync.js); the console's `songSaved`
+  their lines (`editMarks` in lyricSync.js; the edited slide's lines keep
+  theirs by their words, its own time on its first line: owner 2026-12-26);
+  the console's `songSaved`
   refreshes the Prévia and the song on air (locked: it says so). Refused
   with "Abrir no editor": an empty box, a part with no lyrics, saved slides
   that differ from the lyrics. Songs only. **The Slides column is the item in hand, the No ar
@@ -4054,7 +4061,7 @@ row menu, one undo step) clears them, the Fim stays.
 **Marcar os tempos inserts parts with no lyrics** (owner 2026-11-14): a
 row's right click › Inserir depois deste slide › Ministração ·
 Instrumental · Solo · Interlúdio adds an empty slide with no time
-(`spliceMarks`, every other mark kept; off while a split waits, and when
+(`insertSlide`, every other mark kept; off while a split waits, and when
 the editor's slides do not read the lyrics line for line, `canInsert`);
 Salvar hands `extra.parts` and `marksPatch` writes them into the lyrics
 (`insertParts` in songImport.js, tested: between stanzas a block of its
@@ -4062,9 +4069,11 @@ own, inside one it cuts it and the rest names itself again). The editor's
 [Instrumental] chip is a part with no lyrics, like [Ministração].
 Marcar os tempos shows **one row and one time per slide** (owner
 2026-11-11: "se marco por slide, por que posso marcar as outras linhas?";
-the line times are internal: a slide's time lives on its first line,
-`onFirsts` folds inner marks onto it — on opening, after Buscar marcas and
-after a split on the page); **one press per
+a slide's time lives on its first line; the inner lines' times are kept,
+never shown there, as distances from it, and go wherever the slide goes:
+owner 2026-12-26, one draft for the page, slideDraft.js, tested; saved in
+`Song.line_starts`, beside `Song.karaoke` and `Song.repeat_starts`, which
+nothing shows yet); **one press per
 slide** (owner 2026-11-11, option 1: "se já está separado por slide, por
 que marcar por linhas?"): Espaço marks the gold line and the gold jumps to
 the next slide's first line (`nextSlideStart`); a click, ↑ ↓ (`syncKey` in
@@ -4082,7 +4091,8 @@ ends in, in place of what was picked, Ctrl + Shift adding it: `pickRange` in
 lyricSync.js, tested; owner 2026-12-19); dragging a marker of one of them
 or − / + on one moves them all by the same amount, never out of order
 (`shiftMarks` in lyricSync.js, tested: stops a tenth before the nearest
-mark not moved), a tip saying "+2,4 s · 6 slides", one undo step; Distribuir spreads the slides (`distributeSlides`); the
+mark not moved), a tip saying "+2,4 s · 6 slides", one undo step; Distribuir spreads the slides (`distributeSlides`),
+the lines inside with no time (`spreadStarts`); the
 counters count slides; a finer split that leaves slides with no time
 says "n/m slides marcados" at the end of the strip under the play controls,
 "Os demais entram por estimativa" its tooltip (a per-line mode was weighed
@@ -4094,8 +4104,9 @@ ministração", A): `[Ministração]`, `[Instrumental]`, `[Solo]`,
 no text (`isNoLyrics` in songImport.js, tested; the stanzas after it carry
 no label of its; any other name alone still names what follows), marked
 like any slide; on air the screens show only the background (no title,
-`silent` in ScreenRenderer), the Palco the part's name, the cards and the
-phone "Ministração · sem letra"; the editor's [Ministração] chip inserts
+`silent` in ScreenRenderer), the Palco the part's name, on the slide and as
+its Próximo, the cards and the
+phone "Ministração" and "em branco" (owner 2026-12-26); the editor's [Ministração] chip inserts
 it alone. A song never saved with `[Parte]` lines is split by
 `slidesFromLyrics` on air (`songSlidesFor`), not `generateSlides`. **A row
 opened and closed with // is sung** and shown without the marks ("// suave" and

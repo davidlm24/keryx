@@ -90,7 +90,7 @@ const SAY = {
 // on it; and how the lyrics follow it.
 const TEXT = ["lyrics", "slides", "line_starts", "lines_per_slide"];
 const SOUND = ["audio_url", "playback_mode", "start_at", "end_at", "end_fade"];
-const FOLLOW = ["follow_mode", "slide_seconds", "intro_mode"];
+const FOLLOW = ["follow_mode", "slide_seconds", "intro_mode", "karaoke", "repeat_starts"];
 const ALONE = ["artist", "song_key", "bpm", "chords", "musician_notes", "ccli_number", "copyright", "category"];
 const blank = (v) => v === null || v === undefined || v === "" || (Array.isArray(v) && !v.length);
 

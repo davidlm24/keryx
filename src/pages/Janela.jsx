@@ -61,6 +61,7 @@ import { usePackageHost } from "@/components/console/PackageDialogs";
 import { PackageContext } from "@/components/console/packages";
 import { useFocusReturn } from "@/components/console/Menu";
 import { usePrefs } from "@/hooks/useUser";
+import "@/hooks/useMigratePrefs"; // before the profile's row is read, the preferences are as in the console
 import { blurSelectsAfterPick } from "@/lib/console/selectPick";
 import { setVideoFiles } from "@/lib/videoFiles";
 import { copyingNow } from "@/lib/mediaImport";

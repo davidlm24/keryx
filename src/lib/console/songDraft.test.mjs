@@ -5,7 +5,7 @@ import { openMarks, carryMarks, followLyrics, songToEdit, draftToEdit, pickLines
 import { startsFromLines } from "./lyricSync.js";
 import { slidesFromLyrics, songFromText } from "../songImport.js";
 import { marksPatch, songBase } from "./songMarks.js";
-import { slidesToSave } from "./slideEdit.js";
+import { editSlide, slidesToSave } from "./slideEdit.js";
 import { songRevision } from "./songRevision.js";
 
 // The slides as a save writes them: with their times, when the lines have marks.
@@ -83,6 +83,18 @@ test("the lyrics as opened, by whatever way back, have every mark on its line (D
     // The chorus rewritten with a line more, then the whole letter pasted back.
     const b = ["p1\np2\n\nx\nr1\nr2\n\nf1\nf2", "p1\np2\n\nx\ny\nz\n\nf1\nf2", THREE].reduce(followLyrics, base);
     assert.deepEqual(carryMarks(b, THREE).starts, marked.line_starts);
+});
+
+test("a slide's first line deleted: the same times here and in Editar este slide (2026-12-26)", () => {
+    const lyrics = "a um\na dois\na três\n\nb um\nb dois";
+    const byLine = [10, 13, 16, 30, 33];
+    const song = { lyrics, slides: slidesOf(lyrics, 0, byLine), line_starts: byLine };
+    const edited = editSlide(song, 0, "a dois\na três").patch;
+    const next = "a dois\na três\n\nb um\nb dois";
+    const typed = carryMarks(followLyrics(openMarks(song), next), next).starts;
+    assert.equal(edited.lyrics, next);
+    assert.deepEqual(typed, edited.line_starts);
+    assert.deepEqual(typed, [10, 16, 30, 33], "repeat_starts still finds the slide at 10");
 });
 
 const FIVE = "a1\na2\n\nb1\nb2\n\nc1\nc2\n\nd1\nd2\n\ne1\ne2";

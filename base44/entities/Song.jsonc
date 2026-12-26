@@ -91,6 +91,23 @@
       "items": { "type": ["number", "null"] },
       "description": "Marcar os tempos linha a linha (2026-11-10): o início de cada linha cantada, em segundos, na ordem (sungLines em songImport.js); null = linha sem marca. Os slides entram na primeira linha marcada deles (startsFromLines), então trocar Estrofe/2/4 linhas não perde as marcas"
     },
+    "karaoke": {
+      "type": "string",
+      "enum": ["", "1", "2", "all"],
+      "default": "",
+      "description": "Estilo da letra nas telas (2026-12-26), de cada música: vazio = Slides, como sempre; 1, 2 ou all = Karaokê, com 1 linha, 2 linhas ou a estrofe acesa por vez. Os tempos das linhas são os de line_starts"
+    },
+    "repeat_starts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "of": { "type": "number", "description": "O tempo do próprio slide, a 1ª vez" },
+          "again": { "type": "array", "items": { "type": ["number", "null"] }, "description": "Da 2ª vez em diante; null = sem tempo" }
+        }
+      },
+      "description": "Os tempos das repetições de um slide que se repete (//5x), nos segundos do arquivo (2026-12-26): achado pelo tempo do slide, até 0,011 s; o de um slide que não existe mais não vale e sai no próximo Salvar de Marcar os tempos (src/lib/console/slideDraft.js)"
+    },
     "slides": {
       "type": "array",
       "items": {

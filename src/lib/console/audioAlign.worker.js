@@ -4,11 +4,12 @@
 import { alignAudio } from "./audioAlign.js";
 
 self.onmessage = (e) => {
-    const { ref, play, starts, sr } = e.data || {};
+    const { ref, play, starts, inner, sr } = e.data || {};
     let shown = -1;
     try {
         const result = alignAudio(ref, play, starts, {
             sr,
+            inner,
             onProgress: (p) => {
                 const k = Math.floor(p * 100);
                 if (k !== shown) { shown = k; self.postMessage({ progress: p }); }
