@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { MODULES as DOCK } from "./dock.js";
+import { MODULES } from "./layoutChoices.js";
 
 // "veja em Ver › Ferramentas": the toasts name a button of the top bar, so the bar
 // has one with that word on it (owner 2026-12-22, mark 9 = A; since 0.2.37 it
@@ -20,9 +22,14 @@ test("the bar's Ver says Ver, by its text and by its name (143)", () => {
 });
 
 test("what is said to be in Ver is in Ver (143)", () => {
-    const said = files(src).flatMap((f) => fs.readFileSync(f, "utf8").split("\n").filter((l) => !/^\s*(\/\/|\*|\/\*|\{\/\*)/.test(l)).flatMap((l) => [...l.matchAll(/ em Ver(?: › ([A-ZÀ-Ü][\wà-ü]+))?/g)].map((m) => m[1] || "")));
+    const said = files(src).flatMap((f) => fs.readFileSync(f, "utf8").split("\n").filter((l) => !/^\s*(\/\/|\*|\/\*|\{\/\*)/.test(l)).flatMap((l) => [...l.matchAll(/ em Ver(?: › ([^"`<]*))?/g)].map((m) => m[1] || "")));
     assert.ok(said.length >= 6, `the messages that send someone there: ${said.length}`);
-    assert.deepEqual([...new Set(said)].filter(Boolean), ["Ferramentas"], "a new place named in Ver joins this list, once its menu has it");
+    const rows = MODULES.map(([, label]) => label);
+    for (const place of new Set(said.filter(Boolean))) assert.ok(rows.some((row) => place.startsWith(row)), `Ver has no row for: ${place}`);
+});
+
+test("Ver and the panel's own header say the same name", () => {
+    for (const [id, label] of MODULES) assert.equal(label, DOCK[id].name, id);
 });
 
 test("the dot of what is new on Ver is gold, whatever the bell's red one says (143)", () => {
