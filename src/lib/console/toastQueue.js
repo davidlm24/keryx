@@ -37,6 +37,9 @@ export const toastPlace = (toast, barFree) => (toast?.important && barFree ? "ba
 // break in it is not two.  -> [head, tail]
 const oneLine = (text) => String(text || "").replace(/\s+/g, " ");
 export const noticeParts = (text, tail = "") => { const [t, end] = [oneLine(text), oneLine(tail)]; return end && t.length > end.length && t.endsWith(end) ? [t.slice(0, -end.length), end] : [t, ""]; };
+// An ending that is only the count ("· e mais 2"): never cut, and "+2" in a
+// narrow bar, where the message has the room. -> how many, or 0.
+export const countOf = (tail) => Number(/^\s*· e mais (\d+)$/.exec(tail || "")?.[1] || 0);
 // Plain toasts waiting behind an action: the last few, the oldest dropped.
 export const TOAST_QUEUE = 3;
 

@@ -51,6 +51,9 @@
 .console .topbar .tb-notice-t { flex: 1; min-width: 0; display: flex; white-space: pre; }
 .console .topbar .tb-notice-t > span { flex-shrink: 99999; min-width: min(55%, 110px); overflow: hidden; text-overflow: ellipsis; } /* it gives way first (all of it: a pixel less would cut the other), and who asked always shows */
 .console .topbar .tb-notice-t > .tb-notice-w { flex-shrink: 1; min-width: 0; }
+.console .topbar .tb-notice-t > .tb-notice-w.is-count { flex: none; } /* only the count: whole, "+2" in a narrow bar (below) */
+.console .topbar .tb-notice-w > i { font-style: normal; }
+.console .topbar .tb-notice-w > .tb-notice-more { display: none; }
 .console .topbar .kx-btn.tb-notice-act { flex: none; margin-right: calc(var(--space-1) - var(--space-3)); height: var(--control-sm); border-radius: var(--radius-round); font-weight: 600; }
 /* The important toast's ring (kx-toast-wave), 2 px sooner: the notice is as tall as the search, 32 px in a bar of 40. */
 .console .topbar .tb-notice-wave { position: absolute; inset: 0; border-radius: inherit; outline: 2px solid var(--brand); outline-offset: -1px; opacity: 0; pointer-events: none; animation: tb-notice-wave calc(var(--dur-fold) * 9) ease-out 3 both; }
@@ -201,6 +204,8 @@
     .console .topbar .tb-search { width: 32px; max-width: 32px; padding: 0; justify-content: center; }
     .console .topbar .tb-find { width: 32px; max-width: 32px; }
     .console .topbar .tb-find:has(> .tb-notice) { width: 100%; max-width: 320px; } /* a glyph's room holds no name */
+    .console .topbar .tb-notice-w.is-count > i { display: none; }
+    .console .topbar .tb-notice-w.is-count > .tb-notice-more { display: inline; }
     .console .topbar .tb-search input, .console .topbar .tb-search .tb-search-ph, .console .topbar .tb-search kbd { display: none; }
     .console .topbar .tb-svc { max-width: 168px; }
 }
@@ -578,11 +583,16 @@
     .console .ped-c-meta { display: none; }
     .console .ped-c-meta:has(:is(.is-warn, .is-done, .is-off)) { display: flex; grid-column: 2; grid-row: 2; min-width: 0; overflow: hidden; }
     .console .ped-c-meta > :is(.ped-c-time, .is-kind, .is-op) { display: none; }
+    .console .ped-c-meta > .is-warn { display: block; min-width: 0; line-height: 18px; overflow: hidden; text-overflow: ellipsis; }
     .console .ped-card:has(.ped-c-meta > .is-warn) > .ped-c-l2 { grid-row: 3; grid-column: 2 / -1; }
     .console .ped-card:has(.ped-c-meta > :is(.is-done, .is-off)) > .ped-c-l2 { display: none; }
     .console .ped-card.is-nofile > .ped-c-acts { grid-row: 3; }
+    .console .ped-card.is-nofile:has(.ped-c-meta > .is-warn) > .ped-c-acts { grid-row: 4; } /* the badge, the words, then Tentar de novo */
+    /* The picture on the first line alone, its column its own width (20 px at
+       16:9): the words under it would stretch an auto one. */
+    .console .ped-card.has-thumb { grid-template-columns: 36px minmax(0, 1fr) auto; }
     .console .ped-c-thumb { grid-row: 1; height: 20px; min-height: 0; }
-    .console .ped-card.has-thumb > .ped-c-l2 { grid-column-start: 1; }
+    .console .ped-card.has-thumb > .ped-c-l2 { grid-column: 1 / 3; }
 }
 /* A trimmable tab row's dot (Pedidos' "novos"): after the name, the brand's gold. */
 .console .tabrow:not(.tabrow-close) .kx-t { display: inline-flex; align-items: center; gap: 6px; }
@@ -3307,7 +3317,7 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
   /* Planejar o culto's tabs: the one in front is chosen (a solid ring); the
      console's culto dot keeps a colour of the system. */
   .console .tabrow-close .kx-tc.is-on { outline: 2px solid Highlight; outline-offset: -2px; }
-  .console .tabrow .kx-tc-dot, .console .ped-dest .kx-tc-dot { background: LinkText; }
+  .console .tabrow:not(.tabrow-close) .kx-tc-dot, .console .tabrow-close .kx-tc-dot, .console .ped-dest .kx-tc-dot { background: LinkText; }
   .console .cfg .cfg-fw { outline: 1px solid CanvasText; outline-offset: -1px; }
   /* The Setlist's title: its hover keeps an edge, the active culto's dot a colour of the system. */
   .console .setlist-head:hover { outline: 1px solid Highlight; }

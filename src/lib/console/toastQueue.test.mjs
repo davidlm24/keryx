@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
-import { pushToast, nextToast, dropToast, dropAirUndo, toastMs, emptyToasts, TOAST_QUEUE, waitsToBeSeen, replaysWave, WAVE_MS, createAirUndo, createToastClock, toastPlace, noticeParts } from "./toastQueue.js";
+import { pushToast, nextToast, dropToast, dropAirUndo, toastMs, emptyToasts, TOAST_QUEUE, waitsToBeSeen, replaysWave, WAVE_MS, createAirUndo, createToastClock, toastPlace, noticeParts, countOf } from "./toastQueue.js";
 
 const undo = { label: "Desfazer", run: () => {} };
 
@@ -249,6 +249,12 @@ test("in the bar the message gives way before its end (the culto, how many more)
     assert.deepEqual(noticeParts("Ana: oi", " · e mais 1"), ["Ana: oi", ""], "a tail that is not there");
     // A name with a line break or a run of spaces in it is still one line.
     assert.deepEqual(noticeParts("Pedido de Ana: Romper\n\n  de novo · Culto  da noite", " · Culto  da noite"), ["Pedido de Ana: Romper de novo", " · Culto da noite"]);
+});
+
+test("the notice's ending that is only the count says how many", () => {
+    assert.equal(countOf(" · e mais 1"), 1);
+    assert.equal(countOf(" · e mais 12"), 12);
+    for (const t of ["", undefined, " · Culto da noite · e mais 2", " · Culto da noite"]) assert.equal(countOf(t), 0, String(t));
 });
 
 // `undo` is Ctrl+Z's, and it takes the place of Esc's way back: the culto's and
