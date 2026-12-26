@@ -28,3 +28,19 @@ test("a screen on the network fetches every late part while its files are still 
     const fetched = importsIn("components/network/ScreenStart.jsx").map((i) => i.to);
     assert.deepEqual([...late].filter((to) => !fetched.includes(to)), []);
 });
+
+test("a song in Karaokê is drawn slide by slide until its drawing is here, and when it cannot come", () => {
+    const renderer = read("components/screen/ScreenRenderer.jsx");
+    assert.match(renderer, /import\("\.\/Karaoke"\)\.then\(.*\)\.catch\(\(\) => \{ karaokeComing = null; \}\)/, "asked for again at the next slide");
+    assert.match(renderer, /if \(!on \|\| !Karaoke \|\| .*\) return <Content \{\.\.\.props\} \/>;/);
+    // The slide on the screen when it came is taken over as it stands; the title
+    // before it, or a song sent after it, never: their first line came with no fade.
+    assert.match(renderer, /redraw\(\{ key: drawn\.current\.key, /);
+    assert.match(renderer, /late=\{late\.key === key \? late\.ms : 0\}/);
+    // Never a static import: the first load of every screen would carry it.
+    for (const f of files.filter((x) => x !== "components/screen/Karaoke.jsx")) assert.doesNotMatch(read(f), /from "[^"]*(Karaoke|lib\/karaoke)"/, f);
+    // A change of the live state brings the same song in new objects: the column
+    // that glides is not laid out again for it (the glide was cut).
+    assert.match(read("components/screen/Karaoke.jsx"), /const words = useMemo\(\(\) => JSON\.stringify\(/);
+    assert.doesNotMatch(read("components/screen/Karaoke.jsx"), /\[[^\]\n]*content\.slides[^\]\n]*\]\);/);
+});

@@ -10,7 +10,7 @@
 // Every output's one factory name, the same the main process gives its
 // windows (Saídas, Telas e saídas, Verificar) and the network's start page.
 import OUTPUT_NAMES from "../../../shared/outputNames.json" with { type: "json" };
-import { playableItems } from "../console/setlist.js";
+import { playableItems } from "../console/setlistTypes.js";
 export { OUTPUT_NAMES };
 
 // Letras (a tablet or TV with the song): the slides with their background,

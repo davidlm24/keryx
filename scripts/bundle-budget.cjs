@@ -43,7 +43,7 @@ const TOO_NEW = [
     [".toSorted() and the like", /\.to(Sorted|Reversed|Spliced)\(/],
     [".groupBy()", /\b(Object|Map)\.groupBy\b/],
 ];
-const LATER = /\/src\/(components\/(network|screen|projection)\/|lib\/generator(Renderer|Shaders|Canvas)\.)/;
+const LATER = /\/src\/(components\/(network|screen|projection)\/|lib\/(generator(Renderer|Shaders|Canvas)|karaoke)\.)/;
 // Only reported, never refused: what the console loads.
 const CONSOLE_PAGE = "src/pages/Console.jsx";
 

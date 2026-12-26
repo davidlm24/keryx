@@ -129,6 +129,22 @@
   .kx .ks-lyrics-animated :is(.ks-letter, .ks-focus-line, .ks-reveal-line) { animation: none; }
 }
 
+/* A song in Karaokê (Karaoke.jsx, owner 2026-12-26): the area is the theme's
+   safe area, each row a layer placed in it (inline), so a glide moves transform
+   and opacity alone. The Faixa or the Bloco is a box of its own behind the lit
+   lines; the probe and the em are only measured. */
+.ks-kk > .ks-kk-area { position: relative; flex: 1; align-self: stretch; min-height: 0; }
+.ks-kk-row, .ks-kk-box, .ks-kk-em, .ks-kk-probe { position: absolute; left: 0; top: 0; }
+.ks-kk-row { white-space: pre; text-decoration: inherit; will-change: transform, opacity; }
+.ks-kk-row > span { display: block; text-decoration: inherit; }
+.ks-kk-row > .is-wrap { white-space: pre-wrap; }
+.ks-kk-area > div { text-decoration: inherit; }
+.ks-kk-box { box-sizing: border-box; transform-origin: 0 0; }
+.ks-kk-em { width: 1em; height: 1em; visibility: hidden; }
+.ks-kk-probe { display: flex; flex-direction: column; align-items: flex-start; width: max-content; text-align: left; visibility: hidden; pointer-events: none; }
+.ks-kk-notes { display: inline-block; height: 1em; width: 3em; vertical-align: -.15em; fill: currentColor; filter: drop-shadow(0 .06em .12em #000000b3); }
+.ks-kk-in { animation: ks-fade .3s ease-out; }
+
 /* Tools */
 .ks-tool { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1cqw; text-align: center; padding: 6cqw; }
 .ks-tool-lab { font-size: 2.2cqw; letter-spacing: .14em; text-transform: uppercase; font-weight: 500; opacity: .7; }

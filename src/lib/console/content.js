@@ -9,6 +9,7 @@ import { bgSpec, bgArgs } from "./backgroundSpec.js";
 import { songStep, steppedSize } from "./songSize.js";
 import { followModeOf, slideSeconds, timedLength, withFollowStarts } from "./lyricSync.js";
 import { withRepeats } from "./repeatTimes.js";
+import { karaokeStage } from "./karaokeStage.js";
 import { isYouTubeUrl } from "../../utils/youtube.js";
 
 // A song's audio_url may be its video clip (sent to the video screen) or a
@@ -106,6 +107,8 @@ export function songContent(song, ref = {}, _themes = []) {
     // no introduction to show: the slide comes in at once (no flash of the
     // title or the background).
     let intro = introOf(song, follow);
+    // The song in Karaokê (owner 2026-12-26): what each screen lights by itself.
+    const karaoke = karaokeStage(song, { slides, marked: built.slides, chordedSlides: built.chordedSlides, follow, length: songEnd(song)?.at ?? follow?.length });
     if (intro && start && Number.isFinite(slides[0]?.start) && slides[0].start - start.at < 0.5) intro = "slide";
     return {
         title: song.title || "",
@@ -136,6 +139,7 @@ export function songContent(song, ref = {}, _themes = []) {
             // Its size step, for a theme put on it while it is on air (themeOver).
             ...(songStep(song) ? { size_step: songStep(song) } : {}),
             ...(built.chordedSlides ? { chordedSlides: built.chordedSlides } : {}),
+            ...(karaoke ? { karaoke } : {}),
         },
         ref: { songId: song.id || null, ...ref },
         // The theme in use dresses it whole (look, extras, background) and

@@ -43,6 +43,10 @@ export function frameState(doc, at) {
     return { ...doc, content: sung };
 }
 
+// Under Transição, for a song in Karaokê (owner 2026-12-26): each frame is a
+// still of one slide (RenderPage.jsx, `plain`).
+export const KARAOKE_SAYS = "Esta música está em Karaokê. O vídeo sai com um slide de cada vez.";
+
 // Why it cannot be made now ("" = it can), in the order the operator fixes
 // them. `desktop`: the program (not the browser preview); `ffmpeg`: this
 // KERYX brought it (null = not known yet).

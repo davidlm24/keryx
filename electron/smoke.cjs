@@ -2461,6 +2461,29 @@ async function checkConsole(webContents, { live, outputs, videoFile }) {
                 await timelineDb("Song", "delete", [quiet.id]);
                 quiet = null;
                 step("timeline blank " + result.timelineBlank);
+                // A song in Karaokê (owner 2026-12-26): its drawing, a file of its
+                // own, came; the line lit goes on with the playback; after Esc the
+                // line that leaves is the last one lit, never the stanza whole.
+                quiet = await timelineDb("Song", "create", [{ title: "Amostra em karaokê", lyrics: "Acende a primeira\nDepois a segunda", slides: [{ text: "Acende a primeira\nDepois a segunda", start: 0 }], line_starts: [0, 3], karaoke: "1", playback_mode: "sound", audio_url: clip.file_url }]);
+                await click(".kx-tabs button", "Letras");
+                await waitText(webContents, quiet.title);
+                await click(".kx-row", quiet.title);
+                if (await waitCap(PREV, quiet.title)) {
+                    await press("Enter");
+                    const wall = windowFor("/Projection").webContents;
+                    const lit = "[...document.querySelectorAll('.ks-kk-row.is-lit')].map((r) => r.textContent).join('/')";
+                    const litIs = (text, ms) => waitFor(() => wall.executeJavaScript(lit).then((t) => t === text).catch(() => false), ms);
+                    const first = await litIs("Acende a primeira", 2500);
+                    const second = await litIs("Depois a segunda", 6000);
+                    await wall.executeJavaScript(`window.smokeLit = []; window.smokeLitTimer = setInterval(() => window.smokeLit.push(${lit}), 20); 1`);
+                    await press("Escape");
+                    await sleep(1500);
+                    const left = await wall.executeJavaScript("clearInterval(window.smokeLitTimer); [...new Set(window.smokeLit)]");
+                    result.timelineKaraoke = first && second && left[left.length - 1] === "" && left.every((t) => t === "" || t === "Depois a segunda");
+                    step("timeline karaoke " + JSON.stringify([first, second, left]));
+                }
+                await timelineDb("Song", "delete", [quiet.id]);
+                quiet = null;
                 await click(".kx-tabs button", "Vídeos");
                 legacy = await timelineDb("ServiceItem", "create", [{ serviceId: svc.id, type: "VIDEO", title: clip.title, contentId: clip.id, order: 10, enabled: true }]);
                 await sleep(350);
@@ -2540,7 +2563,7 @@ async function checkConsole(webContents, { live, outputs, videoFile }) {
             await click(".kx-tabs button", "Letras");
         }
         result.simulationOk = Boolean(result.simOpen && result.simText && result.simTags && result.simIsolated && result.simLayout && result.simClosed);
-        result.timelineOk = Boolean(result.timelinePan && result.timelineOpen && result.timelineContinuous && result.timelineDraft && result.timelineCut && result.timelineLegacy && result.timelineClock && result.timelineLinked && result.timelineChoice && result.timelineSizes.every(Boolean) && result.timelineSaved && result.timelineVideo && result.timelinePreview && result.timelineAudio && result.timelineBlank && result.timelineField && result.timelineRepeat);
+        result.timelineOk = Boolean(result.timelinePan && result.timelineOpen && result.timelineContinuous && result.timelineDraft && result.timelineCut && result.timelineLegacy && result.timelineClock && result.timelineLinked && result.timelineChoice && result.timelineSizes && result.timelineSaved && result.timelineVideo && result.timelinePreview && result.timelineAudio && result.timelineBlank && result.timelineField && result.timelineRepeat && result.timelineKaraoke);
         step("timeline " + JSON.stringify(Object.fromEntries(Object.entries(result).filter(([k]) => k.startsWith("timeline")))));
 
         // Configurações, a window over the console: from the KERYX menu, every

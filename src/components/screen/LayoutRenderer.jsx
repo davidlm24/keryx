@@ -8,7 +8,7 @@ import ChordedLines, { twinFor, Transpose } from "@/components/network/ChordedLi
 import { hasInlineChords } from "@/lib/chords";
 import { transposeChords, transposeKey } from "@/utils/chordTranspose";
 import { stageLines } from "@/lib/activity";
-import { typeLabel } from "@/lib/console/setlist";
+import { typeLabel } from "@/lib/console/setlistTypes";
 import { FONT_MAP, typography } from "@/lib/deviceStyles";
 import { fontStack } from "@/lib/fonts";
 import { useBoxFit } from "@/hooks/useBoxFit";
@@ -109,7 +109,7 @@ export default function LayoutRenderer({ layout, live, screenState, alert, stage
                     </div>
                 </div>
             )}
-            {covered && <div className="kl-screen kl-cover"><ScreenRenderer fill state={screen} now={ctx.givenNow} logoUrl={logoUrl} preview={embed} /></div>}
+            {covered && <div className="kl-screen kl-cover"><ScreenRenderer fill plain={teacher} state={screen} now={ctx.givenNow} logoUrl={logoUrl} preview={embed} /></div>}
             {children}
         </div>
     );
@@ -252,7 +252,7 @@ function Body({ el, ctx, logoUrl, embed, motion, transpose, setTranspose, screen
     switch (el.type) {
         case "screen":
             if (el.when === "video" && ctx.video) return <PalcoVideo video={ctx.video} embed={embed} motion={motion} />;
-            return <ScreenRenderer fill state={screen} now={ctx.givenNow} logoUrl={logoUrl} preview={embed} motion={embed && motion} audio={audio && !embed} />;
+            return <ScreenRenderer fill plain={ctx.teacher} state={screen} now={ctx.givenNow} logoUrl={logoUrl} preview={embed} motion={embed && motion} audio={audio && !embed} />;
         case "current":
             return <CurrentBody el={el} ctx={ctx} song={song} embed={embed} transpose={transpose} setTranspose={setTranspose} cut={cut} />;
         case "chords":
@@ -282,7 +282,7 @@ function Body({ el, ctx, logoUrl, embed, motion, transpose, setTranspose, screen
             // video plays, muted, when it asks too (the Pastor's Vídeo,
             // owner 2026-11-15), only on the screen itself.
             const live = ctx.live?.content && (el.props.chords || el.props.labels || el.props.annotations) ? { ...ctx.live, content: { ...ctx.live.content, show: { chords: Boolean(el.props.chords), labels: Boolean(el.props.labels), annotations: Boolean(el.props.annotations) } } } : ctx.live;
-            return <div className="kl-mon"><ScreenRenderer state={live} now={ctx.givenNow} logoUrl={logoUrl} preview motion={Boolean(el.props.video) && !embed} audio={false} /></div>;
+            return <div className="kl-mon"><ScreenRenderer state={live} plain={ctx.teacher} now={ctx.givenNow} logoUrl={logoUrl} preview motion={Boolean(el.props.video) && !embed} audio={false} /></div>;
         }
         case "progress":
             return <Progress el={el} ctx={ctx} embed={embed} />;
