@@ -4109,7 +4109,7 @@ own, inside one it cuts it and the rest names itself again). The editor's
 [Instrumental] chip is a part with no lyrics, like [Ministração].
 **The slides are changed in the list** (owner 2026-12-26, request 1; `src/lib/console/slideText.js`
 and `slideSource.js`, tested; `SlideField.jsx`): a bar over the list, "Slide 8 · Editar · Dividir ·
-Juntar · Novo slide", stays while the list scrolls and acts on the gold slide, the row chosen (the gold wash; the green ring too
+Juntar · Novo slide · Repete ▾", stays while the list scrolls and acts on the gold slide, the row chosen (the gold wash; the green ring too
 at the playhead; in a narrow column its name goes first, then the words of Juntar and Novo slide). Editar (F2, a double click) opens the row as
 a field with the slide's rows as the lyrics have them; the media goes on and every key typed is text;
 Pronto (Ctrl+Enter, or a press outside), Cancelar (Esc, first of all); an empty line makes two slides
@@ -4127,13 +4127,23 @@ the page's slides as the whole lyrics, a stanza each (`extra.lyrics`, `lines_per
 lyrics changed elsewhere asks "Salvar a letra e as marcas daqui por cima?". Off with the reason while
 recording, while dashed marks wait, and when the slides do not follow the lyrics ("abra no Editor de
 música").
+**Repete** (owner 2026-12-26, request 5; `slideRepeat.js` and `slideCount.js`, tested; `SlideRepeat.jsx`): the
+gold slide is sung N times (Uma vez só · 2x to 6x · Outro…, the bar's last button and the row's right click); no new
+slide, its number and its mark stay, the lyrics say `//5x` under it (in place at the end of a one-line slide). A
+chip under its words and a ring on the lane (no flag, lower, on a line from the slide's mark) for each time after
+the 1st: the chip's ordinal plays from it, its time is typed there, Aqui, ×; a time out of its place is refused
+with the reason. Espaço marks the slide, then each repetition ("Gravando · slide 8 · vez 2 de 5"; ↓ skips to the
+next slide), then the next slide. With some marked the others show "≈", by the same rule as on air
+(repeatTimes.js); with none, nothing counts. They count only following a video or playback by its marks (else a
+line says so and the chips hide), move with their slide, snap to no cut and are in no count of slides; Distribuir
+gives each a share, LRCLIB and "De outra gravação" bring theirs. Divided, the count becomes "// estrofe 5x".
 Marcar os tempos shows **one row and one time per slide** (owner
 2026-11-11: "se marco por slide, por que posso marcar as outras linhas?";
 a slide's time lives on its first line; the inner lines' times are kept,
 never shown there, as distances from it, and go wherever the slide goes:
 owner 2026-12-26, one draft for the page, slideDraft.js, tested; saved in
-`Song.line_starts`, beside `Song.karaoke` and `Song.repeat_starts`, which
-nothing shows yet); **one press per
+`Song.line_starts`, beside `Song.repeat_starts`, Repete's times, and
+`Song.karaoke`, which nothing shows yet); **one press per
 slide** (owner 2026-11-11, option 1: "se já está separado por slide, por
 que marcar por linhas?"): Espaço marks the gold line and the gold jumps to
 the next slide's first line (`nextSlideStart`); a click, ↑ ↓ (`syncKey` in
