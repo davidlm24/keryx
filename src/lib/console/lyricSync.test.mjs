@@ -237,8 +237,12 @@ test("remapMarks: a removed first line hands its time to the next one of its sli
     assert.deepEqual(times(text.replace("r1\nr2\n", "")), [10, 30, 50], "two of them");
     // The whole slide gone: its time goes with it, never to the next stanza.
     assert.deepEqual(times("p1\np2\n\nf1\nf2"), [10, 50]);
-    // The next line's own time stays its own.
-    assert.deepEqual(remapMarks("a\nb", "b", [1, 4], [0]), [4]);
+    // Marked line by line, the slide still comes in when it did, as "Editar
+    // este slide" keeps it (editMarks); the lines after it keep theirs.
+    assert.deepEqual(remapMarks("a\nb\nc", "b\nc", [1, 4, 7], [0]), [1, 7]);
+    assert.deepEqual(remapMarks("a\nb\nc", "c", [1, 4, 7], [0]), [1]);
+    assert.deepEqual(remapMarks("a\nb\nc", "a\nc", [null, 4, 7], [0]), [4, 7], "its first marked line");
+    assert.deepEqual(remapMarks("a\nb\nc", "a\nc", [1, 4, 7], [0]), [1, 7], "one from the middle takes only its own");
     // Without the slides, a removed line takes its mark away, as before.
     assert.deepEqual(times(text.replace("r1\n", ""), null), [10, null, 50]);
 });

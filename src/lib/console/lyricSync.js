@@ -130,8 +130,8 @@ export function startsFromLines(slides, lineStarts) {
 // One slide edited in place (owner 2026-11-12, "Editar este slide…"): the rows
 // `was` (sungKeys) from `first` on read `now`, the first `size` of them the
 // slide's own. The marks before and after stay with their lines; inside, each
-// line keeps its time by its words, never by its place (owner 2026-12-26: a
-// line put on top took the time of the one under it), and the slide's own
+// line keeps its time by its words, never by its place (owner 2026-12-26: with
+// a line put on top each one took the time of the next), and the slide's own
 // time — its first marked line's — stays on its first line, whatever it says.
 export function editMarks(lineStarts, first, was, now, size = was.length) {
     const marks = (lineStarts || []).map((v) => (isMark(v) ? v : null));
@@ -157,7 +157,8 @@ export function editMarks(lineStarts, first, was, now, size = was.length) {
 // unmarked and a removed one takes its mark away — or, with `firsts` (each
 // old slide's first line), hands it to the next line of its own slide still
 // there: a slide whose first line goes keeps its time (audit 2026-12-22,
-// DEZ-304). Lines nothing changed return the marks as they were.
+// DEZ-304), also when that next line has one of its own (owner 2026-12-26, as
+// editMarks: repeat_starts finds the slide by it). Lines nothing changed return the marks as they were.
 export function remapMarks(oldLyrics, newLyrics, marks, firsts = null) {
     const m = marksWithoutNames(oldLyrics, (marks || []).map((v) => (isMark(v) ? v : null)));
     const a = sungKeys(oldLyrics);
@@ -228,8 +229,13 @@ export function placeMarks(from, marks, firsts = null) {
     from.forEach((i, j) => { if (i !== null) went[i] = j; });
     (firsts || []).forEach((first, s) => {
         const end = firsts[s + 1] ?? m.length;
+        let own = true; // the slide's own time: its first marked line's
         for (let i = first; i < end; i++) {
-            if (went[i] !== undefined || !isMark(m[i])) continue;
+            if (!isMark(m[i])) continue;
+            const top = own ? went.slice(first, end).find((j) => j !== undefined) : undefined;
+            own = false;
+            if (went[i] !== undefined) continue;
+            if (top !== undefined) { out[top] = m[i]; continue; }
             const next = went.slice(i, end).find((j) => j !== undefined);
             if (next !== undefined && !isMark(out[next])) out[next] = m[i];
         }
