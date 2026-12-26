@@ -10,7 +10,7 @@ import { cutsPlan } from "./videoCuts.js";
 import { mapMarks } from "./audioAlign.js";
 import { syncInputFor, marksPatch } from "./songMarks.js";
 import { alignedFrom, marksOwner } from "./marksAlign.js";
-import { draftOf, draftRows, draftGroups, draftShape, slideStarts, lineTimes, repeatStarts, withStarts, takeLines, innerTimes, placeInner, insertSlide, cutDraft, undoneDraft, swapDraft, swapEntry, draftSaved, spreadStarts, cutWaiting, espacoStops, afterSlide, partAt, partNo, removeSlide } from "./slideDraft.js";
+import { draftOf, draftRows, draftGroups, draftShape, slideStarts, lineTimes, repeatStarts, withStarts, takeLines, innerTimes, innerKeys, placeInner, insertSlide, cutDraft, undoneDraft, swapDraft, swapEntry, draftSaved, spreadStarts, cutWaiting, espacoStops, afterSlide, partAt, partNo, removeSlide } from "./slideDraft.js";
 
 const _ = null;
 // Four slides: two lines, four lines, a part with no lyrics, three lines (its
@@ -99,17 +99,21 @@ test("another recording: the slides' times on this file", () => {
     // The lines inside go along, and never count for the result nor move it.
     const page = open(LINES, { repeats: [{ of: 40, again: [44, _, 47] }] });
     const all = mapMarks(slideStarts(page), later(100), innerTimes(page));
-    const { inner, ...same } = all;
+    const { inner, innerLow, ...same } = all;
     assert.deepEqual(same, res);
+    assert.equal(innerLow.length, inner.length);
     const there = placeInner(page, all.starts, inner);
     assert.deepEqual(lineTimes(there), [20, 23, 30, 34, 38, _, 50, 62, _, 65]);
     assert.deepEqual(repeatStarts(there), [{ of: 50, again: [54, _, 57] }]);
-    // A recording of LRCLIB on the other file: only its lines are of that one.
-    const lrc = takeLines(page, LINES.map((v) => (v === _ ? _ : v + 1)));
-    const from = mapMarks(slideStarts(lrc), later(100), innerTimes(lrc, { again: false }));
-    const mine = placeInner(lrc, from.starts, from.inner, { again: false });
+    // Which of them are repetitions, by their slide's first line.
+    assert.deepEqual(innerKeys(page).filter(Boolean), [[6, 0], [6, 1], [6, 2]]);
+    assert.equal(innerKeys(page).length, inner.length);
+    // A recording of LRCLIB on the other file: its lines and its repetitions.
+    const lrc = takeLines(page, LINES.map((v) => (v === _ ? _ : v + 1)), [[], [], [45, 49, _], []]);
+    const from = mapMarks(slideStarts(lrc), later(100), innerTimes(lrc));
+    const mine = placeInner(lrc, from.starts, from.inner);
     assert.deepEqual(lineTimes(mine), [21, 24, 31, 35, 39, _, 51, 63, _, 66]);
-    assert.deepEqual(repeatStarts(mine), [{ of: 51, again: [55, _, 58] }], "as far from the slide as they were");
+    assert.deepEqual(repeatStarts(mine), [{ of: 51, again: [55, 59, _] }]);
     // Two files that do not match leave every one where it was.
     const held = mapMarks(slideStarts(page), { path: new Int32Array(0), d: new Float32Array(0), hop: 0.1, nx: 1000, ny: 1000 }, innerTimes(page));
     assert.deepEqual(lineTimes(placeInner(page, held.starts, held.inner)), lineTimes(page));

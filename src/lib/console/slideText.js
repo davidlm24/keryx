@@ -7,6 +7,8 @@
 // is SyncView.jsx. Console only.
 import { editMarks, rowKeys, followStarts, fmtTime } from "./lyricSync.js";
 import { isBlank, lineTimes } from "./slideDraft.js";
+import { sized } from "./slideCount.js";
+import { againRead } from "./slideRepeat.js";
 import { readStanzas, sungGroups, wordsOf, slideSources, countOf, countAsNote, withoutCount, nameIn, withName, innerRows } from "./slideSource.js";
 
 const isMark = (v) => Number.isFinite(v);
@@ -23,7 +25,7 @@ export function withText(draft, lyrics) {
     const own = slideSources(draft.filter((s) => !s.part), unCR(lyrics));
     if (!own) return draft;
     let i = 0;
-    return draft.map((s) => (s.part ? { ...s, head: `[${s.label || NO_NAME}]`, body: "" } : { ...s, ...own[i++] }));
+    return draft.map((s) => sized(s.part ? { ...s, head: `[${s.label || NO_NAME}]`, body: "" } : { ...s, ...own[i++] }));
 }
 export const hasText = (draft) => draft.length > 0 && draft.every((s) => typeof s.body === "string");
 
@@ -89,7 +91,7 @@ function timesOf(draft, k) {
 
 // Every action answers { draft, at, was, now, turned }: `was` slides from `at` on
 // are `now` slides (undoneDraft), `turned` the count that stopped counting.
-const changed = (draft, at, was, slides, turned = 0) => ({ draft: settle([...draft.slice(0, at), ...slides, ...draft.slice(at + was)]), at, was, now: slides.length, turned });
+const changed = (draft, at, was, slides, turned = 0) => ({ draft: settle([...draft.slice(0, at), ...slides.map(sized), ...draft.slice(at + was)]), at, was, now: slides.length, turned });
 
 // Editar: slide `k` reads `text`. Its time stays on its first line and each
 // line keeps its own by its words; an empty row cuts it, the second half coming
@@ -155,9 +157,11 @@ export const dropText = (draft, k) => changed(draft, k, 1, []);
 export const dropWhy = (draft, k) => (draft.some((s, i) => i !== k && !isBlank(s)) ? "" : "A letra precisa de um slide");
 
 // Where a slide with no time comes in on air (followStarts), for its field:
-// null when it has one, or when none can be told.
-export function guessedStarts(draft, { length = null, from = 0 } = {}) {
-    const at = followStarts(draft.map((s) => ({ text: s.text, start: s.at })), { length, from });
+// null when it has one, or when none can be told. `repeats`: the repetitions
+// count (a file leads), so the ones after a slide that repeats wait for its last one.
+export function guessedStarts(draft, { length = null, from = 0, repeats = false, stop } = {}) {
+    const again = repeats ? againRead(draft, { stop }) : [];
+    const at = followStarts(draft.map((s, k) => ({ text: s.text, start: s.at, ...(again[k] ? { again: again[k] } : {}) })), { length, from });
     return draft.map((s, i) => (isMark(s.at) || !isMark(at[i]) ? null : at[i]));
 }
 

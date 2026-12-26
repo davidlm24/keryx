@@ -20,6 +20,7 @@ import { fitMarks, chunkGroups, sameTime } from "./lyricSync.js";
 import { listOf, isPlain } from "../rowShape.js";
 import { marksBefore, swapMarks } from "./marksAlign.js";
 import { sungGroups, countOf, countAsNote } from "./slideSource.js";
+import { sized } from "./slideCount.js";
 
 const isMark = (v) => Number.isFinite(v);
 const exact = (v) => Math.round(v * 1e6) / 1e6; // 134.2 - 131.1 is 3.1
@@ -98,6 +99,10 @@ export const lineTimes = (draft) => timesOf(draft).flatMap((s) => s.lines);
 // Song.repeat_starts: the slides with a repetition marked, by their own time.
 export const repeatStarts = (draft) => timesOf(draft).flatMap(({ again }, k) => (again.some(isMark) ? [{ of: cent(draft[k].at), again: again.map((v) => (isMark(v) ? cent(v) : null)) }] : []));
 
+// Each slide's repetitions on the file, one entry per time after the 1st: null
+// where there is none, or where the next slide has come in by then.
+export const againTimes = (draft) => timesOf(draft).map((s) => s.again);
+
 // ---------- What the page does ----------
 
 // The slides' times changed (`starts`: slideStarts moved, typed, recorded,
@@ -118,31 +123,40 @@ export function withStarts(draft, starts) {
 }
 
 // Distribuir: the slides spread, nothing kept of the pace there was. The lines
-// enter by estimate and the repetitions have no time.
+// enter by estimate and the repetitions have no time (shareOut, slideRepeat.js,
+// gives them theirs).
 export const spreadStarts = (draft, starts) => withStarts(draft.map((s) => ({ ...unkept(s), at: null, lines: none(s.lines), again: none(s.again) })), starts);
 
 // Marks of the rows from elsewhere (a recording of LRCLIB): each slide at its
-// first row found, the rows after it at their own times. The repetitions
-// keep their distances.
-export function takeLines(draft, marks) {
+// first row found, the rows after it at their own times. `again`: each slide's
+// repetitions in it (rankRecordings), the ones it does not have with no time;
+// none given, they keep their distances.
+export function takeLines(draft, marks, again = null) {
     const all = fitMarks(marks, draft.reduce((n, s) => n + s.lines.length, 0));
     let first = 0;
-    return draft.map((s) => timed(s, all.slice(first, (first += s.lines.length))));
+    return draft.map((s, k) => {
+        const slide = timed(s, all.slice(first, (first += s.lines.length)));
+        return again ? { ...slide, again: s.again.map((_, i) => (isMark(slide.at) && isMark(again[k]?.[i]) ? exact(again[k][i] - slide.at) : null)) } : slide;
+    });
 }
 
 // The times inside the slides, to be carried to another recording with their
 // slides' (audioAlign.js), and back: `starts` the slides' there, `inner` one
-// per entry of innerTimes (none: the lines keep their distances). `again`:
-// with the repetitions, which are of the file the draft's marks are of.
-export const innerTimes = (draft, { again = true } = {}) => draft.flatMap((s) => [...s.lines.slice(1), ...(again ? s.again : [])].map((d) => (isMark(s.at) && isMark(d) ? exact(s.at + d) : null)));
-export function placeInner(draft, starts, inner = null, { again = true } = {}) {
+// per entry of innerTimes (none: the lines keep their distances). `innerKeys`:
+// which entry is a repetition, by its slide's first row: [row, i], null for a line.
+export const innerTimes = (draft) => draft.flatMap((s) => [...s.lines.slice(1), ...s.again].map((d) => (isMark(s.at) && isMark(d) ? exact(s.at + d) : null)));
+export function innerKeys(draft) {
+    const firsts = draftGroups(draft).map((g) => g.first);
+    return draft.flatMap((s, k) => [...s.lines.slice(1).map(() => null), ...s.again.map((_, i) => [firsts[k], i])]);
+}
+export function placeInner(draft, starts, inner = null) {
     const moved = withStarts(draft.map(unkept), starts);
     if (!inner) return moved;
     let i = 0;
     return moved.map((s) => {
         const next = () => { const v = inner[i++]; return isMark(v) && isMark(s.at) ? exact(v - s.at) : null; };
         const lines = s.lines.map((d, x) => (x ? next() : d));
-        return { ...s, lines, again: again ? s.again.map(next) : s.again };
+        return { ...s, lines, again: s.again.map(next) };
     });
 }
 
@@ -183,9 +197,11 @@ function cutRun(draft, n) {
     const source = (from, to) => { const body = groups.slice(from, to).flat().join("\n"); return { head: from ? "" : draft[0].head, body: counts && from && to === rows.length ? countAsNote(body) : body }; };
     return chunkGroups(rows.length, n, label).map((g, k, all) => {
         const end = all[k + 1]?.first ?? rows.length;
-        const s = timed({ text: rows.slice(g.first, end).join("\n"), label: groups ? label : g.label, at: null, lines: [], again: k ? [] : again, seconds: k ? null : seconds, ...(groups ? source(g.first, end) : {}) }, times.slice(g.first, end));
+        const cut = timed({ text: rows.slice(g.first, end).join("\n"), label: groups ? label : g.label, at: null, lines: [], again: k ? [] : again, seconds: k ? null : seconds, ...(groups ? source(g.first, end) : {}) }, times.slice(g.first, end));
+        // Cut, it is no longer the slide that repeats: no times to keep.
+        const s = groups ? sized(cut) : cut;
         // The slide's time may be another row's now: the repetitions stay where they were.
-        return !k && isMark(at) && isMark(s.at) && s.at !== at ? { ...s, again: again.map((d) => (isMark(d) ? exact(at + d - s.at) : null)) } : s;
+        return !k && isMark(at) && isMark(s.at) && s.at !== at ? { ...s, again: s.again.map((d) => (isMark(d) ? exact(at + d - s.at) : null)) } : s;
     });
 }
 
@@ -247,4 +263,10 @@ export function espacoStops(draft, { karaoke = "", repeats = true } = {}) {
         ...(repeats ? s.again.map((_, again) => ({ slide, again })) : []),
     ]);
     return stops.length ? [...stops, { after: true }] : [];
+}
+// The stop after a slide (`again` null) or one of its repetitions.
+export function stopAfter(draft, slide, again = null, opts = {}) {
+    const stops = espacoStops(draft, opts);
+    const at = stops.findIndex((s) => s.slide === slide && (again === null ? s.row === 0 : s.again === again));
+    return at < 0 ? null : stops[at + 1];
 }
