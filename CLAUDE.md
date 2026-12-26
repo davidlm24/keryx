@@ -1464,8 +1464,12 @@ the warnings stay). **Menus
   copy for both hosts. What goes on air goes to the console (`stage.send`,
   with `keepPrev` for the Setlist's footer), the Autoplay's countdown comes
   back as `console.autoplay` (`autoplay.cancel`), the Ferramentas panel's dots are
-  `useSeenTabs` (the toasts stay `usePedidos`'s, whose Ver opens the pane
-  under the console's Setlist). The theme in use clicked in a
+  `useSeenTabs` (the toasts stay `usePedidos`'s). **A detached Setlist has
+  Pedidos e chat in its own window** (owner 2026-12-26; `useTeamWindow.js`,
+  the same `SetlistColumn` and `TeamPane`): the console's balloon, Ver and
+  the Culto menu bring that window forward and open it there (`team.open`;
+  a page over the panel leaves through its guard first, `leaveOver`), only its
+  × closes it; `team.reading` says which tab is being read there. The theme in use clicked in a
   detached Temas or Camadas is `keryx.themeInUse`, which the console follows
   (`storage`, useConsole); `console.panels` tells a detached Camadas whether
   to show the themes (Temas in the tray) and a detached Slides its No ar ·
@@ -1591,7 +1595,11 @@ the warnings stay). **Menus
   big empty state: one hint line), then the Anotação. The column has no
   footer any more. **No ar has no header** (owner
   2026-10-16): its screen on top and the Programa's pill with icons only
-  (the state's dot, Tela preta, Logo, Limpar, Encerrar). It starts as its three columns
+  (the state's dot, Tela preta, Logo, Limpar, Encerrar). **Pedidos e chat opens
+  under the Texto**, never under No ar (owner 2026-12-26; `SetlistColumn` round
+  the `reading` panel, never a fourth column): with no Setlist in sight its
+  cards do not drag, + adds, and Pôr na prévia answers "X na prévia do
+  Console." (`awaySay`). It starts as its three columns
   (`fromBibleArrangement`); BibleEnv builds the modules, Console.jsx keeps
   the dock. `src/lib/console/arrange.js` now only reads the old
   `order`/`stacks` saves. The culto's: a tree of splits and tab groups,
@@ -2987,12 +2995,17 @@ the warnings stay). **Menus
   it is AFTER the folds; `layout.teamH`/`teamW`, this
   computer's, a double click restores. It opens by a click only, never by a
   message, and never takes the keyboard; editing the arrangement hides it;
-  folding or detaching the Setlist closes it. **Esc knows nothing of it**: in
+  folding or detaching the Setlist closes it. **Where it opens** (`teamHost`):
+  the Setlist's own window while it has one, under the Texto in the Bíblia,
+  else under the Setlist; Ctrl+B keeps it open, its tab and what was being
+  typed, and the balloon never leaves the Bíblia. **Esc knows nothing of it**: in
   its field it leaves the field, anywhere else it ends the projection. The
   chat's field while empty gives ← → PageUp PageDown back to what is on air
   (`emptyFieldStep`), and its Enter never sends the Prévia. A card dragged
   into a slot of the Setlist keeps who sings and the note. **Seen** = the
-  pane, or Ferramentas, with that tab in front and no window over it. Each tab's dot (`dot` on a TabRow tab, `.kx-tc-dot`
+  pane, or Ferramentas, with that tab in front and no window over it; in the
+  Setlist's window also only while that window has the focus or the pointer (a
+  covered one reads as visible). Each tab's dot (`dot` on a TabRow tab, `.kx-tc-dot`
   after the name, the brand's gold) is a row of the Equipe newer than the
   last one seen with that tab open (localStorage
   `keryx.console.pedidos.seen` / `keryx.console.chat.seen`).
