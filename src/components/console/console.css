@@ -545,7 +545,7 @@
 .console .ped-c-l1 { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: var(--fs-content); color: var(--fg-1); }
 .console .ped-c-l1 b { font-weight: 600; }
 .console .ped-c-who { color: var(--fg-2); }
-.console .ped-c-meta { display: flex; align-items: center; gap: var(--space-1); white-space: nowrap; }
+.console .ped-c-meta { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-1); white-space: nowrap; }
 .console .ped-c-meta .ped-badge { margin-left: 0; }
 .console .ped-c-time { font-size: var(--fs-meta); color: var(--fg-3); font-variant-numeric: tabular-nums; }
 .console .ped-c-l2 { grid-column: 2; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: var(--fs-meta); color: var(--fg-3); }
@@ -581,7 +581,7 @@
     .console .ped-c-l2 { grid-row: 2; }
     .console .ped-c-acts { grid-row: 2; }
     .console .ped-c-meta { display: none; }
-    .console .ped-c-meta:has(:is(.is-warn, .is-done, .is-off)) { display: flex; grid-column: 2; grid-row: 2; min-width: 0; overflow: hidden; }
+    .console .ped-c-meta:has(:is(.is-warn, .is-done, .is-off)) { display: flex; justify-content: flex-start; grid-column: 2; grid-row: 2; min-width: 0; overflow: hidden; }
     .console .ped-c-meta > :is(.ped-c-time, .is-kind, .is-op) { display: none; }
     .console .ped-c-meta > .is-warn { display: block; min-width: 0; line-height: 18px; overflow: hidden; text-overflow: ellipsis; }
     .console .ped-card:has(.ped-c-meta > .is-warn) > .ped-c-l2 { grid-row: 3; grid-column: 2 / -1; }
@@ -840,7 +840,7 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 .console .setlist-col.is-beside { flex-direction: row; }
 .console .setlist-col > .kx-panel { flex: 1 1 0; min-width: 0; min-height: 0; }
 .console .setlist-col:is(.is-below, .is-beside) > .team-pane { flex: 0 1 auto; }
-.console .setlist-col.is-cover > .setlist-panel { display: none; }
+.console .setlist-col.is-cover > .kx-panel:not(.team-pane) { display: none; }
 .console .team-pane > .kx-panel-b { display: flex; flex-direction: column; overflow: hidden; }
 .console .team-pane > .kx-panel-b > * { flex: 1; min-height: 0; }
 /* Novo pedido in a low pane: its fields scroll, Anotar pedido stays in sight. */
@@ -1570,7 +1570,7 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 /* Its title is the window bar's: the panel header keeps only its tools (a
    listhead never repeats the page title), the name still there for screen
    readers. The Setlist's title is a control (the culto): it stays. */
-.console .win-body.panel-page > .kx-panel > .kx-panel-h { justify-content: flex-end; }
+.console .win-body.panel-page > :is(.kx-panel, .setlist-col > .setlist-panel) > .kx-panel-h { justify-content: flex-end; }
 .console .win-body.panel-page > .kx-panel > .kx-panel-h > span.kx-section { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 /* ---------- Configurações (canvas artboard 20) ---------- */

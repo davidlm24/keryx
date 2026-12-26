@@ -43,7 +43,7 @@ import { pedidosOf, isPedido, isDone, sentTime, songOfPedido, mediaOfPedido, ped
 // phone's fields; the card says "Anotado por você" with an "operador"
 // badge, and the Equipe sees it too).
 // Every text came from a phone or a field and is rendered as plain text.
-export default function PedidosTab({ c, data, messages, onPrepare, onAddSong, onAddMedia, onAddStage, onLyricsSearch, onWrite, noting = false, setNoting = () => {}, ask }) {
+export default function PedidosTab({ c, data, messages, onPrepare, onAddSong, onAddMedia, onAddStage, onLyricsSearch, onWrite, noting = false, setNoting = () => {}, ask, drags = true }) {
     const rows = pedidosOf(messages || []);
     const listRef = usePinnedList(rows.length, { ask });
     const tools = useMessageTools(c, data);
@@ -92,7 +92,7 @@ export default function PedidosTab({ c, data, messages, onPrepare, onAddSong, on
                                 const makeStage = () => withPedido(song ? stageFromSong(song, {}, data.themes) : media ? stageFromMedia(media, { songs: data.songs, themes: data.themes }) : ytStage, r);
                                 const thumb = pedidoThumb(r, media);
                                 const glyph = ask ? gerarGlyph(r) : media ? mediaIcon(media) : !ready && yt ? "youtube" : "music";
-                                const drag = !quiet && (song || media || ytStage) ? stageDragProps(makeStage) : {};
+                                const drag = drags && !quiet && (song || media || ytStage) ? stageDragProps(makeStage) : {};
                                 return (
                                     <div key={r.id} className={`ped-card ${quiet ? "is-done" : ""} ${closed ? "is-cancelled" : ""} ${by.operator ? "is-op" : ""} ${thumb ? "has-thumb" : ""} ${noFile ? "is-nofile" : ""}`} {...drag}>
                                         <PedidoPic url={thumb} glyph={glyph} />
