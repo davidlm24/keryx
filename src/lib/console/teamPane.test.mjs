@@ -1,7 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { PANE_GAP, PANE_MIN, setlistMin, teamNeeds, teamFit, foldForTeam, areaOf, openingTab, countLabel, teamTitle, emptyFieldStep } from "./teamPane.js";
-import { fromArrangement, fitDock } from "./dock.js";
+import { PANE_GAP, PANE_MIN, setlistMin, teamNeeds, teamFit, foldForTeam, openTeamLayout, areaOf, openingTab, countLabel, teamTitle, emptyFieldStep } from "./teamPane.js";
+import { fromArrangement, fitDock, moveModules, normalizeDock, pathOf } from "./dock.js";
+import { frontModules } from "./panelFront.js";
+import { foldedList } from "./layout.js";
 
 test("the area it needs: three rows of the Setlist and the pane", () => {
     assert.equal(setlistMin("compact"), 195);
@@ -77,6 +79,53 @@ test("a fold that gives the Setlist no height is not made (another column's pane
     assert.equal(foldForTeam(none, { density: "compact", boxOf: () => ({ w: 260, h: 300 }) }), none);
     assert.equal(foldForTeam(none, { density: "compact", boxOf: () => ({ w: 900, h: 300 }) }), none, "beside it needs no height");
     assert.equal(foldForTeam(none, { density: "compact", boxOf: () => null }), none, "no Setlist on screen");
+});
+
+// The right column abas | camadas | temas | setlist, seven themes, low: a panel
+// more over the Setlist, and folding one makes the window's size join others.
+const crowded = (w, h, camadas = 144, temas = 272) => {
+    const base = fromArrangement({}, { width: w, height: h, tier: "wide" });
+    const dock = normalizeDock(moveModules(base, ["abas"], { kind: "group", path: pathOf(base.tree, "camadas"), zone: "top" }));
+    const fit = (l) => fitDock(dock, w, h, { ...FIT, locked: { camadas, temas }, folded: foldedList(l.folded) });
+    const open = (folded = {}) => {
+        const layout = { folded, dock };
+        const to = openTeamLayout(layout, { dock, density: "compact", fit });
+        return { layout, ...to, frame: fit(to.layout), box: areaOf(fit(to.layout), "setlist") };
+    };
+    return { fit, open };
+};
+
+test("opening never leaves the Setlist behind another tab, whatever the folds join", () => {
+    for (let h = 480; h <= 720; h += 6) {
+        for (const folded of [{}, { camadas: true }, { temas: true }, { abas: true }]) {
+            const to = crowded(1524, h).open(folded);
+            assert.ok(frontModules(to.frame, to.shown || {}).includes("setlist"), `${h} ${JSON.stringify(folded)} -> ${JSON.stringify(to.layout.folded)}`);
+        }
+    }
+    // The reviewers' case: alone at first, so no fold may join it to others.
+    const { fit, open } = crowded(1524, 548);
+    const before = areaOf(fit({ folded: {} }), "setlist");
+    const after = open();
+    assert.ok(after.box.others <= before.others, "still not joined");
+});
+
+test("Camadas and Temas joined as tabs: both fold where one alone gives nothing", () => {
+    const { open } = crowded(1524, 600);
+    const to = open();
+    assert.deepEqual(to.layout.folded, { camadas: true, temas: true });
+    assert.equal(teamFit({ ...to.box, density: "compact" }).mode, "below");
+});
+
+test("folds that do not get the pane below the list are not made", () => {
+    const none = {};
+    const boxOf = (f) => ({ w: 260, h: 200 + 30 * Object.keys(f).length, others: 0 });
+    assert.equal(foldForTeam(none, { density: "compact", boxOf }), none);
+    // One that joins the Setlist with other panels is not made either.
+    const joins = (f) => (f.camadas ? { w: 260, h: 600, others: 1 } : { w: 260, h: 300, others: 0 });
+    assert.equal(foldForTeam(none, { density: "compact", boxOf: joins }), none);
+    // Camadas shares its tabs with another panel, so its fold does nothing: only Temas.
+    const onlyTemas = (f) => ({ w: 260, h: f.temas ? 500 : 300, others: 0 });
+    assert.deepEqual(foldForTeam(none, { density: "compact", boxOf: onlyTemas }), { temas: true });
 });
 
 test("the area of a group of tabs is without its strip; a folded one has none", () => {

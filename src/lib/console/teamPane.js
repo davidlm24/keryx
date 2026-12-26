@@ -5,8 +5,9 @@
 // panels fold when it is short, the tab it opens on, the number on the
 // balloon and the keys the empty chat field gives back to the slides.
 // SetlistColumn.jsx and TeamPane.jsx draw it.
-import { foldedList, panelHead } from "./layout.js";
+import { panelHead } from "./layout.js";
 import { pathKey } from "./dock.js";
+import { revealPanel } from "./panelFront.js";
 
 export const PANE_GAP = 6; // the splitter is the gap (--gutter)
 export const PANE_MIN = 180; // its header, two pedidos (or a message and the field)
@@ -47,26 +48,49 @@ export function teamFit({ w, h, density, teamH = null, teamW = null }) {
 }
 
 // The panels to fold so the pane fits: Camadas, then Temas, with their
-// ordinary fold (owner 2026-12-26), one at a time and only while the area is
-// short and folding really gives the Setlist height (another column's never
-// does). `boxOf(folded)`: the Setlist's area with those folded, or null.
-// -> the same object when there is nothing to fold.
+// ordinary fold (owner 2026-12-26), only while the area is short. Tried as
+// sets, in that order, for the two may share one group (the window's size
+// joined them) where a single fold gives nothing; the first with room for both
+// at ease wins, else the one that gives the list most, as long as the pane goes
+// under it. A set that joins the Setlist to other panels' tabs is no gain: it
+// would leave the screen. `boxOf(folded)`: the Setlist's area with those
+// folded (areaOf), or null. -> the same object when no fold helps.
 export function foldForTeam(folded, { density, boxOf }) {
-    const short = (box) => box && box.h < teamNeeds(density) && box.w < SIDE_AREA;
-    let now = folded || {};
-    let box = boxOf(now);
-    for (const id of ["camadas", "temas"]) {
-        if (!short(box)) break;
-        if (now[id]) continue;
-        const next = { ...now, [id]: true };
-        const then = boxOf(next);
-        if (then && then.h > box.h) { now = next; box = then; }
+    const was = folded || {};
+    const now = boxOf(was);
+    const short = (box) => box.h < teamNeeds(density) && box.w < SIDE_AREA;
+    if (!now || !short(now)) return folded;
+    let best = null;
+    for (const ids of [["camadas"], ["camadas", "temas"], ["temas"]]) {
+        const open = ids.filter((id) => !was[id]);
+        if (!open.length) continue;
+        const set = { ...was, ...Object.fromEntries(open.map((id) => [id, true])) };
+        const box = boxOf(set);
+        if (!box || box.others > now.others || box.h <= now.h || teamFit({ ...box, density }).mode === "cover") continue;
+        // A bigger set must earn its fold, and a smaller one as good takes its place.
+        if (best && !(box.h > best.box.h || (box.h === best.box.h && open.length < best.n))) continue;
+        if (best && !short(best.box) && open.length >= best.n) continue;
+        best = { set, box, n: open.length };
     }
-    return foldedList(now).length === foldedList(folded).length ? folded : now;
+    return best ? best.set : folded;
+}
+
+// What pressing the balloon does to the layout: the Setlist in front, whatever
+// hides it, and the folds above. The tab to bring forward is read from the
+// frame AFTER the folds: they change which panels the window's size joins.
+// `fit(layout)`: the dock fitted with that layout. -> { layout, shown }, as
+// revealPanel.
+export function openTeamLayout(layout, { dock, density, fit }) {
+    const to = revealPanel(layout, { dock, frame: fit(layout), fit, id: "setlist" });
+    const folded = foldForTeam(to.layout.folded, { density, boxOf: (f) => areaOf(fit({ ...to.layout, folded: f }), "setlist") });
+    if (folded === to.layout.folded) return to;
+    const next = { ...layout, folded };
+    return revealPanel(next, { dock, frame: fit(next), id: "setlist" });
 }
 
 // The area of the group that holds a module in a fitted dock (fitDock),
-// without the strip of a group of tabs. Null: not there, or folded.
+// without the strip of a group of tabs; `others`: the panels it shares its
+// tabs with. Null: not there, or folded.
 export function areaOf(frame, id) {
     if (!frame) return null;
     if (frame.kind !== "group") {
@@ -77,7 +101,7 @@ export function areaOf(frame, id) {
         return null;
     }
     if (!frame.tabs.includes(id) || frame.fold?.on) return null;
-    return { w: frame.w, h: frame.h - (frame.tabs.length > 1 ? TABS_H : 0), key: pathKey(frame.path) };
+    return { w: frame.w, h: frame.h - (frame.tabs.length > 1 ? TABS_H : 0), others: frame.tabs.length - 1, key: pathKey(frame.path) };
 }
 
 // The tab the balloon and the menus open: the one asked for, else the one

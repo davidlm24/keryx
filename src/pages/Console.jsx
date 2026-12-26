@@ -95,7 +95,7 @@ import { WinEdges, useWinState, setWinState } from "@/components/console/winLayo
 import { withSize } from "@/lib/console/winLayout";
 import { PAGE_TITLES, winSize, openStack, push as winPush, pop as winPop, top as winTopOf, replaceTop as winReplaceTop, stackFromParams, detachSpec, janelaName, createLeaving, configFromOutside } from "@/lib/console/nav";
 import { frontModules, reachable, revealPanel } from "@/lib/console/panelFront";
-import { teamFit, foldForTeam, areaOf, openingTab } from "@/lib/console/teamPane";
+import { teamFit, openTeamLayout, areaOf, openingTab } from "@/lib/console/teamPane";
 import { openPedidos } from "@/lib/console/pedidos";
 import { layoutUndo } from "@/lib/console/layoutUndo";
 import { resolveSection, SECTIONS } from "@/lib/console/settings";
@@ -1449,10 +1449,8 @@ export default function Console() {
             setEditing(false); setEnvState("culto");
             const now = dockNow.current;
             const base = attach ? attachModule(now.layout, "setlist") : now.layout;
-            const to = revealPanel(base, { dock: now.dock, frame: now.fitDone(base), fit: now.fitDone, id: "setlist" });
-            const folded = foldForTeam(to.layout.folded, { density: now.density, boxOf: (f) => areaOf(now.fitDone({ ...to.layout, folded: f }), "setlist") });
-            const next = folded === to.layout.folded ? to.layout : { ...to.layout, folded };
-            if (next !== now.layout) now.setLayout(next);
+            const to = openTeamLayout(base, { dock: now.dock, density: now.density, fit: now.fitDone });
+            if (to.layout !== now.layout) now.setLayout(to.layout);
             if (to.shown) setDockShown((was) => ({ ...was, ...to.shown }));
             setTeam((was) => ({ open: true, tab: openingTab({ ask, last: was.tab, unread: teamUnread }), noting: false }));
         });
