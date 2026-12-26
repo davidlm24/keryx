@@ -1428,9 +1428,11 @@ export default function Console() {
     const gerarChat = useGerarChat(messages);
     // Pedidos e chat under the Setlist (owner 2026-12-26, request 6; TeamPane,
     // teamPane.js): open or not, its tab and its Novo pedido form are this
-    // window's memory. Drawn only where the Setlist is really on screen; read
-    // (no toast, no number) only when no window is over it either.
-    const [team, setTeam] = useState({ open: false, tab: "pedidos", noting: false });
+    // window's memory; `ask` counts openTeam, which puts a list the operator
+    // had scrolled up back at its newest row. Drawn only where the Setlist is
+    // really on screen; read (no toast, no number) only when no window is over
+    // it either.
+    const [team, setTeam] = useState({ open: false, tab: "pedidos", noting: false, ask: 0 });
     const teamOn = team.open && setlistFront;
     const inFront = (id) => (teamOn && !winOpen && team.tab === id && !team.noting) || (panelVisible && panelTabNow === id);
     const { unread: teamUnread } = usePedidos({ c, messages, gerar: gerarChat, open: { pedidos: inFront("pedidos"), chat: inFront("chat") }, focus: (id) => openTeam(id) });
@@ -1452,7 +1454,7 @@ export default function Console() {
             const to = openTeamLayout(base, { dock: now.dock, density: now.density, fit: now.fitDone });
             if (to.layout !== now.layout) now.setLayout(to.layout);
             if (to.shown) setDockShown((was) => ({ ...was, ...to.shown }));
-            setTeam((was) => ({ open: true, tab: openingTab({ ask, last: was.tab, unread: teamUnread }), noting: false }));
+            setTeam((was) => ({ open: true, tab: openingTab({ ask, last: was.tab, unread: teamUnread }), noting: false, ask: was.ask + 1 }));
         });
     };
     const closeTeam = () => setTeam((was) => ({ ...was, open: false, noting: false }));
@@ -1699,7 +1701,7 @@ export default function Console() {
     };
     const setlistPanel = (
         <SetlistColumn panel={setlistCard} fit={teamBox} onSize={(beside, v) => setLayout({ ...layout, [beside ? "teamW" : "teamH"]: v === null ? null : Math.round(v) })}
-            pane={<TeamPane c={c} data={data} messages={messages} tab={team.tab} onTab={(tab) => setTeam({ open: true, tab, noting: false })} noting={team.noting} onNoting={(on) => setTeam((was) => ({ ...was, tab: on ? "pedidos" : was.tab, noting: on }))} onClose={closeTeam}
+            pane={<TeamPane c={c} data={data} messages={messages} tab={team.tab} ask={team.ask} onTab={(tab) => setTeam((was) => ({ ...was, open: true, tab, noting: false }))} noting={team.noting} onNoting={(on) => setTeam((was) => ({ ...was, tab: on ? "pedidos" : was.tab, noting: on }))} onClose={closeTeam}
                 unread={teamUnread} resetOn={[messages, data.songs, data.media, items]} onWrite={writeMessage} {...teamDoes} />} />
     );
     // A double click, the menu's Enviar ao ar: on air, without passing by the

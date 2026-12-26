@@ -14,3 +14,9 @@ export function staysAtEnd(was, last, { top, client, height }) {
     if (height - top - client < END_NEAR) return true;
     return top < last ? false : was;
 }
+
+// The operator asked for the list, scrolled up or not: `ask` counts the times
+// the pane was opened (Ver, Culto › Chat da equipe, with it open already),
+// `place` is the culto on the Chat's strip. A place gone or not known yet is
+// no other conversation.
+export const asksForEnd = (was, now) => now.ask !== was.ask || Boolean(was.place && now.place && now.place !== was.place);

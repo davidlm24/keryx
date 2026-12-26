@@ -13,7 +13,7 @@ import { openPedidos } from "@/lib/console/pedidos";
 // popup: Esc in one of its fields leaves the field, anywhere else it ends the
 // projection, as ever; it closes with the × or the balloon. An error in a
 // pedido stays here (its own guard): the Setlist goes on.
-export default function TeamPane({ c, data, messages, tab, onTab, noting, onNoting, onClose, unread = {}, resetOn, style, onPrepare, onAddSong, onAddMedia, onAddStage, onLyricsSearch, onWrite, onSettings }) {
+export default function TeamPane({ c, data, messages, tab, onTab, noting, onNoting, onClose, unread = {}, ask, resetOn, style, onPrepare, onAddSong, onAddMedia, onAddStage, onLyricsSearch, onWrite, onSettings }) {
     const tabs = [
         { id: "pedidos", name: "Pedidos", count: openPedidos(messages || []), dot: unread.pedidos ? "novos" : undefined },
         { id: "chat", name: "Chat", dot: unread.chat ? "mensagem nova" : undefined },
@@ -29,8 +29,8 @@ export default function TeamPane({ c, data, messages, tab, onTab, noting, onNoti
             <div className="kx-panel-b">
                 <PanelGuard key={tab} name="Pedidos e chat" resetOn={resetOn}>
                     {tab === "chat"
-                        ? <ChatTab c={c} data={data} messages={messages} onPrepare={onPrepare} onWrite={onWrite} novos={unread.cultos} onSettings={onSettings} />
-                        : <PedidosTab c={c} data={data} messages={messages} onPrepare={onPrepare} onAddSong={onAddSong} onAddMedia={onAddMedia} onAddStage={onAddStage} onLyricsSearch={onLyricsSearch} onWrite={onWrite} noting={noting} setNoting={onNoting} />}
+                        ? <ChatTab ask={ask} c={c} data={data} messages={messages} onPrepare={onPrepare} onWrite={onWrite} novos={unread.cultos} onSettings={onSettings} />
+                        : <PedidosTab ask={ask} c={c} data={data} messages={messages} onPrepare={onPrepare} onAddSong={onAddSong} onAddMedia={onAddMedia} onAddStage={onAddStage} onLyricsSearch={onLyricsSearch} onWrite={onWrite} noting={noting} setNoting={onNoting} />}
                 </PanelGuard>
             </div>
         </section>

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { staysAtEnd } from "./pinnedList.js";
+import { staysAtEnd, asksForEnd } from "./pinnedList.js";
 
 // A list as a browser has it: a pin puts it at the end, a box or a row that
 // changes leaves `top` where it was (or takes it back to the new end), and the
@@ -52,4 +52,17 @@ test("a bigger box, or a row taken out, moves the list itself and is no scroll o
     assert.equal(l.atEnd, true);
     l.rows(400); l.event();
     assert.equal(l.atEnd, true);
+});
+
+test("Ver on a list already open, and another culto on the strip, ask for the end again", () => {
+    const at = { ask: 1, place: "manha" };
+    assert.equal(asksForEnd(at, { ask: 2, place: "manha" }), true, "Ver, or the menu, once more");
+    assert.equal(asksForEnd(at, { ask: 1, place: "noite" }), true, "another conversation");
+    assert.equal(asksForEnd(at, { ask: 1, place: "manha" }), false, "an ordinary message");
+});
+
+test("a connection that drops and comes back with the same culto pulls no list", () => {
+    const at = { ask: 1, place: "manha" };
+    assert.equal(asksForEnd(at, { ask: 1, place: "" }), false);
+    assert.equal(asksForEnd({ ask: 1, place: "" }, { ask: 1, place: "manha" }), false);
 });

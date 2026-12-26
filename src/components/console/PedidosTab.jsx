@@ -11,7 +11,7 @@ import { mediaIcon } from "@/lib/console/libraryRows";
 import { mediaFromYouTube } from "@/lib/mediaImport";
 import { youtubeRow, repeatQuestion } from "@/lib/mediaRepeats";
 import { stageDragProps } from "./dragGhost";
-import { staysAtEnd } from "@/lib/console/pinnedList";
+import { staysAtEnd, asksForEnd } from "@/lib/console/pinnedList";
 import { youtubeTitle } from "@/lib/console/youtubeTitle";
 import { pedidosOf, isPedido, isDone, sentTime, songOfPedido, mediaOfPedido, pedidoThumb, pedidoMediaTag, pedidoMediaWarn, pedidoBy, operatorPedido, pickRows, PICK_TABS, pedidoItem, PEDIDO_MAX, withPedido, pedidoYouTube, isGerar, gerarClosed, gerarNotMusic, gerarGlyph, gerarEventLabel } from "@/lib/console/pedidos";
 
@@ -43,9 +43,9 @@ import { pedidosOf, isPedido, isDone, sentTime, songOfPedido, mediaOfPedido, ped
 // phone's fields; the card says "Anotado por você" with an "operador"
 // badge, and the Equipe sees it too).
 // Every text came from a phone or a field and is rendered as plain text.
-export default function PedidosTab({ c, data, messages, onPrepare, onAddSong, onAddMedia, onAddStage, onLyricsSearch, onWrite, noting = false, setNoting = () => {} }) {
+export default function PedidosTab({ c, data, messages, onPrepare, onAddSong, onAddMedia, onAddStage, onLyricsSearch, onWrite, noting = false, setNoting = () => {}, ask }) {
     const rows = pedidosOf(messages || []);
-    const listRef = usePinnedList(rows.length);
+    const listRef = usePinnedList(rows.length, { ask });
     const tools = useMessageTools(c, data);
 
     const setDone = async (r, done) => {
@@ -259,11 +259,14 @@ function PedidoPic({ url, glyph }) {
 
 // The list keeps its newest row in view as rows come in and as its box
 // changes (the pane's splitter, a line over the field), unless the operator
-// scrolled up (pinnedList.js). -> the list's ref; the element is kept as
-// state, for Novo pedido takes the list off and brings another.
-export function usePinnedList(count) {
+// scrolled up (pinnedList.js); `ask` (the pane asked for again) and `place`
+// (the culto on the strip) put it back at its end. -> the list's ref; the
+// element is kept as state, for Novo pedido takes the list off and brings
+// another.
+export function usePinnedList(count, { ask = 0, place = "" } = {}) {
     const [el, setEl] = useState(null);
     const at = useRef({ end: true, top: 0 });
+    const asked = useRef({ ask, place });
     useLayoutEffect(() => {
         if (!el) return undefined;
         at.current = { end: true, top: 0 };
@@ -276,7 +279,13 @@ export function usePinnedList(count) {
         ro?.observe(el);
         return () => { el.removeEventListener("scroll", on); ro?.disconnect(); };
     }, [el]);
-    useLayoutEffect(() => { if (el) pinTo(el, at.current); }, [el, count]);
+    useLayoutEffect(() => {
+        const was = asked.current;
+        asked.current = { ask, place: place || was.place };
+        if (!el) return;
+        if (asksForEnd(was, { ask, place })) at.current.end = true;
+        pinTo(el, at.current);
+    }, [el, count, ask, place]);
     return setEl;
 }
 const pinTo = (el, at) => {

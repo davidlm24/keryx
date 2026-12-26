@@ -31,14 +31,15 @@ import { usePinnedList, useMessageTools, TrashBtn, YouTubeCard } from "./Pedidos
 // no connection or no internet, a line saying where the message goes.
 // After Enviar, by the mouse too, the cursor is back in the field; while the
 // field is empty ← → PageUp PageDown move the slide on air (emptyFieldStep).
-// `novos`: the cultos Trocar has something new in (usePedidos.js).
-export default function ChatTab({ c, data, messages, onPrepare, onWrite, novos = [], onSettings }) {
+// `novos`: the cultos Trocar has something new in (usePedidos.js). `ask`: how
+// many times the pane was asked for (usePinnedList).
+export default function ChatTab({ c, data, messages, onPrepare, onWrite, novos = [], onSettings, ask }) {
     const now = useLiveNow(30000);
     const chat = useGerarChat(messages, now || Date.now());
     const { view, choose } = chat;
     useBackSoon(chat);
     const rows = view.rows;
-    const listRef = usePinnedList(rows.length);
+    const listRef = usePinnedList(rows.length, { ask, place: view.culto?.id });
     const tools = useMessageTools(c, data);
     const [text, setText, draft] = useDraft("chat");
     const [busy, setBusy] = useState(false);
