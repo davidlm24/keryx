@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { frontModules, reachable, revealPanel } from "./panelFront.js";
-import { fromArrangement, fitDock, returnModule, moveModules, hideModule, pathOf } from "./dock.js";
+import { fromArrangement, fromBibleArrangement, fitDock, returnModule, moveModules, hideModule, pathOf } from "./dock.js";
 import { DEFAULT_LAYOUT } from "./layout.js";
 
 // The Ferramentas panel brought back on a notebook: it joins the Prévia as a tab.
@@ -60,6 +60,16 @@ test("a menu that leads to a tab shows the Ferramentas panel whatever hides it, 
     // Already there: the same layout, so nothing is written.
     const seen = { ...DEFAULT_LAYOUT, folded: {} };
     assert.equal(revealPanel(seen, { dock: wide, frame: frameOf(wide, seen), id: "abas", row: "panel", tab: "avisos" }).layout, seen);
+});
+
+test("in the Bíblia, Texto behind another tab comes in front; the culto's dock is not touched", () => {
+    const dock = moveModules(fromBibleArrangement({}), ["air"], { kind: "group", path: pathOf(fromBibleArrangement({}).tree, "reading"), zone: "center" });
+    const fit = (d) => fitDock(d, 1354, 700, {});
+    const layout = { ...DEFAULT_LAYOUT, bibleDock: dock };
+    assert.ok(!frontModules(fit(dock)).includes("reading"));
+    const to = revealPanel(layout, { dock, frame: fit(dock), id: "reading", at: "bibleDock" });
+    assert.ok(frontModules(fit(to.layout.bibleDock)).includes("reading"));
+    assert.equal(to.layout.dock, layout.dock);
 });
 
 test("folded on a notebook, the Ferramentas panel opened by Ver comes in front of the Prévia it then joins (DEZ-365)", () => {

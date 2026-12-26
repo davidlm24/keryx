@@ -412,7 +412,8 @@ export function useConsole() {
         if (next) keryx.live.call("background.set", next).catch(() => {});
     }, [bgPrefs, bgPrefsRead, training]);
 
-    // back: clearing a stand-in (null) gives back the item behind it.
+    // back: clearing a stand-in (null) gives back the item behind it. -> what
+    // was put and what it said; nothing when the versions' question was left.
     // `library`: the songs and the Mídia as the lists have them (Console.jsx
     // fills it): a song brought back finds its sound there (songBack.js).
     const library = useRef({});
@@ -432,6 +433,7 @@ export function useConsole() {
         behind.current = kept;
         restored.current = null;
         putPrev(stage);
+        return { stage, said };
     }, [say, pending, putPrev]);
 
     // A "slide no ar" whose item left the air, or whose slide is on air now,

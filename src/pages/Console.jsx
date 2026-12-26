@@ -1,6 +1,6 @@
 import { chooseSongVersion } from "@/components/console/chooseSongVersion";
 import { createWanted, onePerStage } from "@/lib/console/sendChain";
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 // The window title strip says the version beside KERYX (owner 2026-11-10): the
 // same number app.getVersion() reads (electron-builder takes package.json).
 import { version as appVersion } from "../../package.json";
@@ -96,7 +96,7 @@ import { WinEdges, useWinState, setWinState } from "@/components/console/winLayo
 import { withSize } from "@/lib/console/winLayout";
 import { PAGE_TITLES, winSize, openStack, push as winPush, pop as winPop, top as winTopOf, replaceTop as winReplaceTop, stackFromParams, detachSpec, janelaName, createLeaving, configFromOutside } from "@/lib/console/nav";
 import { frontModules, reachable, revealPanel } from "@/lib/console/panelFront";
-import { teamFit, openTeamLayout, areaOf, openingTab } from "@/lib/console/teamPane";
+import { teamFit, openTeamLayout, areaOf, teamHost, awaySay, openingTab } from "@/lib/console/teamPane";
 import { openPedidos } from "@/lib/console/pedidos";
 import { layoutUndo } from "@/lib/console/layoutUndo";
 import { resolveSection, SECTIONS } from "@/lib/console/settings";
@@ -460,9 +460,14 @@ export default function Console() {
     const openMedia = useCallback((intent = null) => { setOpen(null); setWin(openStack({ page: "media", props: intent ? { intent } : {} })); }, []);
     // Editar vídeo (owner 2026-12-07): a video or an audio of the Mídia, its one window.
     const openMediaEdit = useCallback((id) => { setOpen(null); setWin(openStack({ page: "mediaedit", props: { id } })); }, []);
+    // In a browser (the preview) opening the same address again would reload the
+    // panel's window, which says it closed: an open one only comes forward.
+    const panelWins = useRef({});
     const openPanelWindow = useCallback((id) => {
+        const there = panelWins.current[id];
+        if (there && !there.closed && !window.keryxDesktop?.janela) { try { there.focus(); } catch { /* another window may refuse focus */ } return true; }
         const w = window.open(`${window.location.origin}/Janela?${panelQuery(id)}`, panelWindowName(id), PANEL_WINDOW_FEATURES);
-        if (w) { try { w.focus(); } catch { /* another window may refuse focus */ } return true; }
+        if (w) { panelWins.current[id] = w; try { w.focus(); } catch { /* another window may refuse focus */ } return true; }
         // The desktop (its main relays the windows: keryxDesktop.janela; the
         // preview bridge has none) answers an open panel's window by bringing it forward.
         if (!window.keryxDesktop?.janela) c.say("O navegador bloqueou a janela: permita pop-ups para destacar o painel.");
@@ -1409,7 +1414,6 @@ export default function Console() {
     };
     // On screen for the operator: not folded, nor behind another tab, nor
     // under THE window — a pedido there is not read and has its toast (DEZ-364).
-    const setlistFront = env === "culto" && !editing && !isDetached(layout, "setlist") && frontModules(dockFrame, dockShown).includes("setlist");
     const panelVisible = env === "culto" && !winOpen && !isDetached(layout, "abas") && frontModules(dockFrame, dockShown).includes("abas");
     const panelReachable = reachable(layout, dock, "abas");
     const focusPanelTab = (id) => {
@@ -1426,49 +1430,6 @@ export default function Console() {
             if (to.shown) setDockShown((was) => ({ ...was, ...to.shown }));
         });
     };
-    const gerarChat = useGerarChat(messages);
-    // Pedidos e chat under the Setlist (owner 2026-12-26, request 6; TeamPane,
-    // teamPane.js): open or not, its tab and its Novo pedido form are this
-    // window's memory; `ask` counts openTeam, which puts a list the operator
-    // had scrolled up back at its newest row. Drawn only where the Setlist is
-    // really on screen; read (no toast, no number) only when no window is over
-    // it either.
-    const [team, setTeam] = useState({ open: false, tab: "pedidos", noting: false, ask: 0 });
-    const teamOn = team.open && setlistFront;
-    const inFront = (id) => (teamOn && !winOpen && team.tab === id && !team.noting) || (panelVisible && panelTabNow === id);
-    const { unread: teamUnread } = usePedidos({ c, messages, gerar: gerarChat, open: { pedidos: inFront("pedidos"), chat: inFront("chat") }, focus: (id) => openTeam(id) });
-    // The balloon, Ver in the notice, Culto › Pedidos/Chat da equipe and an old
-    // note of the bell: the Setlist in front, whatever hides it, and the pane in
-    // its lower part, on the tab asked for (else the one with news). It never
-    // takes the keyboard. A short area folds Camadas, then Temas, as their own
-    // chevron does. THE window's pages leave first (each may ask).
-    const openTeam = (ask = null, { attach = false } = {}) => {
-        setOpen(null);
-        if (!attach && isDetached(dockNow.current.layout, "setlist")) {
-            c.say("A Setlist está numa janela própria.", { label: "Voltar ao console", run: () => openTeam(ask, { attach: true }) });
-            return;
-        }
-        leaveWin(() => {
-            setEditing(false); setEnvState("culto");
-            const now = dockNow.current;
-            const base = attach ? attachModule(now.layout, "setlist") : now.layout;
-            const to = openTeamLayout(base, { dock: now.dock, density: now.density, fit: now.fitDone });
-            if (to.layout !== now.layout) now.setLayout(to.layout);
-            if (to.shown) setDockShown((was) => ({ ...was, ...to.shown }));
-            setTeam((was) => ({ open: true, tab: openingTab({ ask, last: was.tab, unread: teamUnread }), noting: false, ask: was.ask + 1 }));
-        });
-    };
-    const closeTeam = () => setTeam((was) => ({ ...was, open: false, noting: false }));
-    // Its place left for a window of its own: it does not come back by itself.
-    const setlistAway = isDetached(layout, "setlist");
-    useEffect(() => { if (setlistAway) setTeam((was) => (was.open ? { ...was, open: false, noting: false } : was)); }, [setlistAway]);
-    const teamArea = teamOn ? areaOf(dockFrame, "setlist") : null;
-    const teamBox = teamArea ? teamFit({ w: teamArea.w, h: teamArea.h, density, teamH: layout.teamH, teamW: layout.teamW }) : null;
-    // The Setlist's box at rest: its list keeps the item on air in view when
-    // it changes, never at every frame of a splitter or of a fold.
-    const [setlistBox, setSetlistBox] = useState("");
-    const boxNow = teamBox ? `${teamBox.mode} ${teamBox.size}/${teamArea.h}` : "";
-    useEffect(() => { const t = setTimeout(() => setSetlistBox(boxNow), 250); return () => clearTimeout(t); }, [boxNow]);
     // The menu Ferramentas › Avisos (owner 2026-11-09, A3 = A): the panel's tab, shown
     // again if it was unchecked; with the Ferramentas panel in the tray the toast says
     // where (S9 = B: the dock never moves by itself).
@@ -1514,11 +1475,85 @@ export default function Console() {
     // no room and nothing is locked. While editing the arrangement the three
     // panels are there, to be moved.
     const bibleSteps = !editing && bibleStepped(bibleDock, mainSize.h);
-    const bibleFrame = useMemo(() => fitDock(bibleDock, mainSize.w, mainSize.h, {
-        locked: bibleSteps ? {} : { ...(chaptersH ? { chapters: chaptersH } : {}), ...(booksH ? { books: booksH } : {}), ...(versesH ? { verses: versesH } : {}) },
-        merged: bibleSteps ? BIBLE_STEP_MODULES : [],
+    const fitBible = (steps) => fitDock(bibleDock, mainSize.w, mainSize.h, {
+        locked: steps ? {} : { ...(chaptersH ? { chapters: chaptersH } : {}), ...(booksH ? { books: booksH } : {}), ...(versesH ? { verses: versesH } : {}) },
+        merged: steps ? BIBLE_STEP_MODULES : [],
         folded: folded ? folded.split(",") : [], head: PANEL_HEAD,
-    }), [bibleDock, mainSize.w, mainSize.h, folded, PANEL_HEAD, chaptersH, booksH, versesH, bibleSteps]);
+    });
+    const bibleFrame = useMemo(() => fitBible(bibleSteps), [bibleDock, mainSize.w, mainSize.h, folded, PANEL_HEAD, chaptersH, booksH, versesH, bibleSteps]); // eslint-disable-line react-hooks/exhaustive-deps
+    const gerarChat = useGerarChat(messages);
+    // Pedidos e chat (owner 2026-12-26, request 6; TeamPane, teamPane.js): under
+    // the Setlist, in the Bíblia under the Texto (`teamPlace`), and in the
+    // Setlist's window while it has one, whose pane is its own (PanelPage.jsx).
+    // `readAway`: the tab being read in that window, and in a Ferramentas in one of
+    // its own. Open or not, its tab and its Novo
+    // pedido form are this window's memory, the same in both environments;
+    // `ask` counts openTeam, which puts a list the operator had scrolled up back
+    // at its newest row. Drawn only where its host is really on screen; read (no
+    // toast, no number) only when no window is over it either.
+    const [team, setTeam] = useState({ open: false, tab: "pedidos", noting: false, ask: 0, placed: false });
+    const [readAway, setReadAway] = useState({ setlist: null, abas: null });
+    const [bibleShown, setBibleShown] = useState({});
+    const setlistAway = isDetached(layout, "setlist");
+    const toolsAway = isDetached(layout, "abas");
+    const teamPlace = teamHost({ env, detached: setlistAway });
+    const teamFront = !editing && ((teamPlace === "setlist" && frontModules(dockFrame, dockShown).includes("setlist")) || (teamPlace === "reading" && frontModules(bibleFrame, bibleShown).includes("reading")));
+    const teamOn = team.open && teamFront;
+    const inFront = (id) => (teamOn && !winOpen && team.tab === id && !team.noting) || (setlistAway && readAway.setlist === id) || (toolsAway && readAway.abas === id) || (panelVisible && panelTabNow === id);
+    const { unread: teamUnread } = usePedidos({ c, messages, gerar: gerarChat, open: { pedidos: inFront("pedidos"), chat: inFront("chat") }, focus: (id) => openTeam(id) });
+    // The Setlist in front, whatever hides it, and a short area folds Camadas,
+    // then Temas, as their own chevron does.
+    const placeTeam = () => {
+        const now = dockNow.current;
+        const to = openTeamLayout(now.layout, { dock: now.dock, density: now.density, fit: now.fitDone });
+        if (to.layout !== now.layout) now.setLayout(to.layout);
+        if (to.shown) setDockShown((was) => ({ ...was, ...to.shown }));
+    };
+    // In the Bíblia: only the Texto's tab, when something shares its place.
+    const bibleNow = useRef(null);
+    bibleNow.current = { env, dock: bibleDock, frameDone: () => fitBible(bibleStepped(bibleDock, mainSize.h)) };
+    const placeTeamInBible = () => {
+        const { layout: l, setLayout: put } = dockNow.current;
+        const to = revealPanel(l, { dock: bibleNow.current.dock, frame: bibleNow.current.frameDone(), id: "reading", at: "bibleDock" });
+        if (to.layout !== l) put(to.layout);
+        if (to.shown) setBibleShown((was) => ({ ...was, ...to.shown }));
+    };
+    // The Setlist's window told to open its pane; again if it says hello within
+    // seconds (KERYX just opened: it was not listening yet).
+    const teamAsked = useRef(null);
+    const tellTeam = () => relaySend("console", "team.open", teamAsked.current?.tab ? { tab: teamAsked.current.tab } : {});
+    // The balloon, Ver in the notice, Culto › Pedidos/Chat da equipe and an old
+    // note of the bell: the pane where the operator is, on the tab asked for
+    // (else the one with news). It never takes the keyboard, nor him out of the
+    // Bíblia. THE window's pages leave first (each may ask).
+    const openTeam = (ask = null) => {
+        setOpen(null);
+        if (isDetached(dockNow.current.layout, "setlist")) {
+            teamAsked.current = { tab: ask, at: Date.now() };
+            openPanelWindow("setlist");
+            tellTeam();
+            return;
+        }
+        leaveWin(() => {
+            setEditing(false);
+            const inBible = bibleNow.current.env === "biblia";
+            if (inBible) placeTeamInBible(); else placeTeam();
+            setTeam((was) => ({ open: true, tab: openingTab({ ask, last: was.tab, unread: teamUnread }), noting: false, ask: was.ask + 1, placed: !inBible }));
+        });
+    };
+    const closeTeam = () => setTeam((was) => ({ ...was, open: false, noting: false }));
+    // Opened in the Bíblia, the Console makes its room the first time it shows it.
+    useLayoutEffect(() => {
+        if (!team.open || team.placed || env !== "culto" || editing || setlistAway) return;
+        placeTeam();
+        setTeam((was) => ({ ...was, placed: true }));
+    }, [team.open, team.placed, env, editing, setlistAway]);
+    // The Setlist left for a window of its own, or came back: the pane opens by
+    // a click only.
+    useEffect(() => { if (setlistAway) setTeam((was) => (was.open ? { ...was, open: false, noting: false } : was)); else setReadAway((was) => ({ ...was, setlist: null })); }, [setlistAway]);
+    useEffect(() => { if (!toolsAway) setReadAway((was) => ({ ...was, abas: null })); }, [toolsAway]);
+    const teamArea = teamOn ? areaOf(teamPlace === "reading" ? bibleFrame : dockFrame, teamPlace) : null;
+    const teamBox = teamArea ? teamFit({ w: teamArea.w, h: teamArea.h, density, teamH: layout.teamH, teamW: layout.teamW }) : null;
     const setBibleDock = (next) => setLayout({ ...layout, bibleDock: next });
     // Ver in the Bíblia: its own three pickers, in or out of its tray (the
     // same switches as the culto's, over the Bíblia's dock).
@@ -1654,7 +1689,7 @@ export default function Console() {
         <Panel title="Setlist" caption={setlistHead} className={`setlist-panel ${coverCls}`}
             actions={<><AutoplayTag on={Boolean(service?.autoplay)} />{coverTag}{setlistPicking && <SelectManyBtn on onToggle={setSetlistPicking} />}<IconBtn name="planner" title="Planejar o culto" small onClick={() => openPlanner(view.active ? serviceId : null)} /><IconBtn name="plus" title="Adicionar à setlist: buscar, seção, aviso, timer" small onClick={setlistMenu} /></>}>
             <Rundown onEditSong={openSong} songs={data.songs} coveredBy={coveredBy} service={service} items={items} media={data.media} askText={askText} onOpenMedia={openMedia} onEditMedia={openMediaEdit} loaded={rundownLoaded} airItemId={airItemId} airNow={airNow} prevItemId={prevItemId} onPrepare={prepareItem} onGo={goItem} onAddStage={addStageToSetlist} onPlan={view.active ? (it) => openPlanner(serviceId, it?.id || null) : null} onSay={c.say}
-                autoplay={{ on: Boolean(service?.autoplay), pending: autoplay.pending, cancel: autoplay.cancel, endsAlone }} picking={setlistPicking} setPicking={setSetlistPicking} boxKey={setlistBox} />
+                autoplay={{ on: Boolean(service?.autoplay), pending: autoplay.pending, cancel: autoplay.cancel, endsAlone }} picking={setlistPicking} setPicking={setSetlistPicking} />
             <SetlistFooter count={setlistCount} autoplay={{ on: Boolean(service?.autoplay), onChange: setAutoplay, gap: { service, onChange: setAutoplayGap } }} prev={stepNb.prev} next={stepNb.next} onStep={stepSetlist} />
         </Panel>
     );
@@ -1700,11 +1735,15 @@ export default function Console() {
         onAddMedia: (m, extra) => addStageToSetlist(stageFromMedia(m, { songs: data.songs, themes: data.themes }), undefined, { extra }),
         onLyricsSearch: (q) => { setLyricsQ(q); setOpen("lyrics"); }, onSettings: openSettings,
     };
-    const setlistPanel = (
-        <SetlistColumn panel={setlistCard} fit={teamBox} onSize={(beside, v) => setLayout({ ...layout, [beside ? "teamW" : "teamH"]: v === null ? null : Math.round(v) })}
-            pane={<TeamPane c={c} data={data} messages={messages} tab={team.tab} ask={team.ask} onTab={(tab) => setTeam((was) => ({ ...was, open: true, tab, noting: false }))} noting={team.noting} onNoting={(on) => setTeam((was) => ({ ...was, tab: on ? "pedidos" : was.tab, noting: on }))} onClose={closeTeam}
-                unread={teamUnread} resetOn={[messages, data.songs, data.media, items]} onWrite={writeMessage} {...teamDoes} />} />
+    // No Prévia nor Setlist in sight in the Bíblia: the toast says where it went,
+    // and the cards do not drag.
+    const prepareFromBible = async (s) => { const said = awaySay(await c.setPrev(s)); if (said) c.say(said); };
+    const teamSize = (beside, v) => setLayout({ ...layout, [beside ? "teamW" : "teamH"]: v === null ? null : Math.round(v) });
+    const teamPane = (
+        <TeamPane c={c} data={data} messages={messages} tab={team.tab} ask={team.ask} onTab={(tab) => setTeam((was) => ({ ...was, open: true, tab, noting: false }))} noting={team.noting} onNoting={(on) => setTeam((was) => ({ ...was, tab: on ? "pedidos" : was.tab, noting: on }))} onClose={closeTeam}
+            unread={teamUnread} resetOn={[messages, data.songs, data.media, items]} onWrite={writeMessage} {...teamDoes} {...(env === "biblia" ? { onPrepare: prepareFromBible, drags: false } : {})} />
     );
+    const setlistPanel = <SetlistColumn panel={setlistCard} fit={teamBox} onSize={teamSize} pane={teamPane} />;
     // A double click, the menu's Enviar ao ar: on air, without passing by the
     // Prévia, which keeps the item prepared next.
     const goStage = (s) => sendStage(s);
@@ -2057,9 +2096,13 @@ export default function Console() {
             // What a training window itself changes (its screen keys, a video's
             // end, an aviso's advance): the practice copy only, never main's.
             case "simulation.op": if (keryx.live.training()) keryx.live.call(m.op, m.args).catch(() => {}); break;
-            case "console.hello": tellTraining(); tellPrev(c.prev); tellPages(); relaySend("console", "console.autoplay", { pending: autoplay.pending || null }); relaySend("console", "console.last", { last: c.last || null }); relaySend("console", "console.panels", { placed: placedPanels }); break;
+            case "console.hello": tellTraining(); tellPrev(c.prev); tellPages(); relaySend("console", "console.autoplay", { pending: autoplay.pending || null }); relaySend("console", "console.last", { last: c.last || null }); relaySend("console", "console.panels", { placed: placedPanels });
+                if (teamAsked.current && setlistAway && Date.now() - teamAsked.current.at < 10000) tellTeam();
+                break;
             // A dock panel in a window of its own (Painéis em janela).
             case "layout.patch": setLayout(layoutPatched(layout, m.patch)); break;
+            // Pedidos e chat in a window of its own: the tab being read there.
+            case "team.reading": if (m.tab && m.module === "setlist") teamAsked.current = null; setReadAway((was) => ({ ...was, [m.module]: m.tab })); break;
             // A page there has changes not saved: its window comes forward to
             // ask, and the panel stays in it when the answer is Continuar.
             case "panel.keep":
@@ -2199,7 +2242,8 @@ export default function Console() {
                 {env === "biblia" && <PanelGuard name="a Bíblia" resetOn={drawnFrom} frame={(body) => <Panel title="Bíblia" style={{ flex: 1 }}>{body}</Panel>}><BibleEnv onQuickRef={() => setQuick("")} onAddRow={addRowAt} c={c} media={data.media} logoUrl={logoUrl} request={bibleRequest} stageRef={bibleStageRef} apiRef={bibleApiRef} serviceId={serviceId} itemsCount={items.length} ensureService={ensureService} onSend={(s) => sendStage(s)} onEnd={() => setOpen("encerrar")}
                     grid={layout.bibleGrid} setGrid={(v) => setLayout({ ...layout, bibleGrid: v })} onChaptersH={setChaptersFitH} onBooksH={setBooksFitH} onVersesH={setVersesFitH} booksRoom={booksRoom} steps={bibleSteps}
                     readSize={layout.bibleRead} setReadSize={(v) => setLayout({ ...layout, bibleRead: v })} onSettings={openSettings}
-                    dockProps={{ frame: bibleFrame, dock: bibleDock, onDock: setBibleDock, editing, dnd: dockDrag, onChipMenu: moveMenu, onFold, onPickSplit: pickSplit, resetOn: drawnFrom }} /></PanelGuard>}
+                    team={{ fit: teamPlace === "reading" ? teamBox : null, pane: teamPane, onSize: teamSize }}
+                    dockProps={{ shown: bibleShown, onShown: setBibleShown, frame: bibleFrame, dock: bibleDock, onDock: setBibleDock, editing, dnd: dockDrag, onChipMenu: moveMenu, onFold, onPickSplit: pickSplit, resetOn: drawnFrom }} /></PanelGuard>}
                 {env === "culto" && <DockView frame={dockFrame} dock={dock} dockOpts={dockOpts} onDock={setDock} render={renderModule} editing={editing} dnd={dockDrag} onChipMenu={moveMenu} playerDocked={playerDocked} onFold={onFold} onPickSplit={pickSplit} away={detachedNow ? detachedNow.split(",") : []}
                     onDetach={(id) => setLayout(detachModule(layout, id))} onAttach={(id) => setLayout(attachModule(layout, id))} shown={dockShown} onShown={setDockShown} resetOn={drawnFrom} />}
             </main>

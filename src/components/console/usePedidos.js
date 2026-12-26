@@ -10,7 +10,7 @@ import { chatSeen, chatUnread, messagePlace, placeWords } from "@/lib/console/ge
 // the ids said live in this window's sessionStorage, so a reload does not
 // repeat them, and only a row sent in the last 2 minutes is said at all.
 // What the operator wrote never makes a toast or a dot. The toast's Ver opens
-// Pedidos e chat under the Setlist on that tab (`focus(id)`, owner 2026-12-26;
+// Pedidos e chat on that tab, where the operator is (`focus(id)`, owner 2026-12-26;
 // nothing opens by itself, and no message changes the tabs of Ferramentas). A
 // row whose tab is open on screen (`open[id]`) says nothing: the operator is
 // reading it there. Each tab's dot, and the balloon's number: the rows newer

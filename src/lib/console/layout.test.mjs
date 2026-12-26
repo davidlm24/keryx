@@ -102,6 +102,11 @@ test("the height of Pedidos e chat is this computer's; a broken one is the first
     assert.deepEqual([mine.teamH, mine.teamW], [296, 340]);
     const bad = withStore({ teamH: "296", teamW: -1 }, () => loadLayout("x"));
     assert.deepEqual([bad.teamH, bad.teamW], [null, null]);
+    // The Setlist's own window writes it too (layout.patch).
+    const base = { ...DEFAULT_LAYOUT, teamH: 296 };
+    assert.equal(layoutPatched(base, { teamH: 340 }).teamH, 340);
+    assert.equal(layoutPatched(base, { teamW: 320 }).teamH, 296, "the other one stays");
+    for (const v of [null, "340", -1, 0]) assert.equal(layoutPatched(base, { teamH: v }).teamH, null, String(v));
 });
 
 test("the multiview is off by default; a saved one keeps its outputs, cleaned, and its count", () => {

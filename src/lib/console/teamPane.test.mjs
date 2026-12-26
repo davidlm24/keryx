@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { PANE_GAP, PANE_MIN, setlistMin, teamNeeds, teamFit, foldForTeam, openTeamLayout, areaOf, openingTab, countLabel, teamTitle, emptyFieldStep } from "./teamPane.js";
-import { fromArrangement, fitDock, moveModules, normalizeDock, pathOf } from "./dock.js";
+import { PANE_GAP, PANE_MIN, setlistMin, teamNeeds, teamFit, foldForTeam, openTeamLayout, areaOf, teamHost, awaySay, openingTab, countLabel, teamTitle, emptyFieldStep } from "./teamPane.js";
+import { fromArrangement, fromBibleArrangement, bibleStepped, fitDock, moveModules, normalizeDock, pathOf } from "./dock.js";
 import { frontModules } from "./panelFront.js";
 import { foldedList } from "./layout.js";
 
@@ -160,4 +160,29 @@ test("the empty chat field gives the slides their keys, and nothing else", () =>
     assert.equal(emptyFieldStep(k("ArrowLeft"), " "), null, "a space is text");
     for (const m of ["ctrlKey", "altKey", "metaKey", "shiftKey", "isComposing"]) assert.equal(emptyFieldStep(k("ArrowLeft", { [m]: true }), ""), null, m);
     for (const x of ["Enter", "Escape", "ArrowUp", "ArrowDown", " ", "b", "Home"]) assert.equal(emptyFieldStep(k(x), ""), null, x);
+});
+
+test("it opens where the Setlist is; in the Bíblia, under the Texto", () => {
+    assert.equal(teamHost({ env: "culto" }), "setlist");
+    assert.equal(teamHost({ env: "biblia" }), "reading");
+    for (const env of ["culto", "biblia"]) assert.equal(teamHost({ env, detached: true }), "window");
+});
+
+test("in the Bíblia it fits under the Texto in every default window, and never takes its place", () => {
+    for (const [w, h] of [[948, 510], [1228, 630], [1354, 678], [1428, 810], [1908, 910]]) {
+        const dock = fromBibleArrangement({});
+        const steps = bibleStepped(dock, h);
+        const area = areaOf(fitDock(dock, w, h, { merged: steps ? ["chapters", "verses"] : [], head: 28 }), "reading");
+        const fit = teamFit({ ...area, density: "compact" });
+        assert.equal(fit.mode, "below", `${w}×${h}: ${JSON.stringify(area)}`);
+        assert.ok(area.h - 6 - fit.size >= 195, `${w}×${h}: the Texto keeps ${area.h - 6 - fit.size}`);
+    }
+});
+
+test("Pôr na prévia from the Bíblia says where it went, never over what was already said", () => {
+    assert.equal(awaySay({ stage: { title: "Grande é o Senhor" }, said: null }), "Grande é o Senhor na prévia do Console.");
+    assert.equal(awaySay({ stage: { title: "Vídeo" }, said: "Vídeo ainda está baixando" }), null);
+    assert.equal(awaySay({ stage: { title: "Aula", blocked: "Preparando as páginas…" }, said: null }), "Preparando as páginas…");
+    assert.equal(awaySay(undefined), null, "the question of the versions was answered Cancelar");
+    assert.equal(awaySay({ stage: null, said: null }), null);
 });

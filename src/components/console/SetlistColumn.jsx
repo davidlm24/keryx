@@ -8,7 +8,9 @@ import { Split } from "./kx";
 // Always rendered, pane or not, so the Setlist is never mounted again.
 // `fit`: how the area is shared (teamPane.js teamFit), null = no pane; the
 // dock hands `fold` (Console.jsx renderModule) and the panel gets it. The
-// panel keeps its place in the tree under "cover" too: only hidden.
+// panel keeps its place in the tree under "cover" too: only hidden. The same
+// round the Texto in the Bíblia (BibleEnv.jsx) and the Setlist in a window of
+// its own (PanelPage.jsx).
 export default function SetlistColumn({ fold, panel, pane, fit = null, onSize }) {
     const { mode, size, min, max } = fit || {};
     const clamp = useCallback((v) => Math.min(Math.max(v, min), max), [min, max]);
