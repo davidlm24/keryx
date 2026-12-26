@@ -4169,14 +4169,24 @@ next slide), then the next slide. With some marked the others show "≈", by the
 (repeatTimes.js); with none, nothing counts. They count only following a video or playback by its marks (else a
 line says so and the chips hide), move with their slide, snap to no cut and are in no count of slides; Distribuir
 gives each a share, LRCLIB and "De outra gravação" bring theirs. Divided, the count becomes "// estrofe 5x".
+**Estilo** (owner 2026-12-26, request 4; `slideLines.js`, tested; `KaraokePreview.jsx`): under Avanço,
+Slides | Karaokê and, in Karaokê, **Por vez** 1 linha | 2 linhas | Estrofe (`Song.karaoke`; what the screens
+draw is **Karaokê** above). Still one row per slide; with 1 or 2 linhas each line, or pair by its first one, has
+its small time inside that row ("≈" = the screens' own estimate, `draftContent`), the gold line the field, − +,
+Aqui and ×, a time out of its place refused with the reason; on the lane a thin stroke with no flag, none for an
+estimate; the strip says "14/15 slides · 34/56 linhas". Espaço marks the slide, its other lines, its repetitions
+(whose lines are not marked again), then the next slide ("Gravando · slide 8 · linha 2 de 4"; ↓ skips to it),
+never to a cut. In Slides, in Estrofe and Por tempo none of it shows and the times stay kept. One small sentence,
+only when needed (`styleNote`). The picture draws the DRAFT with the screens' component (its `clock` prop: the
+page's time, never the live state), in the factory look; recording, it waits for the hand (`recordedAt`).
 Marcar os tempos shows **one row and one time per slide** (owner
 2026-11-11: "se marco por slide, por que posso marcar as outras linhas?";
 a slide's time lives on its first line; the inner lines' times are kept,
-never shown there, as distances from it, and go wherever the slide goes:
-owner 2026-12-26, one draft for the page, slideDraft.js, tested; saved in
-`Song.line_starts`, beside `Song.repeat_starts`, Repete's times, which the
-Palco counts, and `Song.karaoke`, which nothing shows yet); **one press per
-slide** (owner 2026-11-11, option 1: "se já está separado por slide, por
+shown there only in Karaokê with 1 or 2 linhas (Estilo, above), as distances
+from it, and go wherever the slide goes: owner 2026-12-26, one draft for the
+page, slideDraft.js, tested; saved in `Song.line_starts`, beside
+`Song.repeat_starts`, Repete's times, which the Palco counts, and
+`Song.karaoke`); **one press per slide**, but in Karaokê one per line (owner 2026-11-11, option 1: "se já está separado por slide, por
 que marcar por linhas?"): Espaço marks the gold line and the gold jumps to
 the next slide's first line (`nextSlideStart`); a click, ↑ ↓ (`syncKey` in
 syncKeys.js), its ✕ or Backspace bring the gold to a line; lyrics that are one slide get "A letra

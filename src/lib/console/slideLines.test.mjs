@@ -9,6 +9,9 @@ import { putAgain, moveSlides, firstChange, shareOut } from "./slideRepeat.js";
 import { songContent } from "./content.js";
 import { recWords, recHelp } from "./blankSlide.js";
 import { columnOf } from "../karaoke.js";
+import { songSavedOnAir } from "./mediaPreview.js";
+import { slideOnAirAfterEdit } from "./slideEdit.js";
+import { applyOp, emptyState } from "../../../shared/live-state.mjs";
 import { STYLES, AT_A_TIME, lineStep, lineStops, draftContent, litNow, recordedAt, linesRead, countLines, lineWhy, putLine, dragLine, recordLine, lineWord, markedWords, styleNote } from "./slideLines.js";
 
 const _ = null;
@@ -148,4 +151,24 @@ test("Desfazer puts the gold back on the line that changed, only in Karaokê", (
     assert.deepEqual(firstChange(d, now, true), { k: 0, again: null, row: 2 });
     assert.equal(firstChange(d, now), null);
     assert.deepEqual(firstChange(d, withStarts(d, moveSlides(d, [0], 1)), true), { k: 0, again: null });
+});
+
+test("saved while it is on air, the screens follow on the same slide and second; a song in Slides goes out as ever", () => {
+    const song = songOf(undefined, { karaoke: "" });
+    const d = open(song);
+    let live = applyOp(emptyState(0), "content.show", { ...songContent(song), kind: "lyrics" }, 1);
+    live = applyOp(live, "content.goTo", { index: 1 }, 2);
+    const plain = JSON.stringify(live.content);
+    const save = (karaoke) => {
+        const row = { ...song, ...marksPatch(song, lineTimes(d), { karaoke }) };
+        const { args } = songSavedOnAir(live, row, { media: [], themes: [] });
+        live = applyOp(live, "content.update", { slides: args.slides, stage: args.stage, follow: args.follow ?? null, ends: args.ends ?? null, starts: args.starts ?? null, index: slideOnAirAfterEdit(live.content.slides, live.content.index, args.slides) }, 3);
+        return row;
+    };
+    assert.equal(save("1").karaoke, "1");
+    assert.deepEqual([live.content.index, live.content.stage.karaoke.n, live.content.startedAt], [1, 1, JSON.parse(plain).startedAt]);
+    assert.equal(save("").karaoke, "");
+    assert.equal("karaoke" in live.content.stage, false);
+    const said = (list) => list.map((x) => [x.text, x.label, x.start]);
+    assert.deepEqual(said(live.content.slides), said(JSON.parse(plain).slides));
 });

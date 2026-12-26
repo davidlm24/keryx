@@ -181,10 +181,10 @@ test("Marcar os tempos: Buscar marcas is under the play controls, outside what f
     assert.match(page, /const changeTo = [^\n]*setFinished\(false\)/);
     assert.match(page, /marking: rec !== null \|\| Boolean\(sug\) \}/);
     // From the keyboard the focus goes to Tocar: Espaço pauses afterwards too.
-    // (a recording that ends by itself does the same: three ways: slide, repetition and lyrics out).
+    // (a recording that ends by itself does the same: four ways: slide, line, repetition and lyrics out).
     assert.match(page, /const focusPlay = [^\n]*lastInputWasKeyboard\(\)\) ctlRef\.current\?\.querySelector\("\.sync-play"\)/);
     assert.match(take, /focusPlay\(\)/);
-    assert.equal(espaco.match(/focusPlay\(\)/g).length, 3);
+    assert.equal(espaco.match(/focusPlay\(\)/g).length, 4);
     // Conferir a próxima reaches Depois da letra, the row that `rows` leaves out.
     assert.match(page.slice(page.indexOf("const checkNext")).slice(0, 400), /pointAt\(allRows\[k\]\.i\b/);
     // No recording goes in by itself.

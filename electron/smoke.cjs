@@ -2514,7 +2514,7 @@ async function checkConsole(webContents, { live, outputs, videoFile }) {
                     await click(".win-bar button", "Salvar");
                     await sleep(400);
                     result.timelineField = await js("document.activeElement?.matches('.sync-open textarea') && document.activeElement.value === ''");
-                    await webContents.insertText("Outra\n\nmais uma");
+                    await webContents.insertText("Outra\noutra linha\n\nmais uma");
                     await sleep(150);
                     result.timelineField = result.timelineField && await js("document.querySelector('.sync-open-f')?.textContent.includes('vira 2 slides')");
                     await click(".sync-open button", "Pronto");
@@ -2535,11 +2535,24 @@ async function checkConsole(webContents, { live, outputs, videoFile }) {
                     }
                 }
                 await shot("sincronizar-slides");
+                // Karaokê (owner 2026-12-26): 1 linha at a time, the 1st slide's 2nd line marked in its field; a stroke on the timeline, and the picture drawn as on the screens.
+                await click(".ed-adv button", "Karaokê");
+                await click(".sync-list [data-k=\"0\"] .sync-ln button", "outra linha");
+                if (await waitFor(() => js("(() => { const f = document.querySelector('.sync-ln.is-prev[data-row=\"1\"] .sync-time'); f?.focus(); f?.select(); return Boolean(f); })()"))) {
+                    await webContents.insertText("0:01");
+                    await press("Enter");
+                    result.timelineLines = await waitFor(() => js("document.querySelectorAll('.sync-mk.is-line').length === 1 && document.querySelector('.sync-count')?.textContent.includes('linhas') && Boolean(document.querySelector('.sync-stage .ks-kk-row.is-lit'))"));
+                }
+                await shot("sincronizar-karaoke");
                 await click(".win-bar button", "Salvar");
-                result.timelineField = result.timelineField && await waitFor(async () => /^Outra\n(\/\/3x\n)?\nmais uma$/.test((await timelineDb("Song", "get", [alternative.id]))?.lyrics));
+                result.timelineField = result.timelineField && await waitFor(async () => /^Outra\noutra linha\n(\/\/3x\n)?\nmais uma$/.test((await timelineDb("Song", "get", [alternative.id]))?.lyrics));
                 result.timelineRepeat = Boolean(result.timelineRepeat) && await waitFor(async () => {
                     const row = await timelineDb("Song", "get", [alternative.id]);
                     return row?.lyrics.includes("//3x") && JSON.stringify(row.repeat_starts) === JSON.stringify([{ of: 0, again: [2, null] }]);
+                });
+                result.timelineLines = Boolean(result.timelineLines) && await waitFor(async () => {
+                    const row = await timelineDb("Song", "get", [alternative.id]);
+                    return row?.karaoke === "1" && JSON.stringify(row.line_starts) === JSON.stringify([0, 1, null]);
                 });
                 result.timelineLinked = result.timelineLinked && await waitFor(async () => {
                     const row = await timelineDb("Song", "get", [alternative.id]);
@@ -2563,7 +2576,7 @@ async function checkConsole(webContents, { live, outputs, videoFile }) {
             await click(".kx-tabs button", "Letras");
         }
         result.simulationOk = Boolean(result.simOpen && result.simText && result.simTags && result.simIsolated && result.simLayout && result.simClosed);
-        result.timelineOk = Boolean(result.timelinePan && result.timelineOpen && result.timelineContinuous && result.timelineDraft && result.timelineCut && result.timelineLegacy && result.timelineClock && result.timelineLinked && result.timelineChoice && result.timelineSizes && result.timelineSaved && result.timelineVideo && result.timelinePreview && result.timelineAudio && result.timelineBlank && result.timelineField && result.timelineRepeat && result.timelineKaraoke);
+        result.timelineOk = Boolean(result.timelinePan && result.timelineOpen && result.timelineContinuous && result.timelineDraft && result.timelineCut && result.timelineLegacy && result.timelineClock && result.timelineLinked && result.timelineChoice && result.timelineSizes && result.timelineSaved && result.timelineVideo && result.timelinePreview && result.timelineAudio && result.timelineBlank && result.timelineField && result.timelineRepeat && result.timelineLines && result.timelineKaraoke);
         step("timeline " + JSON.stringify(Object.fromEntries(Object.entries(result).filter(([k]) => k.startsWith("timeline")))));
 
         // Configurações, a window over the console: from the KERYX menu, every
