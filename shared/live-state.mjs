@@ -408,6 +408,8 @@ function slide(value) {
     // Where the slide comes in, in seconds of the song (Sincronizar): what
     // the automatic lyrics follow (content.follow).
     if (value.start !== undefined && value.start !== null) out.start = count(value.start, "Início do slide");
+    // When each repetition comes, from the 2nd time on (//5x): timesLeft.
+    if (value.again) out.again = list(value.again, "Repetições", 99).map((n) => count(n, "Repetição"));
     // A Bible chapter sent whole carries each verse's own reference.
     if (value.ref) out.ref = text(value.ref, "Referência do slide", { max: 200 });
     if (value.marks) out.marks = marksOf(value.marks);
@@ -1476,6 +1478,21 @@ export function slideProgress(state, now) {
     const left = Math.max(0, end - t);
     return { index, intro, frac: Math.min(1, Math.max(0, (t - start) / (end - start))), left, warn: left > 0 && left <= PROGRESS_WARN && end - start >= 10 };
 }
+
+// How many times the slide on air is still to be sung, this one included
+// (owner 2026-12-26, request 5): by its repetitions' times (`again`) while a
+// video or an audio leads. -> { n, counts }; not `counts`: the letra automática
+// is paused, or the media is gone, and `n` is the whole number, standing still.
+// null: a slide with none.
+export function timesLeft(state, now) {
+    const c = state?.content;
+    const again = !c?.intro && c?.slides?.[c.index]?.again;
+    if (!again) return null;
+    const f = c.follow;
+    const pos = f?.url && !f.paused ? followPosition(state, now) : null;
+    return { n: again.length + 1 - (pos === null ? 0 : again.filter((at) => at <= pos + (f.offset || 0) + 1e-6).length), counts: pos !== null };
+}
+export const timesWord = (n) => (n > 1 ? `${n}x` : "última vez");
 
 // What a <video> (or YouTube player) should do to follow the shared
 // playback: el = { currentTime, paused, ended, duration } of the element.

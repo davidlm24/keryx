@@ -14,7 +14,7 @@ import { fontStack } from "@/lib/fonts";
 import { useBoxFit } from "@/hooks/useBoxFit";
 import { layoutContext, elementState, elementText, elementItems, noItemsText, elementHasContent, elementLabel, grownRect, alertDock, layoutHasTimer, layoutTicks, slidePage, fillLook, coversDrawing, TEXT_TYPES } from "@/lib/layouts";
 import { ALERT_DEFAULTS } from "@/lib/outputPrefs";
-import { stageCue } from "@shared/live-state.mjs";
+import { stageCue, timesLeft, timesWord } from "@shared/live-state.mjs";
 import "@/components/network/net.css";
 
 // The Mensagem ao palco's strip, in cqw like the Aviso rápido's M.
@@ -51,7 +51,7 @@ export default function LayoutRenderer({ layout, live, screenState, alert, stage
     const ownNow = useLiveNow(1000, givenNow === undefined && layoutTicks(layout, live, stage));
     const nowMs = givenNow ?? ownNow;
     // `scale` (Escala do texto) rides along so the lyrics' fit is measured again.
-    const ctx = useMemo(() => ({ ...layoutContext({ live, now: nowMs, upcoming, hasService, church, elements: layout.elements, teacher }), scale, givenNow }), [live, nowMs, givenNow, upcoming, hasService, church, scale, layout.elements, teacher]);
+    const ctx = useMemo(() => ({ ...layoutContext({ live, now: nowMs, upcoming, hasService, church, elements: layout.elements, teacher }), scale, givenNow, teacher }), [live, nowMs, givenNow, upcoming, hasService, church, scale, layout.elements, teacher]);
     const base = screenState === undefined ? live : screenState;
     const screen = useMemo(() => {
         let s = base?.tool && layoutHasTimer(layout) ? { ...base, tool: null } : base;
@@ -160,24 +160,33 @@ function TextBody({ el, ctx, transpose }) {
     return <div className="kl-v">{head}{rest.length > 0 && <span className="kl-sub">{rest.join(" · ")}</span>}</div>;
 }
 
+// The count under the lyrics, on a clock of its own: it changes at the mark.
+function Times({ live }) {
+    const now = useLiveNow(250);
+    return <span className="ns-line ns-times">{timesWord(timesLeft(live, now)?.n)}</span>;
+}
+
 // "Letra atual": the slide on air, shrunk until it fits its box whole
 // (owner 2026-11-12: a long slide was cut at the bottom; useBoxFit); in the
 // introduction its name, and an Escola question's answer under it.
 function CurrentBody({ el, ctx, song, embed, transpose, setTranspose, cut = "" }) {
     const intro = Boolean(ctx.current?.intro);
+    // How many times still (//5x), in the note's place: never on a public screen.
+    // Standing still it is the note as it was written, and goes with the Anotações.
+    const times = Boolean(ctx.teacher && timesLeft(ctx.live, ctx.now)?.counts);
     // The musicians' notes ("// suave") show unless the element says no (an
     // old design never named them: the Letra atual is the musicians').
-    const chorded = !intro ? twinFor(song, ctx.index, ctx.current.text, { chords: el.props.chords, annotations: el.props.annotations !== false }) : null;
+    const chorded = !intro ? twinFor(song, ctx.index, ctx.current.text, { chords: el.props.chords, annotations: el.props.annotations !== false, counted: times }) : null;
     const answer = intro ? [] : stageLines(ctx.current?.activity, ctx.step);
     const ref = useRef(null);
     // A song's line stays one line, as on the projection (a passage wraps).
     // Chords ride over the syllables and may wrap; a twin with notes only keeps the rule.
     const withChords = Boolean(chorded) && hasInlineChords(chorded);
     const oneLine = !intro && !withChords && (ctx.content?.kind ?? "lyrics") === "lyrics";
-    useBoxFit(ref, `${ctx.current.text || ""}:${ctx.index}:${intro}:${Boolean(chorded)}:${transpose}:${el.size}:${el.w}:${el.h}:${el.font}:${cut}:${ctx.scale}:${answer}`, true, oneLine);
+    useBoxFit(ref, `${ctx.current.text || ""}:${ctx.index}:${intro}:${Boolean(chorded)}:${transpose}:${el.size}:${el.w}:${el.h}:${el.font}:${cut}:${ctx.scale}:${answer}:${times}`, true, oneLine);
     return (
         <>
-            <div className="kl-v" ref={ref}>{chorded ? <ChordedLines chorded={chorded} transpose={transpose} songKey={song.song_key} /> : (ctx.current.text || (ctx.current.label ? <span className="ns-part">{ctx.current.label}</span> : ""))}{answer.length > 0 && <span className="ns-answer">{answer.map((l) => <span key={l} className={l.startsWith("✓") || l.startsWith("Resposta") ? "is-right" : ""}>{l}</span>)}</span>}</div>
+            <div className="kl-v" ref={ref}>{chorded ? <ChordedLines chorded={chorded} transpose={transpose} songKey={song.song_key} /> : (ctx.current.text || (ctx.current.label ? <span className="ns-part">{ctx.current.label}</span> : ""))}{times && <Times live={ctx.live} />}{answer.length > 0 && <span className="ns-answer">{answer.map((l) => <span key={l} className={l.startsWith("✓") || l.startsWith("Resposta") ? "is-right" : ""}>{l}</span>)}</span>}</div>
             {withChords && !embed && <aside className="kl-trans ns-trans" aria-label="Transposição"><Transpose value={transpose} onChange={setTranspose} /></aside>}
         </>
     );

@@ -102,6 +102,14 @@ export const stripChords = (text) => String(text ?? "").split("\n")
 export const dropNotes = (twin) => String(twin ?? "").split("\n")
     .filter((line) => !isNoteLine(line)).map(stripNote).join("\n");
 
+// A chorded twin without how many times its slide is sung ("//5x", always its
+// last note), for the screen that counts them down (the Palco, timesLeft).
+export const dropCount = (twin) => {
+    const rows = twin.trimEnd().split("\n");
+    const last = stripNote(rows.pop());
+    return [...rows, ...(last ? [last] : [])].join("\n");
+};
+
 // A chorded twin with its chords out and its notes kept: a Palco whose Cifra
 // is off still shows the notes. A chords-only line goes.
 export const notesOnly = (twin) => String(twin ?? "").split("\n")

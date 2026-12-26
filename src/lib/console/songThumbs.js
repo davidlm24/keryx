@@ -15,7 +15,7 @@ export function thumbFrames(doc, chords, before = []) {
     const { slides, stage, follow: _f, starts: _s, ends: _e, intro: _i, index: _n, ...look } = content;
     const all = JSON.stringify([screen, look, chords]);
     return (slides || []).map((slide, i) => {
-        const { start: _start, duration: _duration, ...drawn } = slide;
+        const { start: _start, duration: _duration, again: _again, ...drawn } = slide;
         const twin = stage?.chordedSlides?.[i]; // the text itself when it has no chords
         const key = all + JSON.stringify([drawn, twin && twin !== slide.text ? twin : null]);
         if (before[i] && keys.get(before[i]) === key) return before[i];
