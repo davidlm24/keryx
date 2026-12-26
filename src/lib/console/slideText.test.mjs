@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { slidesFromLyrics, reflowLyrics, insertParts } from "../songImport.js";
 import { startsFromLines } from "./lyricSync.js";
 import { syncInputFor, marksPatch, marksOver } from "./songMarks.js";
-import { draftOf, slideStarts, lineTimes, withStarts, insertSlide, cutDraft, undoneDraft, draftSaved } from "./slideDraft.js";
+import { draftOf, slideStarts, lineTimes, withStarts, takeLines, placeInner, spreadStarts, insertSlide, cutDraft, undoneDraft, draftSaved } from "./slideDraft.js";
 import { countOf, countAsNote } from "./slideSource.js";
 import { withText, hasText, lyricsOf, countSlides, editText, splitText, splitWhy, joinText, joinWhy, addText, copyText, dropText, dropWhy, guessedStarts, guessWords, editWhy, becomes, dropQuestion, turnedWords, overLyricsWords } from "./slideText.js";
 
@@ -120,6 +120,60 @@ test("Juntar: the first one's name and time, the second's time on its line", () 
     const parts = open({ lyrics: "[Estrofe 1]\na\n\n// sobe\n[Refrão]\nb\n\nc", slides: [] });
     const one = joinText(parts, 0).draft;
     assert.deepEqual([said(one), lyricsOf(one)], [[["a\nb", "Estrofe 1"], ["c", "Refrão"]], "[Estrofe 1]\na\n// sobe\nb\n\n[Refrão]\nc"]);
+});
+
+test("Juntar with a slide that waits: the second's time comes back when it is divided there", () => {
+    const L = "a um\na dois\n\nb um\nb dois\n\nc um";
+    const song = (times) => ({ lyrics: L, slides: timed(slidesFromLyrics(L), times), line_starts: times });
+    // Divided at the wrong row first, it is still there.
+    const marked = joinText(open(song([10, _, 20, 22, 40])), 0).draft;
+    const wrong = splitText(marked, 0, 1).draft;
+    assert.deepEqual(at(wrong), [10, _, 40]);
+    const right = splitText(wrong, 1, 1).draft;
+    assert.deepEqual([at(right), lineTimes(right)], [[10, _, 20, 40], [10, _, 20, 22, 40]]);
+    // The first with no time: joined it waits, and nothing of it is saved.
+    const waits = joinText(open(song([_, _, 20, 22, 40])), 0).draft;
+    assert.deepEqual([at(waits), lineTimes(waits)], [[_, 40], [_, _, _, _, 40]]);
+    assert.deepEqual(at(splitText(waits, 0, 2).draft), [_, 20, 40]);
+    // Marked, its lines after the mark have theirs; the ones before have none.
+    assert.deepEqual(lineTimes(withStarts(waits, [12, _, _, _, 40])), [12, _, 20, 22, 40]);
+    assert.deepEqual(lineTimes(withStarts(waits, [21, _, _, _, 40])), [21, _, _, 22, 40]);
+    // Kept while other slides move, never against them, and gone with the marks.
+    assert.deepEqual(at(splitText(withStarts(waits, [_, _, _, _, 41]), 0, 2).draft), [_, 20, 41]);
+    assert.deepEqual(at(splitText(withStarts(waits, [_, _, _, _, 15]), 0, 2).draft), [_, _, 15]);
+    assert.deepEqual(at(splitText(withStarts(waits, [_, _, _, _, _]), 0, 2).draft), [_, _, _]);
+    // Another recording, or the slides spread: they were of the marks before.
+    assert.deepEqual(at(splitText(takeLines(waits, [_, _, _, _, 40]), 0, 2).draft), [_, _, 40]);
+    assert.deepEqual(at(splitText(placeInner(waits, [_, _, _, _, 40]), 0, 2).draft), [_, _, 40]);
+    assert.deepEqual(at(splitText(spreadStarts(waits, [_, _, _, _, 40]), 0, 2).draft), [_, _, 40]);
+    // A copy has no times at all.
+    assert.deepEqual(at(splitText(copyText(waits, 0).draft, 1, 2).draft), [_, _, _, 40]);
+});
+
+test("Juntar: a note or chords standing apart never cut the slide again, nor are lost", () => {
+    const back = (d) => assert.deepEqual(read(lyricsOf(d)), said(d));
+    // A note typed apart, under the slide.
+    const noted = editText(open({ lyrics: "a\n\nb", slides: [] }), 0, "a\n\n// suave").draft;
+    const one = joinText(noted, 0).draft;
+    assert.deepEqual([said(one), lyricsOf(one)], [[["a\nb", ""]], "a\n// suave\nb"]);
+    back(one);
+    // What the lyrics end with, a slide added after it, and joined.
+    for (const [tail, row] of [["// fim", "// fim"], ["[Final] G  D", "[G]  [D]"]]) {
+        const more = addText(open({ lyrics: `[Refrão]\na\n\n${tail}`, slides: [] }), 0, "novo").draft;
+        back(more);
+        const d = joinText(more, 0).draft;
+        assert.deepEqual([said(d), lyricsOf(d)], [[["a\nnovo", "Refrão"]], `[Refrão]\na\n${row}\nnovo`]);
+        back(d);
+        back(copyText(open({ lyrics: `a\n\n${tail}`, slides: [] }), 0).draft);
+    }
+    // The chords of a named row above the second slide, or beside its own name.
+    const intro = joinText(open({ lyrics: "a\n\n[Final] | G | D/F# | 2x\n\n// sobe\n[Refrão] (2x)\nb", slides: [] }), 0).draft;
+    assert.deepEqual([said(intro), lyricsOf(intro)], [[["a\nb", ""]], "a\n[G]  [D/F#] // 2x\n// sobe\n// estrofe 2x\nb"]);
+    back(intro);
+    assert.equal(countOf(intro[0].body), 0);
+    // Another name typed: its chords stay beside it.
+    const named = editText(open({ lyrics: "a\n\n[Final] G  D\nb", slides: [] }), 1, "[Ponte]\nb").draft;
+    assert.equal(lyricsOf(named), "a\n\n[Ponte] G  D\nb");
 });
 
 test("Novo slide: after the slide, with no time and the name there; three stanzas make three", () => {

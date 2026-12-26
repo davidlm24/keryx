@@ -7,7 +7,7 @@
 // is SyncView.jsx. Console only.
 import { editMarks, rowKeys, followStarts, fmtTime } from "./lyricSync.js";
 import { isBlank, lineTimes } from "./slideDraft.js";
-import { readStanzas, sungGroups, wordsOf, slideSources, countOf, countAsNote, withoutCount, nameIn, withName } from "./slideSource.js";
+import { readStanzas, sungGroups, wordsOf, slideSources, countOf, countAsNote, withoutCount, nameIn, withName, innerRows } from "./slideSource.js";
 
 const isMark = (v) => Number.isFinite(v);
 const exact = (v) => Math.round(v * 1e6) / 1e6;
@@ -41,7 +41,8 @@ function settle(draft) {
             return own === label && want === label ? s : { ...s, label, head: withName(s.head, `[${label}]`) };
         }
         const has = own ?? name;
-        name = want || has;
+        // A name in what stands apart under it goes on to the slide after.
+        name = nameIn(s.body.split(/\n\s*\n/).slice(1).join("\n\n")) ?? (want || has);
         if (want === has) return s;
         return want ? { ...s, head: withName(s.head, `[${want}]`) } : { ...s, label: has };
     });
@@ -69,12 +70,19 @@ function piecesOf(text, label = "") {
 export const countSlides = (text) => piecesOf(text).length;
 
 // The slide with the times its rows have on the file: it comes in at its first
-// one's, never at a line inside it; with none there it waits for Aqui.
+// one's, never at a line inside it; with none there it waits for Aqui, and the
+// others are kept (slideDraft.js) for a cut at their row, or its mark.
 const timedAt = (s, times) => (isMark(times[0])
     ? { ...s, at: times[0], lines: times.map((v, i) => (!i ? 0 : isMark(v) && v > times[0] ? exact(v - times[0]) : null)) }
-    : { ...s, at: null, lines: nulls(times.length) });
-// The times a slide's rows have now, on the file.
+    : { ...s, at: null, lines: nulls(times.length), ...(times.some(isMark) ? { kept: times } : {}) });
+// The times a slide's rows have now, on the file; the ones kept only while they
+// are between the slides around it.
 function timesOf(draft, k) {
+    if (draft[k].kept) {
+        const after = draft.slice(k + 1).find((s) => isMark(s.at))?.at ?? Infinity;
+        const before = draft.slice(0, k).findLast((s) => isMark(s.at))?.at ?? -Infinity;
+        return draft[k].kept.map((v) => (isMark(v) && v > before && v < after ? v : null));
+    }
     const first = draft.slice(0, k).reduce((n, s) => n + s.lines.length, 0);
     return lineTimes(draft).slice(first, first + draft[k].lines.length);
 }
@@ -126,8 +134,9 @@ export function joinText(draft, k) {
     const [a, b] = [draft[k], draft[k + 1]];
     const [n, m] = [countOf(a.body), countOf(b.body)];
     const same = n > 0 && n === m;
-    const notes = b.head.split("\n").filter((row) => /^\s*\/\//.test(row));
-    const body = [same ? withoutCount(a.body) : countAsNote(a.body), ...notes, same ? b.body : countAsNote(b.body)].join("\n");
+    // What stands apart in the lyrics (slideSource.js) would cut the slide again.
+    const [under, ...apart] = (same ? b.body : countAsNote(b.body)).split(/\n\s*\n/);
+    const body = [[...innerRows(same ? withoutCount(a.body) : countAsNote(a.body)), ...innerRows(b.head), under].join("\n"), ...apart].join("\n\n");
     const words = [...rowsOf(a), ...rowsOf(b)];
     const one = timedAt(slideFrom(a.head, a.label, body, words), [...timesOf(draft, k), ...timesOf(draft, k + 1)]);
     return changed(draft, k, 2, [{ ...one, seconds: a.seconds }], same ? 0 : n || m);
@@ -140,7 +149,7 @@ export function addText(draft, k, text) {
     return pieces.length ? changed(draft, k + 1, 0, pieces) : {};
 }
 // Duplicar: the same words after it, with no time; the count goes, its times do not.
-export const copyText = (draft, k) => changed(draft, k + 1, 0, [{ ...draft[k], ...slideFrom("", draft[k].label, draft[k].body, rowsOf(draft[k])), seconds: draft[k].seconds }]);
+export const copyText = (draft, k) => changed(draft, k + 1, 0, [{ ...slideFrom("", draft[k].label, draft[k].body.split(/\n\s*\n/)[0], rowsOf(draft[k])), seconds: draft[k].seconds }]);
 // Excluir, and a slide in branco taken out.
 export const dropText = (draft, k) => changed(draft, k, 1, []);
 export const dropWhy = (draft, k) => (draft.some((s, i) => i !== k && !isBlank(s)) ? "" : "A letra precisa de um slide");
