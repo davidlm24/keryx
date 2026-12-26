@@ -13,11 +13,15 @@ export function thumbFrames(doc, chords, before = []) {
     const { content, ...screen } = doc;
     // What the lyrics drive without being drawn: the times and the follow.
     const { slides, stage, follow: _f, starts: _s, ends: _e, intro: _i, index: _n, ...look } = content;
-    const all = JSON.stringify([screen, look, chords]);
+    // In Karaokê the neighbours' lines are drawn round the slide's own, faint: at
+    // most two, so two slides away; and a repeated slide's own first line again.
+    const kara = !chords && stage?.karaoke;
+    const near = !kara ? null : slides.map((s, i) => [s.text, kara.at?.[i]?.length, s.again?.length]);
+    const all = JSON.stringify([screen, look, chords, kara && [kara.n, kara.notes]]);
     return (slides || []).map((slide, i) => {
         const { start: _start, duration: _duration, again: _again, ...drawn } = slide;
         const twin = stage?.chordedSlides?.[i]; // the text itself when it has no chords
-        const key = all + JSON.stringify([drawn, twin && twin !== slide.text ? twin : null]);
+        const key = all + JSON.stringify([drawn, twin && twin !== slide.text ? twin : null, near?.slice(Math.max(0, i - 2), i + 3)]);
         if (before[i] && keys.get(before[i]) === key) return before[i];
         const frame = { ...doc, content: { ...frameState(doc, i).content, ...(chords ? { show: { chords: true, labels: true } } : {}) } };
         keys.set(frame, key);

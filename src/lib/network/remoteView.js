@@ -7,7 +7,7 @@ import { activitySteps, revealStep, livePosition, mainLayer, toolTime } from "..
 import { captionParts, airFor, textHidden, TEXT_HIDDEN } from "../console/caption.js";
 import { playerLayer, playedOut, videoSwap, clock } from "../console/player.js";
 import { followLabel, followAction } from "../console/followWords.js";
-import { typeLabel, typeIcon } from "../console/setlist.js";
+import { typeLabel, typeIcon } from "../console/setlistTypes.js";
 import { readQuickRef } from "../console/quickRef.js";
 import { bibleBooks, BIBLE_VERSIONS, formatReference } from "../bibleBooks.js";
 import { REVEAL_WORDS } from "../revealWords.js";

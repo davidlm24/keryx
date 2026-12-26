@@ -8,7 +8,8 @@ import { readSaved } from "@/lib/console/songRepeats";
 import { applyWithFundo } from "@/lib/console/backgroundSpec";
 import { emptyState } from "@shared/live-state.mjs";
 import { countedSlides } from "@/lib/console/lyricSync";
-import { exportBlock, videoLength, videoEnd, jobLine, jobRuns, jobToResume, jobNews, exportButtons } from "@/lib/console/lyricVideo";
+import { exportBlock, videoLength, videoEnd, jobLine, jobRuns, jobToResume, jobNews, exportButtons, KARAOKE_SAYS } from "@/lib/console/lyricVideo";
+import { KARAOKE_LINES } from "@/lib/console/karaokeStage";
 import { themeName } from "@/lib/console/themes";
 
 // "Exportar vídeo com a letra…" (owner 2026-11-11, mockup approved): the
@@ -180,6 +181,7 @@ export default function ExportVideoDialog({ song, themeInUse, media, say, onClos
                     <span>Transição</span>
                     <Seg small label="Transição entre slides" value={fade} onChange={setFade} options={[["soft", "Suave"], ["cut", "Corte"]]} />
                 </div>
+                {KARAOKE_LINES[song.karaoke] !== undefined && <span className="kx-meta">{KARAOKE_SAYS}</span>}
                 <p className="vidx-warn">O vídeo já tem a letra: use-o como vídeo, não como o vídeo desta música.</p>
                 {job && <JobBar job={job} />}
                 <JobButtons job={job} disabled={!bridge} firstRef={firstRef} on={{ save, close, stop: () => stopJob(bridge, job) }} />

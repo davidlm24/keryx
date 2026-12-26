@@ -12,7 +12,7 @@
 // React, tested in layouts.test.mjs): the renderer and the editor only draw.
 import { toolTime, slideProgress, mainLayer, livePosition, airedAt, revealStep, layerHidden } from "../../shared/live-state.mjs";
 import { classText } from "./activity.js";
-import { captionParts, airFor } from "./console/caption.js";
+import { captionParts, airFor } from "./console/airTitle.js";
 
 export const LAYOUT_CATEGORIES = [["palco", "Palco"], ["pastor", "Pastor"], ["publico", "Público"], ["outro", "Outros"]];
 // When an element shows: always, only with content on air (a song, a

@@ -488,7 +488,8 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   150 ms are one for its ghost (`ghostTrack`, `GHOST_BURST_MS`): the Fundo
   then the text of one send fade together from the screen before. The
   Avisos screen's `noticeView` carries `rev`/`updatedAt`/`fade`. The
-  slide-to-slide transition stays the theme's; into a **blank slide** (a part
+  slide-to-slide transition stays the theme's, but for a song in Karaokê, which
+  has its own movement (owner 2026-12-26, below); into a **blank slide** (a part
   with no lyrics) the last words fade out in the theme's own time, a theme on
   Corte cuts (owner 2026-12-26: `wordsOut` in slideText.js, tested;
   `useWordsOut` in ScreenRenderer's `Content` and the Transmissão), never the
@@ -3610,6 +3611,26 @@ com a letra pausada ou o som parado fica o "5x" de sempre, parado. O
 (`timesLeft` em shared/live-state.mjs); o console diz "Refrão · 3x" no slide
 no ar (Slides e No ar). Nunca numa tela pública, na Transmissão nem no vídeo
 exportado; o Progresso continua por slide.
+**Karaokê** (owner 2026-12-26, pedido 4; da música, nunca do tema:
+`Song.karaoke` "" | "1" | "2" | "all" = Slides, 1 linha, 2 linhas, Estrofe):
+Projeção, Letras, Vídeo e Avisos desenham a letra numa coluna que sobe 0,6 s a
+cada passo, a linha (o par, a estrofe) acesa no lugar, tamanho, fonte, cor e
+margem do tema, até 2 linhas apagadas de cada lado a 35 %, só inteiras, que
+nunca encolhem as acesas nem passam sobre o título da música; o que acende junto
+sempre cabe na tela (uma estrofe longa acesa inteira diminui, `litGroups`). O console manda `content.stage.karaoke` = { n, at,
+notes } (`src/lib/console/karaokeStage.js`: os segundos de cada linha, os sem
+marca por estimativa, 8 s no máximo) e cada tela acha a linha pela posição do
+estado ao vivo cru (`src/lib/karaoke.js`; os dois testados), nunca fora do slide
+no ar. A estrofe que repete é escrita vez a vez; com `//5x` sem repetição
+marcada, à mão, com a letra pausada ou sem som, acende a estrofe inteira. ♪ ♪ ♪
+em Introdução, Instrumental, Solo e Interlúdio com letra ainda por vir; na
+Ministração e depois da última letra, só o fundo. A entrada e a saída são dela:
+nem a transição do tema (Corte também não), nem `wordsOut`, nem `.ks-leaves`.
+Continua por slide: tela com Cifra, Anotações ou Nome da parte, slide com
+imagem, letra em degradê, Palco, Pastor, Transmissão, celular (`plain` no
+ScreenRenderer) e o vídeo exportado, cuja janela avisa. O desenho
+(`components/screen/Karaoke.jsx`) vem sob demanda; até lá, e se não vier, o
+slide de sempre.
 **O Palco mostra o vídeo** (owner 2026-11-15, mockup "Palco com vídeo e
 telas na rede", V1–V3 = A): enquanto um vídeo ou um link do YouTube é o que
 a igreja vê (`videoOnAir` em layouts.js: a camada de mídia como a principal,

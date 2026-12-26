@@ -39,7 +39,7 @@ function Tile({ page, index, live, now, logoUrl, items, motion, look, status, on
     let body;
     // A clip covers the screen's own drawing whole, as its page does (TabletVideoReceiver).
     if (layout && (own || (doc && !clipOver(doc).box))) body = <LayoutRenderer teacher={SCREEN_PAGES.some((p) => p.key === page)} layout={layout} live={live} screenState={own ? undefined : doc} {...designProps(page, live, pref, doc)} nowMs={now} logoUrl={logoUrl} upcoming={upcoming} hasService={hasItems(items)} church={church} scale={own ? pref.scale : 1} embed motion={motion} />;
-    else if (doc) body = <ScreenRenderer state={doc} now={now} logoUrl={logoUrl} preview motion={motion} />;
+    else if (doc) body = <ScreenRenderer plain={SCREEN_PAGES.some((p) => p.key === page)} state={doc} now={now} logoUrl={logoUrl} preview motion={motion} />;
     else body = <div className="kx-screen-empty">Nada no ar nesta saída</div>;
     return (
         <div className={`mx-tile ${vars ? prefClass(pref) : ""}`} style={vars || undefined} data-page={page}>
