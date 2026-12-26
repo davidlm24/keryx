@@ -1,7 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { hearable, fileName, refRows, refRowOf, firstRef, firstOwner, usedOwner, marksBefore, marksOwner, swapMarks, swapEntry, sameRun, changedMarks, touchAligned, shiftAligned, alignedFrom, nextToCheck, saveWhy, alignBand, alignLine, offerWords, runWords, otherWhy } from "./marksAlign.js";
-import { spliceMarks } from "./lyricSync.js";
+import { hearable, fileName, refRows, refRowOf, firstRef, firstOwner, usedOwner, marksBefore, marksOwner, swapMarks, sameRun, changedMarks, touchAligned, shiftAligned, alignedFrom, nextToCheck, saveWhy, alignBand, alignLine, offerWords, runWords, otherWhy } from "./marksAlign.js";
 
 const media = [
     { id: "a", type: "video", title: "Graça que alcança · ao vivo", file_url: "http://127.0.0.1:7700/media/ao-vivo.mp4", duration: 252, category: "Louvor" },
@@ -106,25 +105,6 @@ test("swapMarks: a result still waiting goes with the file it was made for (DEZ-
     assert.equal(c.offer, A);
 });
 
-test("swapEntry: Ctrl+Z past a swap still knows whose marks they are (DEZ-121)", () => {
-    // A mark moved on A (its undo entry says "A's, none left from before"),
-    // then B comes in and that move is undone: the marks are A's, not B's.
-    const entry = { starts: [10, 28, 50], aligned: null, owner: pageA.owner, end: 9 };
-    const onB = swapEntry(entry, { from: A, to: B });
-    assert.equal(marksOwner(onB.owner, { media: B, starts: onB.starts }), A);
-    assert.equal(swapMarks({ ...onB, from: B, to: C }).offer, A);
-    assert.equal(onB.end, 9);
-    // An entry with a result waiting goes back to the marks before it.
-    const aligned = alignedFrom({ starts: [15, 40, 60], low: [], match: true }, { from: "cantada", door: "swap", before: [10, 30, 50] });
-    const waiting = swapEntry({ ...entry, starts: [15, 40, 60], aligned }, { from: A, to: B });
-    assert.deepEqual([waiting.starts, waiting.aligned], [[10, 30, 50], null]);
-    // The Início and the Fim are the new file's: the old one's are not put on it.
-    const cut = { start: 2, end: 180, endFade: 3 };
-    assert.deepEqual((({ start, end, endFade }) => ({ start, end, endFade }))(swapEntry(entry, { from: A, to: B, cut })), cut);
-    // LRCLIB marks still to be placed are of no file, in an entry too.
-    assert.equal(swapEntry({ ...entry, sug: { from: "x", missing: [] } }, { from: A, to: B }).owner.url, B);
-});
-
 test("usedOwner: \"Usar mesmo assim\" on marks left unmoved keeps them of the file they came from (DEZ-121)", () => {
     // A to B, the wrong playback: held, in A's times. Used as they are, then
     // the right one, C: still offered from A, never from B.
@@ -187,9 +167,9 @@ test("sameRun: a result made for other lines, marks or file is not put on the pa
     // A part with no lyrics inserted meanwhile: the result is one line short,
     // so every slide after it took the time of the next one.
     const longer = [lineRows[0], { text: "", part: true }, lineRows[1], lineRows[2]];
-    assert.equal(sameRun(run, { ...run, starts: spliceMarks(run.starts, 1, 0, 1), lineRows: longer }), false);
+    assert.equal(sameRun(run, { ...run, starts: run.starts.toSpliced(1, 0, null), lineRows: longer }), false);
     // At the very end the marks read the same: the lines tell.
-    assert.equal(sameRun(run, { ...run, starts: spliceMarks(run.starts, 3, 0, 1), lineRows: [...lineRows, longer[1]] }), false);
+    assert.equal(sameRun(run, { ...run, starts: run.starts.toSpliced(3, 0, null), lineRows: [...lineRows, longer[1]] }), false);
     assert.equal(sameRun(run, { ...run, starts: [10, 28, 50] }), false, "a mark undone");
     assert.equal(sameRun(run, { ...run, media: C }), false);
 });
@@ -222,7 +202,7 @@ test("shiftAligned: a part inserted moves the lines after it", () => {
     const b = shiftAligned(a, 2);
     assert.deepEqual(b.dashed, [0, 3, 4]);
     assert.deepEqual(b.low, [3]);
-    assert.deepEqual(b.before, [1, null, null, 2, 3]);
+    assert.deepEqual(b.before, a.before, "the page's draft: insertSlide");
 });
 
 test("nextToCheck: 3 s before the next orange one, from the first again", () => {
@@ -285,7 +265,7 @@ test("otherWhy: what the door needs", () => {
 
 test("saveWhy: every Salvar of the page waits for the dashed marks (DEZ-126)", () => {
     // Marks of another recording waiting, one of them set by hand (Gravar at
-    // the last slide says "Todos os slides marcados"): the others still wait.
+    // the last slide says "Tudo marcado"): the others still wait.
     const waiting = touchAligned(alignedFrom({ starts: [15, 40, 60], low: [false, true, false], match: true }, { from: "cantada", door: "swap", before: [10, 30, 50] }), [2]);
     assert.deepEqual(waiting.low, [1]);
     assert.equal(saveWhy({ aligned: waiting }), "Use ou desfaça as marcas tracejadas");

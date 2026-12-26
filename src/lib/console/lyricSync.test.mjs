@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { snap, fmtTime, parseTime, marksOf, markedCount, indexAt, nextUnmarked, setMark, nudge, recordMark, distribute, fitMarks, sameMarks, followModeOf, slideSeconds, timedLength, followStarts, withFollowStarts, lineCount, slideFirstLines, startsFromLines, linesFromStarts, nextToMark, nextSlideStart, firstUnmarkedSlide, chunkGroups, distributeSlides, onFirsts, shiftMarks, pickRange, spliceMarks, clampEnd, remapMarks } from "./lyricSync.js";
+import { snap, fmtTime, parseTime, marksOf, markedCount, indexAt, nextUnmarked, setMark, nudge, recordMark, distribute, fitMarks, sameMarks, followModeOf, slideSeconds, timedLength, followStarts, withFollowStarts, lineCount, slideFirstLines, startsFromLines, linesFromStarts, nextToMark, nextSlideStart, firstUnmarkedSlide, chunkGroups, distributeSlides, shiftMarks, pickRange, editMarks, clampEnd, remapMarks } from "./lyricSync.js";
 import { sungLines, slidesFromLyrics } from "../songImport.js";
 import { applyOp, emptyState, followIndex } from "../../../shared/live-state.mjs";
 
@@ -89,6 +89,62 @@ test("followStarts: an unmarked slide takes its share of the gap it sits in", ()
     assert.deepEqual(followStarts([{}, {}]), [null, null], "no marks: none");
 });
 
+test("followStarts: a last slide with no words and no time waits for the end of the sound (owner 2026-12-26)", () => {
+    const sung = (start) => ({ text: "a", start });
+    const blank = { text: "", label: "Instrumental" };
+    // By estimate it took the lyrics off while they were still sung.
+    assert.deepEqual(followStarts([sung(0), sung(10), blank], { length: 40 }), [0, 10, null]);
+    // The slides before it share what is left as if it were not there.
+    assert.deepEqual(followStarts([sung(0), sung(10), sung(), sung(), blank], { length: 40 }), [0, 10, 20, 30, null]);
+    assert.deepEqual(followStarts([sung(0), sung(10), sung(), blank, blank]), [0, 10, 20, null, null]);
+    // With a time, or in the middle, or Por tempo, it is a slide like the others.
+    assert.deepEqual(followStarts([sung(0), sung(), { ...blank, start: 30 }]), [0, 15, 30]);
+    assert.deepEqual(followStarts([sung(0), blank, sung(20)]), [0, 10, 20]);
+    assert.deepEqual(followStarts([sung(), blank], { each: 8 }), [0, 8]);
+    assert.deepEqual(followStarts([blank, { ...blank, start: 4 }]), [0, 4], "nothing but parts: as before");
+});
+
+test("on air: a last slide with no time shown by hand stays, and never comes by itself (owner 2026-12-26)", () => {
+    const S = 1000;
+    const slides = withFollowStarts([{ text: "a", start: 0 }, { text: "b", start: 10 }, { text: "", label: "Instrumental" }], { source: "clock", length: 60 });
+    let s = applyOp(emptyState(0), "content.show", { title: "x", slides, follow: { source: "clock" } }, 0);
+    s = applyOp(s, "content.follow", { action: "start" }, 0);
+    assert.equal(followIndex(s, 55 * S), 1, "the last words stay to the end");
+    s = applyOp(s, "content.goTo", { index: 2 }, 56 * S);
+    assert.equal(s.content.index, 2);
+    assert.equal(followIndex(s, 57 * S), null, "the letra automática does not put the words back");
+    s = applyOp(s, "content.goTo", { index: 1 }, 58 * S);
+    assert.equal(followIndex(s, 59 * S), 1);
+});
+
+test("on air: a last slide with no time shown by hand gives way when the music goes back", () => {
+    const S = 1000;
+    const url = "/media/a.mp3";
+    const slides = [{ text: "a", start: 5 }, { text: "b", start: 20 }, { text: "c", start: 40 }, { text: "", label: "Instrumental" }];
+    const at = (t) => {
+        let s = applyOp(emptyState(0), "audio.show", { url }, 0);
+        s = applyOp(s, "content.show", { title: "x", slides, follow: { source: "audio", url } }, 0);
+        return applyOp(s, "content.goTo", { index: 3 }, t * S);
+    };
+    // After the last words: it stays to the end; sung again from the start, the lyrics come back.
+    let s = at(45);
+    assert.equal(followIndex(s, 59 * S), null);
+    s = applyOp(s, "transport", { layer: "audio", action: "seek", time: 0 }, 60 * S);
+    assert.equal(followIndex(s, 61 * S), -1, "the introduction");
+    assert.equal(followIndex(s, 66 * S), 0);
+    assert.equal(followIndex(s, 81 * S), 1);
+    // Shown in the middle of the song it holds from there on, and only there.
+    s = at(25);
+    assert.equal(followIndex(s, 26 * S), null, "not put back at once");
+    assert.equal(followIndex(s, 45 * S), null);
+    s = applyOp(s, "transport", { layer: "audio", action: "seek", time: 6 }, 50 * S);
+    assert.equal(followIndex(s, 51 * S), 0);
+    // Put on air already there (Voltar), it has no second of its own: the last words' on.
+    const back = applyOp(applyOp(emptyState(0), "audio.show", { url }, 0), "content.show", { title: "x", index: 3, slides, follow: { source: "audio", url } }, 0);
+    assert.equal(followIndex(back, 6 * S), 0);
+    assert.equal(followIndex(back, 41 * S), null);
+});
+
 test("on air: the follow walks the unmarked slides and starts from one without going back (Rodada P7 bugs)", () => {
     const S = 1000;
     const slides = withFollowStarts([{ text: "a", start: 0 }, { text: "b" }, { text: "c" }, { text: "d", start: 30 }], { source: "clock" });
@@ -160,15 +216,6 @@ test("one-slide lyrics split on the page, and Distribuir by slide", () => {
     assert.deepEqual(distributeSlides([0, 4, 6], 8, 30), [0, null, null, null, 10, null, 20, null]);
 });
 
-test("one time per slide (2026-11-11): marks fold onto each slide's first line", () => {
-    // Slides start at lines 0, 4 and 6 (8 lines).
-    const firsts = [0, 4, 6];
-    assert.deepEqual(onFirsts([10, 12, 14, 16, null, 22, null, null], firsts, 8), [10, null, null, null, 22, null, null, null], "an inner mark (line 6) moves to its slide's first line");
-    assert.deepEqual(onFirsts([null, null, null, null, null, null, null, null], firsts, 8), Array(8).fill(null), "a slide with no mark stays empty");
-    assert.deepEqual(onFirsts([5, null, null, null, 20, null, 30, 31], firsts, 8), [5, null, null, null, 20, null, 30, null]);
-    assert.deepEqual(startsFromLines(slidesFromLyrics("a\nb\nc\nd\ne\nf\ng\nh", { lines: 4 }), onFirsts([10, 12, 14, 16, 18, 20, 22, 24], [0, 4], 8)), [10, 18], "the slides' starts do not change");
-});
-
 test("several marks move together, never out of order (2026-11-11)", () => {
     const starts = [10, 20, 30, 40, 50];
     assert.deepEqual(shiftMarks(starts, [2, 3, 4], 2.4), [10, 20, 32.4, 42.4, 52.4], "from slide 3 to the end, +2,4 s");
@@ -180,21 +227,22 @@ test("several marks move together, never out of order (2026-11-11)", () => {
     assert.deepEqual(shiftMarks([10, 10.1, 30], [1], -1), [10, 10.1, 30], "no room: unchanged");
 });
 
-test("spliceMarks: an edited slide moves no other slide's marks (2026-11-12)", () => {
+test("editMarks: an edited slide moves no other slide's marks, and its lines keep theirs by their words (2026-11-12, 2026-12-26)", () => {
     // Slides of 2, 2 and 2 lines; the middle one (lines 2–3) edited.
     const marks = [1, 2, 3, 4, 5, 6];
-    // A line added: the range keeps its two marks, a new unmarked line, the rest shift.
-    assert.deepEqual(spliceMarks(marks, 2, 2, 3), [1, 2, 3, 4, null, 5, 6]);
-    // A line removed: the first mark of the range stays, the rest shift back.
-    assert.deepEqual(spliceMarks(marks, 2, 2, 1), [1, 2, 3, 5, 6]);
-    // Replaced, same count: nothing moves.
-    assert.deepEqual(spliceMarks(marks, 2, 2, 2), marks);
-    // The first and the last slide.
-    assert.deepEqual(spliceMarks(marks, 0, 2, 3), [1, 2, null, 3, 4, 5, 6]);
-    assert.deepEqual(spliceMarks(marks, 4, 2, 1), [1, 2, 3, 4, 5]);
+    assert.deepEqual(editMarks(marks, 2, ["c", "d"], ["c", "d", "x"]), [1, 2, 3, 4, null, 5, 6]);
+    assert.deepEqual(editMarks(marks, 2, ["c", "d"], ["x", "c", "d"]), [1, 2, 3, null, 4, 5, 6], "a line on top: the slide enters when it did");
+    assert.deepEqual(editMarks(marks, 2, ["c", "d"], ["c"]), [1, 2, 3, 5, 6]);
+    assert.deepEqual(editMarks(marks, 2, ["c", "d"], ["d"]), [1, 2, 3, 5, 6], "the slide's own time, never its second line's");
+    assert.deepEqual(editMarks(marks, 2, ["c", "d"], ["c", "e"]), marks, "a word corrected");
+    assert.deepEqual(editMarks(marks, 2, ["c", "d"], ["c", "d"]), marks);
+    assert.deepEqual(editMarks(marks, 0, ["a", "b"], ["a", "b", "x"]), [1, 2, null, 3, 4, 5, 6]);
+    assert.deepEqual(editMarks(marks, 4, ["e", "f"], ["e"]), [1, 2, 3, 4, 5]);
+    // Not a line changed: a slide that enters at its second line stays so.
+    assert.deepEqual(editMarks([1, 2, null, 4], 2, ["c", "d"], ["c", "d"]), [1, 2, null, 4]);
     // Short or empty marks are padded, never invented.
-    assert.deepEqual(spliceMarks([], 2, 2, 3), [null, null, null, null, null]);
-    assert.deepEqual(spliceMarks([1, null, "x"], 0, 1, 1), [1, null, null]);
+    assert.deepEqual(editMarks([], 2, ["c", "d"], ["c", "d", "x"]), [null, null, null, null, null]);
+    assert.deepEqual(editMarks([1, null, "x"], 0, ["a"], ["a"]), [1, null, null]);
 });
 
 test("clampEnd: after the last mark, inside the file, to a hundredth (2026-11-12)", () => {
@@ -245,8 +293,12 @@ test("remapMarks: a removed first line hands its time to the next one of its sli
     assert.deepEqual(times(text.replace("r1\nr2\n", "")), [10, 30, 50], "two of them");
     // The whole slide gone: its time goes with it, never to the next stanza.
     assert.deepEqual(times("p1\np2\n\nf1\nf2"), [10, 50]);
-    // The next line's own time stays its own.
-    assert.deepEqual(remapMarks("a\nb", "b", [1, 4], [0]), [4]);
+    // Marked line by line, the slide still comes in when it did, as "Editar
+    // este slide" keeps it (editMarks); the lines after it keep theirs.
+    assert.deepEqual(remapMarks("a\nb\nc", "b\nc", [1, 4, 7], [0]), [1, 7]);
+    assert.deepEqual(remapMarks("a\nb\nc", "c", [1, 4, 7], [0]), [1]);
+    assert.deepEqual(remapMarks("a\nb\nc", "a\nc", [null, 4, 7], [0]), [4, 7], "its first marked line");
+    assert.deepEqual(remapMarks("a\nb\nc", "a\nc", [1, 4, 7], [0]), [1, 7], "one from the middle takes only its own");
     // Without the slides, a removed line takes its mark away, as before.
     assert.deepEqual(times(text.replace("r1\n", ""), null), [10, null, 50]);
 });

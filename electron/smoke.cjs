@@ -1412,6 +1412,17 @@ async function checkConsole(webContents, { live, outputs, videoFile }) {
         result.slideAnimates = Boolean(main) && await waitFor(() => main.webContents.executeJavaScript("(() => { const t = document.querySelector('.ks-text'); return Boolean(t && (t.querySelector('.ks-fit') || t).textContent === 'Segundo' && t.getAnimations().some((a) => a.animationName === 'ks-fade')); })()").catch(() => false), 1500);
         await sleep(1000);
         result.slideSettles = Boolean(main) && await main.webContents.executeJavaScript("(() => { const t = document.querySelector('.ks-text'); return Boolean(t && t.getAnimations().length === 0 && getComputedStyle(t).opacity === '1'); })()").catch(() => false);
+        // A blank slide (request 2, 2026-12-26): the last words go transparent
+        // in the theme's time, then only the background; the next come in.
+        live.call("clear", {});
+        live.call("content.show", { kind: "lyrics", title: "Em branco", style: { transition_ms: 600 }, slides: [{ text: "Antes do solo" }, { text: "", label: "Instrumental" }, { text: "Depois do solo" }] });
+        await sleep(900);
+        live.call("content.next", {});
+        const blankText = "((document.querySelector('.ks-content .ks-fit') || {}).textContent || '')";
+        result.blankFades = Boolean(main) && await waitFor(() => main.webContents.executeJavaScript(`${blankText} === "Antes do solo" && document.querySelector(".ks-content").getAnimations().some((a) => a.animationName === "ks-out")`).catch(() => false), 1500)
+            && await waitFor(() => main.webContents.executeJavaScript("!document.querySelector('.ks-content .ks-text')").catch(() => false), 3000);
+        live.call("content.next", {});
+        result.blankLeaves = Boolean(main) && await waitFor(() => main.webContents.executeJavaScript(`${blankText} === "Depois do solo" && !document.querySelector(".ks-content").getAnimations().length`).catch(() => false), 1500);
         live.call("clear", {});
         live.call("content.show", { kind: "lyrics", title: "Teste de foco", style: { transition: "focus", transition_ms: 600 }, slides: [{ text: "Glória e paz\nCoração" }, { text: "Segunda linha" }] });
         const focusSelector = ".ks-lyrics-animated .ks-letter";
@@ -2301,7 +2312,7 @@ async function checkConsole(webContents, { live, outputs, videoFile }) {
         const timelineDb = async (entity, op, args) => (await js(`window.keryxDesktop.db.call("${entity}", "${op}", ${JSON.stringify(args)})`)).data;
         const clip = await timelineDb("Media", "create", [{ title: "Arquivo sincronizado", type: "video", file_url: "keryx-media://" + videoFile, duration: 15 }]);
         const hymn = await timelineDb("Song", "create", [{ title: "Amostra sincronizada", lyrics: "Primeira linha\n\nOutra linha", slides: [{ text: "Primeira linha", start: 0 }, { text: "Outra linha", start: 5 }], playback_mode: "sound", audio_url: clip.file_url }]);
-        let legacy = null, alternative = null;
+        let legacy = null, alternative = null, quiet = null;
         try {
             await waitText(webContents, hymn.title);
             // Simular numa janela (2026-12-16): the output's own page with
@@ -2425,6 +2436,22 @@ async function checkConsole(webContents, { live, outputs, videoFile }) {
                     result.timelineAudio = await waitFor(() => live.get().content?.ref?.songId === hymn.id && live.get().audio?.kind === "video" && !live.get().video && !live.get().media);
                     await press("Escape");
                 }
+                // The last slide with no words (owner 2026-12-26): at its mark
+                // the lyrics leave the projector and the sound goes on.
+                quiet = await timelineDb("Song", "create", [{ title: "Amostra em branco", lyrics: "Canta até aqui\n\n[Instrumental]", slides: [{ text: "Canta até aqui", start: 0 }, { text: "", label: "Instrumental", start: 3 }], playback_mode: "sound", audio_url: clip.file_url }]);
+                await click(".kx-tabs button", "Letras");
+                await waitText(webContents, quiet.title);
+                await click(".kx-row", quiet.title);
+                if (await waitCap(PREV, quiet.title)) {
+                    await press("Enter");
+                    const onScreen = async () => (await bodyText(windowFor("/Projection"))).toLowerCase().includes("canta até aqui");
+                    const sung = await waitFor(onScreen, 2500);
+                    const blank = await waitFor(async () => live.get().content?.ref?.songId === quiet.id && live.get().content.index === 1 && !(await onScreen()), 8000);
+                    result.timelineBlank = sung && blank && Boolean(live.get().audio) && !live.get().audio.playback?.paused;
+                    await press("Escape");
+                }
+                step("timeline blank " + result.timelineBlank);
+                await click(".kx-tabs button", "Vídeos");
                 legacy = await timelineDb("ServiceItem", "create", [{ serviceId: svc.id, type: "VIDEO", title: clip.title, contentId: clip.id, order: 10, enabled: true }]);
                 await sleep(350);
                 await shot("timeline-legacy");
@@ -2460,13 +2487,14 @@ async function checkConsole(webContents, { live, outputs, videoFile }) {
         } finally {
             if (legacy) await timelineDb("ServiceItem", "delete", [legacy.id]);
             if (alternative) await timelineDb("Song", "delete", [alternative.id]);
+            if (quiet) await timelineDb("Song", "delete", [quiet.id]);
             await timelineDb("Song", "delete", [hymn.id]);
             await timelineDb("Media", "delete", [clip.id]);
             operatorWin.setContentSize(1600, 900);
             await click(".kx-tabs button", "Letras");
         }
         result.simulationOk = Boolean(result.simOpen && result.simText && result.simTags && result.simIsolated && result.simLayout && result.simClosed);
-        result.timelineOk = Boolean(result.timelinePan && result.timelineOpen && result.timelineContinuous && result.timelineDraft && result.timelineCut && result.timelineLegacy && result.timelineClock && result.timelineLinked && result.timelineChoice && result.timelineSizes.every(Boolean) && result.timelineSaved && result.timelineVideo && result.timelinePreview && result.timelineAudio);
+        result.timelineOk = Boolean(result.timelinePan && result.timelineOpen && result.timelineContinuous && result.timelineDraft && result.timelineCut && result.timelineLegacy && result.timelineClock && result.timelineLinked && result.timelineChoice && result.timelineSizes.every(Boolean) && result.timelineSaved && result.timelineVideo && result.timelinePreview && result.timelineAudio && result.timelineBlank);
         step("timeline " + JSON.stringify(Object.fromEntries(Object.entries(result).filter(([k]) => k.startsWith("timeline")))));
 
         // Configurações, a window over the console: from the KERYX menu, every
@@ -3529,7 +3557,7 @@ async function checkConsole(webContents, { live, outputs, videoFile }) {
         && result.sent && result.projected && result.projectorFont && result.systemFonts && result.churchFont && result.churchFontOutput && result.prevTitle12 && result.progTitle13 && result.progOneTitle && result.progPill && result.advanced && result.barFits && result.telasChip && result.splitterKeys && result.slidesMinW && result.targets24 && result.escEnded && result.escToast && result.escUndo
         && result.dblSent && result.autoOpened && result.autoFocusKept && result.projected2
         && result.closedBanner && result.closedCleared && result.onScreens
-        && result.outsPopover && result.outsAnchored && result.verify && result.verifyProjector && result.verifyClosed && result.outsLean === true && result.idleSet && result.idleBlack && result.idleWall && result.idleWallLoads && result.idleWallOff && result.slideAnimates && result.slideSettles && result.focusEffect && result.lineEffect && result.lookDefault && result.pillNoSince && result.titleHidden && result.bgPrefStamped && result.bgPrefDrawn && result.idlePrefStamped && result.idlePrefDrawn && result.idlePrefFollows && result.noticePrefStamped && result.noticePrefDrawn && result.chordStripped && result.chordProjector && result.stageWindow && result.chordStage && result.chordTranspose
+        && result.outsPopover && result.outsAnchored && result.verify && result.verifyProjector && result.verifyClosed && result.outsLean === true && result.idleSet && result.idleBlack && result.idleWall && result.idleWallLoads && result.idleWallOff && result.slideAnimates && result.slideSettles && result.blankFades && result.blankLeaves && result.focusEffect && result.lineEffect && result.lookDefault && result.pillNoSince && result.titleHidden && result.bgPrefStamped && result.bgPrefDrawn && result.idlePrefStamped && result.idlePrefDrawn && result.idlePrefFollows && result.noticePrefStamped && result.noticePrefDrawn && result.chordStripped && result.chordProjector && result.stageWindow && result.chordStage && result.chordTranspose
         && result.bgSongStays && result.libOpen && result.libClosed && result.fundoLocked && result.fundoHeld
         && result.bibleThemeSent && result.songThemeGone && result.temasSlots && result.itemTitleHidden
         && result.deleteAsks && result.deleteSafeFocus && result.deleteKept && result.simulationOk && result.timelineOk && result.deleteDone && result.bgNotInMedia && result.temasCard && result.serviceThemeSent && result.bgPrefFollows

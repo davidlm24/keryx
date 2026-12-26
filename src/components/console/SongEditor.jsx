@@ -51,7 +51,7 @@ const THUMBS_KEY = "keryx.console.editor.thumbs";
 const readThumbs = () => { try { const v = localStorage.getItem(THUMBS_KEY); return ["s", "m", "l"].includes(v) ? v : "m"; } catch { return "m"; } };
 
 
-const NEW_SONG = { title: "", artist: "", lyrics: "", duration: null, category: "worship", audio_url: "", playback_mode: "", background_image: "", theme_id: "", part_themes: {}, slides: [], font_size: "", font_family: "sans", text_effect: "shadow", text_color: "#ffffff", bpm: null, song_key: "", chords: "", musician_notes: "", ccli_number: "", is_favorite: false, follow_mode: "", slide_seconds: null, start_at: null, end_at: null, end_fade: null, intro_mode: "" };
+const NEW_SONG = { title: "", artist: "", lyrics: "", duration: null, category: "worship", audio_url: "", playback_mode: "", background_image: "", theme_id: "", part_themes: {}, slides: [], font_size: "", font_family: "sans", text_effect: "shadow", text_color: "#ffffff", bpm: null, song_key: "", chords: "", musician_notes: "", ccli_number: "", is_favorite: false, follow_mode: "", slide_seconds: null, start_at: null, end_at: null, end_fade: null, intro_mode: "", karaoke: "", repeat_starts: [] };
 const unCR = (t) => String(t ?? "").replace(/\r\n?/g, "\n");
 const mmss = (s) => { s = Math.max(0, Math.floor(s || 0)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
 
@@ -528,7 +528,7 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
     };
     if (timeline) {
         const input = syncProps({ title: song.title, artist: song.artist, slides, lineStarts, lyrics: song.lyrics, media,
-            duration: file?.duration || parseDuration(durationText) || song.duration, introMode: song.intro_mode });
+            duration: file?.duration || parseDuration(durationText) || song.duration, introMode: song.intro_mode, karaoke: song.karaoke, repeats: song.repeat_starts });
         const cut = cutFor(file, song);
         // The file as the timeline opened on it (opened from the editor or on
         // it): what Salvar compares with the row read again.
@@ -654,8 +654,8 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
                         <Btn small kind="outline" onClick={() => addMarker("Estrofe")}>[Estrofe]</Btn>
                         <Btn small kind="outline" onClick={() => addMarker("Refrão")}>[Refrão]</Btn>
                         <Btn small kind="outline" onClick={() => addMarker("Ponte")}>[Ponte]</Btn>
-                        <Btn small kind="outline" onClick={() => addMarker("Instrumental", true)} title="Um slide sem letra: as telas mostram só o fundo">[Instrumental]</Btn>
-                        <Btn small kind="outline" onClick={() => addMarker("Ministração", true)} title="Um slide sem letra: as telas mostram só o fundo (uma ministração, um solo)">[Ministração]</Btn>
+                        <Btn small kind="outline" onClick={() => addMarker("Instrumental", true)} title="Um slide em branco: as telas mostram só o fundo">[Instrumental]</Btn>
+                        <Btn small kind="outline" onClick={() => addMarker("Ministração", true)} title="Um slide em branco: as telas mostram só o fundo (uma ministração, um solo)">[Ministração]</Btn>
                         <Btn small kind="outline" onClick={() => addMarker("Final")}>[Final]</Btn>
                         <span style={{ flex: 1 }} />
                         <span className="kx-meta">{slides.length} {slides.length === 1 ? "slide" : "slides"}</span>

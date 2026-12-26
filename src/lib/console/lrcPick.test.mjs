@@ -167,19 +167,26 @@ test("Marcar os tempos: Buscar marcas is under the play controls, outside what f
     assert.equal(page.match(/Buscar marcas ▾<\/Btn>/g).length, 1, "one button, never a copy");
     const [ctl, strip, line, edit] = ['className="sync-ctl"', "{markStrip}", "<SyncTimeline ", "{showDetails && col.split}"].map((s) => page.indexOf(s));
     assert.ok(ctl > 0 && ctl < strip && strip < line && line < edit, "under the controls, over the timeline, not in the column Ocultar edição hides");
-    assert.match(page, /kind=\{markedNow \? "outline" : "brand"\} onClick=\{openFindMenu\}/);
+    assert.match(page, /kind=\{markedNow \|\| rec !== null \? "outline" : "brand"\} onClick=\{openFindMenu\}/);
     // Taking a recording asks nothing: the foot said it, and it is one undo step.
     const take = page.slice(page.indexOf("const takeRecording"), page.indexOf("const anchorAt"));
     assert.doesNotMatch(take, /ask\(/);
-    assert.equal(take.match(/change\(/g).length, 1);
-    // Espaço marks the Fim only while "Todos os slides marcados" stands: a
+    assert.equal(take.match(/changeTo\(/g).length, 1);
+    // Espaço never marks the Fim (owner 2026-12-26: it takes the lyrics off): a
     // recording taken after Gravar has its first Espaço for the 1º slide,
     // which is the page's even with the focus back on Buscar marcas.
-    assert.match(page, /const endRec = endAsk && finished;/);
-    assert.match(page, /const change = [^\n]*setFinished\(false\)/);
-    assert.match(page, /marking: rec !== null \|\| endRec \|\| Boolean\(sug\) \}/);
+    const espaco = page.slice(page.indexOf("const markNext"), page.indexOf("const markHere"));
+    assert.match(espaco, /takeOff\(at\)/);
+    assert.doesNotMatch(espaco, /setEnd\(|changeEnd\(|pause\(\)/);
+    assert.match(page, /const changeTo = [^\n]*setFinished\(false\)/);
+    assert.match(page, /marking: rec !== null \|\| Boolean\(sug\) \}/);
     // From the keyboard the focus goes to Tocar: Espaço pauses afterwards too.
-    assert.match(take, /lastInputWasKeyboard\(\)\) ctlRef\.current\?\.querySelector\("\.sync-play"\)/);
+    // (a recording that ends by itself does the same: two ways, slide and lyrics out).
+    assert.match(page, /const focusPlay = [^\n]*lastInputWasKeyboard\(\)\) ctlRef\.current\?\.querySelector\("\.sync-play"\)/);
+    assert.match(take, /focusPlay\(\)/);
+    assert.equal(espaco.match(/focusPlay\(\)/g).length, 2);
+    // Conferir a próxima reaches Depois da letra, the row that `rows` leaves out.
+    assert.match(page.slice(page.indexOf("const checkNext")).slice(0, 400), /pointAt\(allRows\[k\]\.i\)/);
     // No recording goes in by itself.
     assert.doesNotMatch(read("SyncMarks"), /autoPick|allowAuto/);
 });

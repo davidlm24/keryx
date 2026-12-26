@@ -227,8 +227,8 @@ export const FACTORY_LAYOUTS = [
             // the lyrics with the most room, the next slide on one line in
             // a bar at the bottom with the dots beside it; no cards.
             { id: "palco_strip", type: "band", x: 0, y: 0, w: 100, h: 10 },
-            chip("palco_title", "title", 3, 40, { size: 3.2, weight: "bold", label: "", props: { artist: true } }),
-            chip("palco_part", "part", 44, 13),
+            chip("palco_title", "title", 3, 37, { size: 3.2, weight: "bold", label: "", props: { artist: true } }),
+            chip("palco_part", "part", 41, 16), // "PARTE Instrumental" whole
             chip("palco_key", "song_key", 58, 7),
             chip("palco_bpm", "bpm", 66, 8),
             chip("palco_song_time", "song_time", 75, 11),
@@ -521,7 +521,8 @@ export function elementText(el, ctx) {
         }
         case "next": {
             if (!ctx.next || el.props.show === "page") return "";
-            const t = ctx.next.text || "";
+            // A blank slide ([Instrumental]) is said by its part's name (owner 2026-12-26).
+            const t = ctx.next.text || (ctx.next.image_url ? "" : ctx.next.label) || "";
             return el.inline ? oneLine(t) : t;
         }
         case "part": return ctx.presentation ? `${ctx.index + 1}/${ctx.slides.length}` : ctx.current?.label || "";

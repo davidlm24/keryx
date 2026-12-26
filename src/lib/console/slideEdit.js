@@ -4,13 +4,13 @@
 // lyrics' own lines of that slide (chords inline, its [Parte] heading
 // outside); saving puts it back in the lyrics, rebuilds the slides the way
 // the song editor does, and keeps the marks of every other slide on their
-// lines (spliceMarks). Pure; the console writes the patch (Song.update) and
+// lines (editMarks). Pure; the console writes the patch (Song.update) and
 // runs songSaved. Console only.
 import { slidesFromLyrics, slidesBefore, linesLimit, withTimings, reflowLyrics } from "../songImport.js";
 import { hasInlineChords, hasNotes } from "../chords.js";
 import { readSaved } from "./songRepeats.js";
 import { slideSpan, stanzaAt } from "./lyricFit.js";
-import { startsFromLines, savedMarks, linesFromStarts, slideFirstLines, lineCount, fitMarks, spliceMarks } from "./lyricSync.js";
+import { startsFromLines, savedMarks, linesFromStarts, slideFirstLines, lineCount, fitMarks, editMarks, rowKeys } from "./lyricSync.js";
 
 const unCR = (s) => String(s || "").replace(/\r\n?/g, "\n");
 const isMark = (v) => Number.isFinite(v);
@@ -102,7 +102,8 @@ function lyricsWith(lyrics, saved, index, span, next, lines) {
 }
 
 // The Song patch for slide `index` now reading `text`, or { refused }
-// ("empty" too). Only lyrics, slides and line_starts change.
+// ("empty" too). Only lyrics, slides and line_starts change: the slide's own
+// time stays on its first line, so repeat_starts still finds it.
 export function editSlide(row, index, text) {
     const song = readSaved(row);
     const open = slideToEdit(song, index);
@@ -131,10 +132,12 @@ export function editSlide(row, index, text) {
     const had = fitMarks(savedMarks(song.slides, song.line_starts), total);
     const first = slideFirstLines(saved)[index];
     const [was, now] = [saved, base].map((list) => list.flatMap((s) => String(s.text || "").split("\n")));
-    const most = total - first - String(saved[index].text || "").split("\n").length;
+    const size = String(saved[index].text || "").split("\n").length;
+    const most = total - first - size;
     let after = 0;
     while (after < most && was[total - 1 - after] === now[now.length - 1 - after]) after += 1;
-    const splice = (byLine) => spliceMarks(byLine, first, total - first - after, Math.max(0, now.length - first - after));
+    const [wasKeys, nowKeys] = [rowKeys(saved).slice(first, total - after), rowKeys(base).slice(first, Math.max(first, now.length - after))];
+    const splice = (byLine) => editMarks(byLine, first, wasKeys, nowKeys, size);
     const lineStarts = splice(had);
     const marked = lineStarts.some(isMark);
     const followMode = song.follow_mode === "time" ? "time" : "";
@@ -160,7 +163,9 @@ export function editSlideOver(fresh, index, openText, text) {
 // live state kept the slide's NUMBER, so splitting slide 1 of a song on
 // slide 3 put slide 2's old words on the projector. The same text first (a
 // repeated chorus: the same copy, the third stays the third), else the slide
-// holding its first line, else the old number. -> index
+// holding its first line, else the old number. A slide with no words is found
+// by the words around it (by its number, a slide put before it put lyrics back
+// on the projector; owner 2026-12-26); taken out, the words before it. -> index
 const firstLine = (t) => String(t || "").split("\n").map((l) => l.trim()).find(Boolean) || "";
 export function slideOnAirAfterEdit(oldSlides, oldIndex, newSlides) {
     const at = Number.isInteger(oldIndex) ? oldIndex : 0;
@@ -183,6 +188,17 @@ export function slideOnAirAfterEdit(oldSlides, oldIndex, newSlides) {
         const line = firstLine(old.text);
         const holds = line ? nearest((s) => String(s.text || "").split("\n").some((l) => l.trim() === line)) : -1;
         if (holds >= 0) return holds;
+        if (!line && !old.image_url) {
+            const words = (s) => Boolean(firstLine(s?.text) || s?.image_url);
+            const before = oldSlides.findLastIndex((s, i) => i < at && words(s));
+            const after = oldSlides.findIndex((s, i) => i > at && words(s));
+            const from = before < 0 ? -1 : slideOnAirAfterEdit(oldSlides, before, list);
+            const next = after < 0 ? -1 : slideOnAirAfterEdit(oldSlides, after, list);
+            const to = next > from ? next : list.length;
+            const blanks = list.flatMap((s, i) => (i > from && i < to && !words(s) ? [i] : []));
+            if (blanks.length) return blanks[Math.min(at - before - 1, blanks.length - 1)];
+            if (from >= 0) return from;
+        }
     }
     return Math.min(Math.max(0, at), list.length - 1);
 }

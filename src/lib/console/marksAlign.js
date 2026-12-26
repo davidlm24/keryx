@@ -6,7 +6,8 @@
 // marks are: { from, url, door: "swap" | "other" | "cuts", dashed: [line],
 // low: [line], match, held, stayed, before } — `dashed` the marks not used yet
 // (a mark the operator touches leaves it, and orange with it), `low` the ones
-// to check ("confira"), `before` the marks there were (Desfazer).
+// to check ("confira"), `before` the marks there were (Desfazer; the page's
+// whole draft, slideDraft.js, which also carries these over its undo and a swap).
 import { mediaIcon, mmss } from "./libraryRows.js";
 import { getYouTubeId } from "../../utils/youtube.js";
 import { MAX_SOUND_S } from "./waveform.js";
@@ -114,15 +115,6 @@ export function swapMarks({ owner, starts, aligned = null, from, to, placing = f
     return { starts: back, aligned: null, owner: { url, kept: back.slice() }, offer };
 }
 
-// One of the page's undo entries, across the same swap: Ctrl+Z puts its marks
-// on the new file, and they are still whose they were. `cut`: the new
-// file's { start, end, endFade }; the one of the file that went is not put
-// (and then saved) on it.
-export function swapEntry(entry, { from, to, cut = null }) {
-    const { starts, aligned, owner } = swapMarks({ ...entry, from, to, placing: Boolean(entry.sug) });
-    return { ...entry, starts, aligned, owner, ...cut };
-}
-
 // The marks that differ between two lists (indexes).
 export function changedMarks(a, b) {
     const out = [];
@@ -136,7 +128,7 @@ export function changedMarks(a, b) {
 }
 
 // Whether the page is still the one an adjustment was started for ({ starts,
-// lineRows, media }; DEZ-122): its result is one time per line of then, so
+// lineRows, media }, lineRows what the lines are, draftShape; DEZ-122): its result is one time per line of then, so
 // with a part inserted, a mark undone or another file it is not put there.
 export const sameRun = (run, now) => run.media === now.media && run.lineRows === now.lineRows && !changedMarks(run.starts, now.starts).length;
 
@@ -151,11 +143,12 @@ export function touchAligned(aligned, lines) {
 }
 
 // The waiting result after a part with no lyrics went in at line `at`:
-// the lines from there on move one down.
+// the lines from there on move one down (`before` is a draft: insertSlide,
+// slideDraft.js).
 export function shiftAligned(aligned, at, by = 1) {
     if (!aligned) return aligned;
     const move = (i) => (i >= at ? i + by : i);
-    return { ...aligned, dashed: aligned.dashed.map(move), low: aligned.low.map(move), before: aligned.before ? [...aligned.before.slice(0, at), ...Array(by).fill(null), ...aligned.before.slice(at)] : aligned.before };
+    return { ...aligned, dashed: aligned.dashed.map(move), low: aligned.low.map(move) };
 }
 
 // The result of audioAlign's mapMarks as it waits on the page (`url`: the
@@ -170,7 +163,7 @@ export function alignedFrom(res, { from, url = "", door, before, now = before })
 // Why the page cannot save yet ("" when it can): the marks brought in are
 // still waiting (LRCLIB's `sug`, a result's `aligned`), an adjustment runs,
 // or the host says no (`blocked`). One rule for every Salvar of the page: the
-// bar's, Ctrl+S and "Todos os slides marcados" (DEZ-126: that one saved the
+// bar's, Ctrl+S and "Tudo marcado" (DEZ-126: that one saved the
 // orange marks nobody had checked).
 export function saveWhy({ sug = null, aligned = null, align = null, blocked = "" } = {}) {
     if (sug) return "Marque o 1º slide com Espaço, ou Pular";

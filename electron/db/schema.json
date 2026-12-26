@@ -2004,6 +2004,17 @@
           "type": "json",
           "list": true
         },
+        "karaoke": {
+          "type": "text",
+          "default": ""
+        },
+        "repeat_starts": {
+          "type": "json",
+          "list": {
+            "of": "value",
+            "again": "list"
+          }
+        },
         "slides": {
           "type": "json",
           "list": {

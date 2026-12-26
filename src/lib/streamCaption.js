@@ -15,9 +15,11 @@ import { bandBackground } from "./outputPrefs.js";
 //   text the slide's text (lyrics keep their line breaks), without the words
 //        an Escola activity still hides, as on the projector (DEZ-330);
 //   ref  the passage's reference for Bible slides, else "".
-export function streamCaption(state) {
-    if (!state || mainLayer(state) !== "content" || state.video || layerHidden(state, "content")) return null;
-    const content = state.content;
+export const streamCaption = (state) => captionOf(streamContent(state));
+
+// The content the stream is showing, or null; its caption.
+export const streamContent = (state) => (!state || mainLayer(state) !== "content" || state.video || layerHidden(state, "content") ? null : state.content);
+export function captionOf(content) {
     const slide = currentSlide(content);
     const raw = classText(slide, revealStep(content)).trim();
     if (!raw) return null;

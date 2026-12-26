@@ -96,7 +96,7 @@ test("\"Só as letras\" is the letters and the music, never the file, its times 
     const song = {
         id: "s", title: "Hino", artist: "Alguém", lyrics: "um\n\ndois", copyright: "©", ccli_number: "7", category: "worship",
         song_key: "G", bpm: 72, chords: "G C", musician_notes: "devagar", lines_per_slide: "2", font_size: "xlarge",
-        audio_url: `${BASE}play.mp3`, playback_mode: "sound", duration: 210, follow_mode: "marks", line_starts: [12, 20], start_at: "3", end_at: "200", end_fade: "3", intro_mode: "title", slide_seconds: 8,
+        audio_url: `${BASE}play.mp3`, playback_mode: "sound", duration: 210, follow_mode: "marks", line_starts: [12, 20], start_at: "3", end_at: "200", end_fade: "3", intro_mode: "title", slide_seconds: 8, karaoke: "2", repeat_starts: [{ of: 12, again: [16] }],
         slides: [{ text: "um", chorded: "[G]um", label: "Estrofe 1", is_chorus: false, start: 12, duration: 8 }, null, { text: "dois", is_chorus: true, start: 20 }],
         theme_id: "t", background: { kind: "image", value: `${BASE}f.jpg` }, is_favorite: true, play_count: 40, last_played_at: "2026-12-20", missing: true,
     };

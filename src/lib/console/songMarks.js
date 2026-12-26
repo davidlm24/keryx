@@ -3,13 +3,14 @@
 // vídeo (MediaEditor.jsx, owner 2026-12-07: the file's window, which saves
 // the marks straight on the song). One rule for both, so a song marked from
 // either reads the same. Pure, tested (songMarks.test.mjs). Console only.
-import { slidesFromLyrics, linesLimit, insertParts, reflowLyrics, sungLines, lineKey } from "../songImport.js";
+import { slidesFromLyrics, linesLimit, insertParts, reflowLyrics, sungLines } from "../songImport.js";
 import { namedRow } from "../songParts.js";
 import { readSaved } from "./songRepeats.js";
-import { fitMarks, startsFromLines, savedMarks, linesFromStarts, slideFirstLines, lineCount, remapMarks, sungKeys } from "./lyricSync.js";
+import { fitMarks, startsFromLines, savedMarks, linesFromStarts, slideFirstLines, lineCount, remapMarks, sungKeys, rowKeys, sameTime } from "./lyricSync.js";
 import { timedSlides, slidesToSave } from "./slideEdit.js";
 import { stripLine, stripNote } from "../chords.js";
 import { songRevision } from "./songRevision.js";
+import { listOf } from "../rowShape.js";
 
 const unCR = (s) => String(s ?? "").replace(/\r\n?/g, "\n");
 const isMark = (v) => Number.isFinite(v);
@@ -21,7 +22,7 @@ const isMark = (v) => Number.isFinite(v);
 // even when an empty part makes them as many.
 export const readsLyrics = (slides, lyrics) => {
     const keys = sungKeys(unCR(lyrics));
-    const rows = (slides || []).flatMap((s) => String(s?.text ?? "").split("\n").map((row) => (row.trim() ? lineKey(row) : `§${s.label || ""}`)));
+    const rows = rowKeys(slides);
     return rows.length === keys.length && rows.every((row, i) => row === keys[i]);
 };
 
@@ -118,7 +119,7 @@ export const linesMarkedOf = (lineStarts, slides) => {
 // The page's props for these slides and marks (the lines, the slides as
 // groups of them, whether a part with no lyrics can be inserted: only when
 // the slides read the lyrics line for line).
-export function syncProps({ title = "", artist = "", slides = [], lineStarts = [], lyrics = "", media = "", duration = null, start = null, end = null, endFade = null, introMode = "" }) {
+export function syncProps({ title = "", artist = "", slides = [], lineStarts = [], lyrics = "", media = "", duration = null, start = null, end = null, endFade = null, introMode = "", karaoke = "", repeats = null }) {
     return {
         title: title || "Música",
         artist: artist || "",
@@ -133,6 +134,8 @@ export function syncProps({ title = "", artist = "", slides = [], lineStarts = [
         endFade,
         start,
         introMode: introMode || "",
+        karaoke: karaoke || "",
+        repeats: listOf(repeats),
     };
 }
 
@@ -142,7 +145,7 @@ export function syncInputFor(song, { duration = null, media = song?.audio_url ||
     return syncProps({
         title: song?.title, artist: song?.artist, slides, lineStarts: lineMarksOf(song), lyrics: unCR(song?.lyrics),
         media, duration: duration || song?.duration || null,
-        start: song?.start_at ?? null, end: song?.end_at ?? null, endFade: song?.end_fade ?? null, introMode: song?.intro_mode || "",
+        start: song?.start_at ?? null, end: song?.end_at ?? null, endFade: song?.end_fade ?? null, introMode: song?.intro_mode || "", karaoke: song?.karaoke, repeats: song?.repeat_starts,
     });
 }
 
@@ -162,7 +165,7 @@ export function secondsAfter(song, saved, base, lyrics) {
 
 // The fields of `extra` (what the page's Aplicar gives back) that are the
 // song's own and go to it as they come.
-const OWN = ["audio_url", "start_at", "end_at", "end_fade", "intro_mode", "playback_mode", "follow_mode", "slide_seconds"];
+const OWN = ["audio_url", "start_at", "end_at", "end_fade", "intro_mode", "playback_mode", "follow_mode", "slide_seconds", "karaoke", "repeat_starts"];
 
 // The song as the page leaves it: its lyrics with the parts and the split
 // (`x`) in, and the slides they make — the saved ones when nothing changed.
@@ -198,6 +201,9 @@ export function marksPatch(song, lineStarts, extra = null, { total = null, byLin
     if (lyrics !== before) patch.lyrics = lyrics;
     if (lines !== linesWas) patch.lines_per_slide = lines;
     for (const k of OWN) if (k in x && x[k] !== undefined) patch[k] = x[k];
+    // The times of repetitions with no slide at theirs go (owner 2026-12-26).
+    const repeats = listOf(patch.repeat_starts ?? song?.repeat_starts);
+    if (repeats.length) patch.repeat_starts = repeats.filter((r) => slides.some((s) => sameTime(s.start, r?.of)));
     return patch;
 }
 

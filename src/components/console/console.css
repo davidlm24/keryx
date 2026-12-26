@@ -2981,6 +2981,11 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 /* 116 px at least: in a 960 × 600 window the controls take two lines, and the
    strip and the whole timeline still fit under them (2026-12-25). */
 .console .sync .sync-stage { position: relative; flex: 1 1 0; min-height: 116px; container-type: size; width: 100%; background: var(--screen-bg); border-radius: var(--radius-control); overflow: hidden; display: flex; align-items: center; justify-content: center; }
+/* With a band over it in a low window the picture gives way, not the timeline. */
+.console .sync .sync-note ~ .sync-stage { min-height: 72px; }
+/* While recording, room for the line of help under the timeline. */
+.console .sync .sync-stage.is-rec { min-height: 96px; }
+.console .sync .sync-note ~ .sync-stage.is-rec { min-height: 52px; }
 .console .sync .sync-stage > video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .console .sync .sync-stage.is-side-by-side > video { width: 50%; border-right: 1px solid var(--line); }
 .console .sync .sync-stage.is-side-by-side > .sync-lyric { font-size: clamp(13px, min(2.6cqw, 12cqh), 30px); max-height: 100%; overflow: auto; overflow-wrap: anywhere; }
@@ -3023,6 +3028,8 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 .console .sync .sync-played { position: absolute; left: 0; top: 0; bottom: 0; background: color-mix(in srgb, var(--fg-1) 5%, transparent); }
 .console .sync .sync-fade { position: absolute; top: 0; bottom: 0; background: linear-gradient(90deg, color-mix(in srgb, var(--danger) 35%, transparent), transparent); }
 .console .sync .sync-after { position: absolute; top: 0; bottom: 0; right: 0; background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--bg-0) 70%, transparent) 0 4px, transparent 4px 8px); }
+/* A stretch with no lyrics (owner 2026-12-26): lighter than what never plays. */
+.console .sync .sync-blank { position: absolute; top: 0; bottom: 0; background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--fg-1) 8%, transparent) 0 4px, transparent 4px 10px); }
 /* Before the Início (2026-11-28, C1 A): the part that never plays on air, hatched. */
 .console .sync .sync-before { position: absolute; top: 0; bottom: 0; left: 0; background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--bg-0) 70%, transparent) 0 4px, transparent 4px 8px); }
 /* A mark is a flag: its number on top, its line down the lane. */
@@ -3033,6 +3040,10 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 .console .sync .sync-mk::after { content: ""; position: absolute; top: -2px; bottom: -2px; left: -6px; right: -18px; }
 .console .sync .sync-mk.is-sel, .console .sync .sync-mk.is-sel > .sync-mk-n { background: var(--fg-1); }
 .console .sync .sync-mk.is-air, .console .sync .sync-mk.is-air > .sync-mk-n { background: var(--air); }
+/* A slide with no words (owner 2026-12-26): a hollow flag; the last one, Depois da letra, has no number. */
+.console .sync .sync-mk.is-blank > .sync-mk-n { background: var(--bg-1); color: var(--fg-1); box-shadow: inset 0 0 0 1.5px var(--fg-2); }
+.console .sync .sync-mk.is-blank.is-sel > .sync-mk-n { box-shadow: inset 0 0 0 1.5px var(--fg-1); }
+.console .sync .sync-mk.is-blank.is-air > .sync-mk-n { box-shadow: inset 0 0 0 1.5px var(--air); }
 /* Line by line (2026-11-10): a line that is not a slide's start is a thin tick; the slide starts keep their numbered marker. */
 .console .sync .sync-mk.is-line { top: 40px; bottom: 28px; background: var(--line-strong); }
 /* The Fim (2026-11-12): a red flag with its time. */
@@ -3103,6 +3114,9 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 .console .sync .sync-tip { position: absolute; top: 4px; margin-left: 30px; transform: translateX(-50%); padding: 1px 6px; border-radius: 4px; font-size: var(--fs-meta); white-space: nowrap; color: var(--fg-1); background: var(--bg-3); box-shadow: inset 0 0 0 1px var(--line-strong); pointer-events: none; z-index: var(--z-screen); }
 .console .sync .sync-lines { display: flex; flex-direction: column; gap: 1px; }
 .console .sync .sync-silent, .console .kx-ln-silent { color: var(--fg-3); font-style: italic; }
+/* On a wash, as the part's name beside it (AA, bundle.css). */
+.console :is(.kx-slide, .onair-card).is-air .kx-ln-silent { color: var(--fg-2); }
+.console :is(.kx-slide, .onair-card).is-prev .kx-ln-silent { color: var(--fg-1); }
 .console .sync .sync-lines > span:not(:first-of-type) { color: var(--fg-3); }
 .console .sync .sync-lab { font-size: var(--fs-meta); color: var(--fg-2); font-weight: 600; }
 .console .sync .sync-div { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-2) 2px; font-size: var(--fs-meta); color: var(--fg-3); font-variant-numeric: tabular-nums; }
@@ -3287,6 +3301,10 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
   .console .sync .sync-crop-h { background: Highlight; }
   .console .sync .sync-mk.is-sug.is-low > .sync-mk-n { background: Canvas; color: CanvasText; outline: 2px dashed CanvasText; outline-offset: -2px; }
   .console .sync .sync-bar > i { background: Highlight; }
+  /* A slide with no words: its flag stays hollow; the hatch is only light, so the stretch keeps its edges. */
+  .console .sync .sync-mk.is-blank > .sync-mk-n { background: Canvas; color: CanvasText; outline: 1px solid CanvasText; outline-offset: -1px; }
+  .console .sync .sync-mk.is-blank.is-air > .sync-mk-n { color: CanvasText; outline: 2px solid Highlight; outline-offset: -2px; }
+  .console .sync .sync-blank { border-inline: 1px dotted CanvasText; }
   /* The screens' alerts in the top bar: their tint is a background, so a Highlight ring; no wave. */
   .console .topbar .tb-alert { outline: 2px solid Highlight; outline-offset: -2px; }
   .console .topbar .tb-alert-act { outline: 1px solid ButtonText; outline-offset: -1px; }

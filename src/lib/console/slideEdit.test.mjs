@@ -162,6 +162,26 @@ test("the song on air saved again keeps the same words on screen (audit 2026-11-
     assert.equal(slideOnAirAfterEdit(old, 0, []), 0);
 });
 
+test("a song saved with a slide with no words on air: no lyrics come back to the screens (owner 2026-12-26)", async () => {
+    const { slideOnAirAfterEdit } = await import("./slideEdit.js");
+    const blank = { text: "", label: "Instrumental" };
+    const [a, b, c, x] = ["a", "b", "c", "x"].map((text) => ({ text }));
+    const old = [a, b, blank, c, blank];
+    // A slide put before it: by its number the words of "b" went up.
+    assert.equal(slideOnAirAfterEdit(old, 2, [x, a, b, blank, c, blank]), 3);
+    assert.equal(slideOnAirAfterEdit(old, 4, [x, a, b, blank, c, blank]), 5);
+    // One taken out before it, or split.
+    assert.equal(slideOnAirAfterEdit(old, 4, [a, c, blank]), 2);
+    assert.equal(slideOnAirAfterEdit([{ text: "a\nb" }, blank, c], 1, [a, b, blank, c]), 2);
+    // Two in a row keep their order; another blank before the one on air.
+    assert.equal(slideOnAirAfterEdit([a, blank, { text: "", label: "Solo" }, b], 2, [x, a, blank, { text: "", label: "Solo" }, b]), 3);
+    assert.equal(slideOnAirAfterEdit(old, 4, [a, blank, b, blank, c, blank]), 5);
+    // The blank itself taken out: the words it came after, at their new place.
+    assert.equal(slideOnAirAfterEdit(old, 2, [x, a, b, c, blank]), 2);
+    // Nothing sung before it.
+    assert.equal(slideOnAirAfterEdit([blank, a], 0, [blank, x, a]), 0);
+});
+
 // The box's own question, "Há alterações neste slide", starts on Continuar
 // editando: Esc there threw the draft away, the one answer it must not give.
 test("Esc on the unsaved question keeps the draft, wherever the focus is (DEZ-018)", () => {
@@ -247,4 +267,31 @@ test("the same with 2 linhas, where the name counted as one of the two, and with
     const one = { lyrics: "A\n[Refrão]\n\nB", lines_per_slide: 1, slides: [{ text: "A" }, { text: "[Refrão]" }, { text: "B" }] };
     assert.deepEqual([0, 1, 2].map((i) => slideToEdit(one, i).text ?? slideToEdit(one, i).refused), ["A", "nolyrics", "B"]);
     assert.deepEqual(editSlide(one, 2, "B nova").patch.slides.map((x) => x.text), ["A", "", "B nova"]);
+});
+
+test("the lines of the slide edited keep their times by their words, never by position (owner 2026-12-26)", () => {
+    const lyrics = "Antes\n\nSanto\nSenhor\nDigno\n\nDepois";
+    const repeats = [{ of: 131.1, again: [139.2, null] }];
+    const s = song({ lyrics, line_starts: [100, 131.1, 134.2, 137, 171], repeat_starts: repeats, karaoke: "1" });
+    const after = (text) => editSlide(s, 1, text).patch;
+    // A line on top: the slide enters when it always did, the others stay with their words.
+    assert.deepEqual(after("Glória\nSanto\nSenhor\nDigno").line_starts, [100, 131.1, null, 134.2, 137, 171]);
+    assert.deepEqual(after("Santo\nGlória\nSenhor\nDigno").line_starts, [100, 131.1, null, 134.2, 137, 171]);
+    // The first line out, the lines in another order, a word corrected.
+    assert.deepEqual(after("Senhor\nDigno").line_starts, [100, 131.1, 137, 171]);
+    assert.deepEqual(after("Santo\nDigno").line_starts, [100, 131.1, 137, 171]);
+    assert.deepEqual(after("Santo\nSenhor meu\nDigno").line_starts, [100, 131.1, 134.2, 137, 171]);
+    assert.deepEqual(after("[G]santo\nSenhor\nDigno").line_starts, [100, 131.1, 134.2, 137, 171]);
+    // Cut in two: the second half enters at its own first line's time.
+    const two = after("Santo\n\nSenhor\nDigno");
+    assert.deepEqual(two.slides.map((x) => x.start), [100, 131.1, 134.2, 171]);
+    for (const text of ["Glória\nSanto\nSenhor\nDigno", "Senhor\nDigno", "Outra coisa", "Santo\n\nSenhor\nDigno"]) {
+        const patch = after(text);
+        assert.equal(patch.slides[1].start, 131.1, text);
+        // The repetitions' times are found by that time: they and the style are not touched.
+        assert.deepEqual(["repeat_starts" in patch, "karaoke" in patch], [false, false]);
+    }
+    // A slide that comes in at its second line keeps coming in then.
+    const late = song({ lyrics, line_starts: [100, null, 134.2, null, 171] });
+    assert.deepEqual(editSlide(late, 1, "Glória\nSanto\nSenhor\nDigno").patch.slides.map((x) => x.start), [100, 134.2, 171]);
 });
