@@ -146,13 +146,16 @@ export function shareOut(draft, count, until, { from = 0, after = null, repeats 
 }
 
 // Where Desfazer puts the gold back: the first slide whose time changed, or the
-// repetition that did. -> { k, again: i | null } | null
-export function firstChange(before, now) {
+// repetition or, in Karaokê (`lines`), the line inside it that did.
+// -> { k, again: i | null, row? } | null
+export function firstChange(before, now, lines = false) {
     const at = (s, d) => (isMark(s?.at) && isMark(d) ? exact(s.at + d) : null);
     for (let k = 0; k < Math.max(before.length, now.length); k++) {
         if ((before[k]?.at ?? null) !== (now[k]?.at ?? null)) return { k, again: null };
         const again = (before[k]?.again || []).findIndex((d, i) => at(before[k], d) !== at(now[k], now[k]?.again[i]));
         if (again >= 0) return { k, again };
+        const row = lines ? (now[k]?.lines || []).findIndex((d, i) => i > 0 && at(before[k], before[k]?.lines[i]) !== at(now[k], d)) : -1;
+        if (row > 0) return { k, again: null, row };
     }
     return null;
 }

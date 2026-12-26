@@ -265,9 +265,10 @@ export function espacoStops(draft, { karaoke = "", repeats = true } = {}) {
     ]);
     return stops.length ? [...stops, { after: true }] : [];
 }
-// The stop after a slide (`again` null) or one of its repetitions.
-export function stopAfter(draft, slide, again = null, opts = {}) {
+// The stop after a slide (`again` null; `row`: after that line of it) or one of
+// its repetitions.
+export function stopAfter(draft, slide, again = null, { row = 0, ...opts } = {}) {
     const stops = espacoStops(draft, opts);
-    const at = stops.findIndex((s) => s.slide === slide && (again === null ? s.row === 0 : s.again === again));
+    const at = stops.findIndex((s) => s.slide === slide && (again === null ? s.row === row : s.again === again));
     return at < 0 ? null : stops[at + 1];
 }

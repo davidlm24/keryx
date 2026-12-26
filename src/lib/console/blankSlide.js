@@ -66,9 +66,10 @@ export const afterWords = (at, { live = false } = {}) => (isMark(at) ? `A letra 
 // On the picture, over a slide with no words.
 export const blankWords = (live) => (live ? "Em branco" : "Em branco: o som continua");
 // The button Gravar while it records: slide `k` next, one of its repetitions
-// (`again`, 0 the 2nd time, of `count` times), or Depois da letra.
-export const recWords = (k, { after = false, again = null, count = 0 } = {}) => (after ? "Gravando · Espaço tira a letra" : `Gravando · slide ${k + 1}${again === null ? "" : ` · vez ${again + 2} de ${count}`}`);
-export const recHelp = ({ after = false, live = false, again = null } = {}) => (after ? `Espaço tira a letra${live ? "" : ", o som continua"} · Esc para` : `Espaço marca${again === null ? "" : ` a ${again + 2}ª vez`} · ↓ pula para o próximo slide · Esc para`);
+// (`again`, 0 the 2nd time, of `count` times), a line inside it (Karaokê: `row`
+// of `rows`; the first one is the slide), or Depois da letra.
+export const recWords = (k, { after = false, again = null, count = 0, row = 0, rows = 0 } = {}) => (after ? "Gravando · Espaço tira a letra" : `Gravando · slide ${k + 1}${again !== null ? ` · vez ${again + 2} de ${count}` : row ? ` · linha ${row + 1} de ${rows}` : ""}`);
+export const recHelp = ({ after = false, live = false, again = null, row = 0 } = {}) => (after ? `Espaço tira a letra${live ? "" : ", o som continua"} · Esc para` : `Espaço marca${again !== null ? ` a ${again + 2}ª vez` : row ? ` a ${row + 1}ª linha` : ""} · ↓ pula para o próximo slide · Esc para`);
 
 // The band once the recording reached its end or the lyrics got a time to
 // leave (`at`). A Fim (`end`) marked to take the lyrics off, as it was the only
