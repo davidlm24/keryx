@@ -16,7 +16,7 @@ test("the badge drops the name while the title is on the screen (462)", () => {
     const asked = [...rule.match(/:has\((.*)\) \.kx-mon-badge/)[1].matchAll(/\.([\w-]+)/g)].map((m) => m[1]);
     assert.deepEqual(asked, ["ks-title", "ks-intro", "kl-title", "kl-v"]);
     const screen = read("src/components/screen/ScreenRenderer.jsx");
-    assert.match(screen, /content\.title && <div className="ks-title"/);
+    assert.match(screen, /content\.title && <div className=\{`ks-title /);
     assert.match(screen, /className="ks-text ks-intro"/);
     assert.match(read("src/components/screen/ActivityView.jsx"), /content\.title && <div className="ks-title"/);
     // A Projeção with a drawing of its own: its Título element, with words in it.
