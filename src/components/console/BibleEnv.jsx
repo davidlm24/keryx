@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { dblSends, dblWord } from "./dblSend";
 import { keryx } from "@/api/keryxClient";
 import Icon from "./Icon";
+import SetlistColumn from "./SetlistColumn";
 import { Panel, PanelGuard, Btn, IconBtn, Seg, Empty, Measure, SrState } from "./kx";
 import { OT_COUNT, BOOK_SIZES, booksFit, booksHeight, numGrid, numSize, pagesOf, pageOf, pageCells, STEP_SIZE } from "@/lib/console/bibleFit";
 import DockView from "./Dock";
@@ -150,7 +151,7 @@ function PageCell({ cell, what, onGo, label = (n) => n }) {
     );
 }
 
-export default function BibleEnv({ steps = false, onQuickRef = null, onAddRow = null, c, media, logoUrl, request, stageRef, apiRef, serviceId, itemsCount, ensureService, onSend, onEnd, dockProps, grid = "medium", setGrid, onChaptersH, onBooksH, onVersesH, booksRoom = 0, readSize = READ_DEFAULT, setReadSize, onSettings }) {
+export default function BibleEnv({ steps = false, onQuickRef = null, onAddRow = null, c, media, logoUrl, request, stageRef, apiRef, serviceId, itemsCount, ensureService, onSend, onEnd, dockProps, grid = "medium", setGrid, onChaptersH, onBooksH, onVersesH, booksRoom = 0, readSize = READ_DEFAULT, setReadSize, onSettings, team = null }) {
     const [mem, setMem] = useState(load);
     const [version, setVersion] = useState(null);
     const [book, setBook] = useState(mem.book || "João");
@@ -310,7 +311,7 @@ export default function BibleEnv({ steps = false, onQuickRef = null, onAddRow = 
     // (useKeepInView; several verses on one slide count as one span).
     const cellsRef = useRef(null);
     const airKey = airHere ? `${book} ${chapter}:${airVerseNums.join(",")}` : "";
-    useKeepInView(readingRef, ".kx-verse.is-air", [airKey, mode]);
+    useKeepInView(readingRef, ".kx-verse.is-air", [airKey, mode, team?.boxKey]);
     // A verse (row or cell) focused with Tab follows the green selection
     // (↑/↓), so Enter acts on the one highlighted.
     const selKey = sel.join(",");
@@ -814,8 +815,9 @@ export default function BibleEnv({ steps = false, onQuickRef = null, onAddRow = 
                 </div>
             </Panel>
         ),
+        // Pedidos e chat opens under the Texto (owner 2026-12-26), never under No ar.
         reading: (
-
+            <SetlistColumn fit={team?.fit} onSize={team?.onSize} pane={team?.pane} panel={(
             <Panel className="bread bible-center" title={mode === "buscar" ? "Buscar na Bíblia" : `${book} ${chapter}`}
                 actions={<>
                     {mode === "ler" && <><IconBtn small name="checks" className="bread-sel" title="Selecionar todos" onClick={() => setSel(verses.map((v) => v.number))} /><IconBtn small name="x" className="bread-sel" title="Limpar a seleção" onClick={() => setSel([])} /></>}
@@ -871,6 +873,7 @@ export default function BibleEnv({ steps = false, onQuickRef = null, onAddRow = 
                     {mode === "comparar" && <BibleCompareView book={book} chapter={chapter} version={version || wanted} sel={sel} onSelect={pick} onSendVersion={sendVersion} onUseVersion={switchVersion} />}
                 </div>
             </Panel>
+            )} />
         ),
         air: (
             <Panel className="bible-air-col" noHead bodyStyle={{ display: "flex", flexDirection: "column" }}>

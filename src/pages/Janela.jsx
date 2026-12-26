@@ -302,6 +302,8 @@ function DetachedPage() {
         // Every page of the window leaves, each through its guard (PanelPage's
         // panel.close); `stay` when one of them stays.
         stackNow: () => stackRef.current,
+        // The pages over the first one leave, each through its guard, then `run`.
+        leaveOver: (run) => winLeaving.start(stackRef.current.slice(1).map((e) => e.key), { run }),
         leaveAll: (asks) => winLeaving.start(stackRef.current.map((e) => e.key), asks),
     };
 
