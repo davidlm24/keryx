@@ -519,6 +519,21 @@ test("part, next inline and its show, notes with the slide's own note", () => {
     assert.equal(oneLine(" a \n\n b "), "a / b");
 });
 
+test("a blank slide: the Palco's Próximo says the part's name, and so do the slide and its chip (owner 2026-12-26)", () => {
+    const live = applyOp(emptyState(T0), "content.show", { kind: "lyrics", title: "Canção", slides: [{ text: "a\nb", label: "Refrão" }, { text: "", label: "Instrumental" }, { text: "c" }] }, T0);
+    const next = normalizeElement({ type: "next", inline: true, props: { show: "text" } });
+    const before = layoutContext({ live, now: T0 });
+    assert.equal(elementText(next, before), "Instrumental");
+    assert.equal(elementHasContent(next, before), true, "the bar is drawn");
+    assert.equal(elementText(normalizeElement({ type: "next", props: { show: "page" } }), before), "");
+    const on = layoutContext({ live: applyOp(live, "content.goTo", { index: 1 }, T0 + 1), now: T0 + 1 });
+    assert.equal(elementText(normalizeElement({ type: "part" }), on), "Instrumental");
+    assert.equal(elementText(next, on), "c");
+    // A song that begins with one: in the introduction it is the Próximo.
+    const begins = applyOp(emptyState(T0), "content.show", { kind: "lyrics", title: "Canção", slides: [{ text: "", label: "Introdução" }, { text: "a" }], introMode: "blank" }, T0);
+    assert.equal(elementText(next, layoutContext({ live: begins, now: T0 })), "Introdução");
+});
+
 test("a presentation: the part counts pages, the labels change, Próximo shows the page or not", () => {
     const live = applyOp(emptyState(T0), "content.show", { kind: "presentation", title: "Slides", slides: [{ image_url: "/p1.png" }, { image_url: "/p2.png" }] }, T0);
     const ctx = layoutContext({ live, now: T0 });
