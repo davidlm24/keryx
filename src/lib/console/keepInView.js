@@ -28,6 +28,11 @@ export function keepInView(view, item, { next = null, prev = null, pad = 4 } = {
     return Math.abs(target - view.scroll) < 1 ? null : target;
 }
 
+// The cards among what matched: the No ar tag inside a card has the card's own
+// class, and taken for the last card it measured the tag, not the card's end,
+// and found no next card (2026-12-26: the row on air was left cut at the edge).
+export const outermost = (els) => els.filter((el) => !els.some((o) => o !== el && o.contains(el)));
+
 // A pointer press may become the first half of a double click. Let that
 // gesture finish on the row it started on instead of moving rows underneath
 // it during React's following commit (audit 2026-11-28, HEUR-008).
