@@ -11,6 +11,7 @@ import { mediaIcon } from "@/lib/console/libraryRows";
 import { mediaFromYouTube } from "@/lib/mediaImport";
 import { youtubeRow, repeatQuestion } from "@/lib/mediaRepeats";
 import { stageDragProps } from "./dragGhost";
+import { staysAtEnd } from "@/lib/console/pinnedList";
 import { youtubeTitle } from "@/lib/console/youtubeTitle";
 import { pedidosOf, isPedido, isDone, sentTime, songOfPedido, mediaOfPedido, pedidoThumb, pedidoMediaTag, pedidoMediaWarn, pedidoBy, operatorPedido, pickRows, PICK_TABS, pedidoItem, PEDIDO_MAX, withPedido, pedidoYouTube, isGerar, gerarClosed, gerarNotMusic, gerarGlyph, gerarEventLabel } from "@/lib/console/pedidos";
 
@@ -256,27 +257,33 @@ function PedidoPic({ url, glyph }) {
     return <img className="ped-c-thumb" src={url} alt="" loading="lazy" draggable={false} onError={() => setFailed(url)} />;
 }
 
-// The list keeps its newest row in view as rows come in (unless the
-// operator scrolled up). -> the list's ref.
+// The list keeps its newest row in view as rows come in and as its box
+// changes (the pane's splitter, a line over the field), unless the operator
+// scrolled up (pinnedList.js). -> the list's ref; the element is kept as
+// state, for Novo pedido takes the list off and brings another.
 export function usePinnedList(count) {
-    const listRef = useRef(null);
-    const atEnd = useRef(true);
+    const [el, setEl] = useState(null);
+    const at = useRef({ end: true, top: 0 });
     useLayoutEffect(() => {
-        const el = listRef.current;
-        if (el && atEnd.current) el.scrollTop = el.scrollHeight;
-    }, [count]);
-    useEffect(() => {
-        const el = listRef.current;
         if (!el) return undefined;
-        const on = () => { atEnd.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24; };
+        at.current = { end: true, top: 0 };
+        const on = () => {
+            const end = staysAtEnd(at.current.end, at.current.top, { top: el.scrollTop, client: el.clientHeight, height: el.scrollHeight });
+            at.current = { end, top: el.scrollTop };
+        };
         el.addEventListener("scroll", on, { passive: true });
-        // The box changed (the pane's splitter, a line over the field).
-        const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => { if (atEnd.current) el.scrollTop = el.scrollHeight; });
+        const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => pinTo(el, at.current));
         ro?.observe(el);
         return () => { el.removeEventListener("scroll", on); ro?.disconnect(); };
-    }, [count > 0]); // eslint-disable-line react-hooks/exhaustive-deps
-    return listRef;
+    }, [el]);
+    useLayoutEffect(() => { if (el) pinTo(el, at.current); }, [el, count]);
+    return setEl;
 }
+const pinTo = (el, at) => {
+    if (!at.end) return;
+    el.scrollTop = el.scrollHeight;
+    at.top = el.scrollTop;
+};
 
 // Excluir… (asks first) and Adicionar à Mídia, for both tabs.
 export function useMessageTools(c, data) {
