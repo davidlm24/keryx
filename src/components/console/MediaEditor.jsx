@@ -15,6 +15,7 @@ import { mediaCategoryOf, managedMediaCategories } from "@/lib/console/mediaCate
 import { mediaInfoPatch, cleanSourceUrl, TITLE_MAX, DESCRIPTION_MAX } from "@/lib/console/mediaInfo";
 import { songsUsing } from "@/lib/console/songPick";
 import { syncInputFor, marksRevision } from "@/lib/console/songMarks";
+import { overLyricsWords } from "@/lib/console/slideText";
 import TakesList from "./MediaTakes";
 import { canHaveTakes, takesSummary, filesOfMedia } from "@/lib/console/mediaTakes";
 import { songRevision, saveSongOver } from "@/lib/console/songRevision";
@@ -156,12 +157,13 @@ function FileEditor({ c, row: initialRow, media, songs, wanted, onClose, escRef,
         setRev((r) => r + 1);
     }, [songRev, active]); // eslint-disable-line react-hooks/exhaustive-deps
 
-    // Another lyric in the window (or none). The cut made here stays; a file
+    // Another lyric in the window (or none). The cut made here stays, still
+    // as set here (`cameEnd`, SyncView); a file
     // with no cut takes the one the song had.
     const swapTo = async (nextId, keepOld = false) => {
         const now = pageNow();
         if (song && now.marksDirty && !(await ask({ title: "Trocar a letra?", text: `As marcas de "${song.title || "Música"}" mudadas aqui ainda não foram salvas e se perdem.`, ok: "Trocar", danger: true }))) return;
-        let cut = peek.current ? { start: now.start ?? null, end: now.end ?? null, endFade: now.endFade ?? null } : cut0;
+        let cut = peek.current ? { start: now.start ?? null, end: now.end ?? null, endFade: now.endFade ?? null, cameEnd: now.cameEnd } : cut0;
         const next = nextId ? songs.find((s) => same(s.id, nextId)) || null : null;
         if (next && cut.start === null && cut.end === null) {
             const had = cutFor({ ...row, start_at: null, end_at: null, end_fade: null }, next);
@@ -218,7 +220,7 @@ function FileEditor({ c, row: initialRow, media, songs, wanted, onClose, escRef,
                 opened: input?.rev,
                 rev: marksRevision,
                 read: async () => (song ? keryx.entities.Song.get(song.id) : null),
-                overwrite: (fresh) => ask({ title: "A música mudou em outro lugar", text: `"${fresh.title || "Música"}" foi salva em outra janela ou computador depois que você abriu esta. Salvar as marcas daqui por cima?`, ok: "Salvar por cima", danger: true }),
+                overwrite: (fresh) => ask({ title: "A música mudou em outro lugar", text: extra?.lyrics !== undefined && fresh.lyrics !== input.song.lyrics ? overLyricsWords(fresh.title) : `"${fresh.title || "Música"}" foi salva em outra janela ou computador depois que você abriu esta. Salvar as marcas daqui por cima?`, ok: "Salvar por cima", danger: true }),
                 changes: changesOver,
                 write: (rows) => keryx.entities.Media.saveTimeline(rows),
             });
@@ -275,7 +277,7 @@ function FileEditor({ c, row: initialRow, media, songs, wanted, onClose, escRef,
             </div>
         ),
     };
-    const props = input ? { ...input.props, start: cut0.start, end: cut0.end, endFade: cut0.endFade } : { mediaOnly: true, title: row.title || "Arquivo", media: row.file_url, duration: row.duration || null, start: cut0.start, end: cut0.end, endFade: cut0.endFade };
+    const props = input ? { ...input.props, start: cut0.start, end: cut0.end, endFade: cut0.endFade, cameEnd: cut0.cameEnd } : { mediaOnly: true, title: row.title || "Arquivo", media: row.file_url, duration: row.duration || null, start: cut0.start, end: cut0.end, endFade: cut0.endFade, cameEnd: cut0.cameEnd };
     return (
         <>
             <SyncView key={`${linkId || "none"}:${rev}`} host={host} {...props} onApply={save} onClose={onClose} escRef={inner} active={active && !picking} say={c.say} />

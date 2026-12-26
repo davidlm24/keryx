@@ -129,6 +129,7 @@ export function syncProps({ title = "", artist = "", slides = [], lineStarts = [
         lines: slides.flatMap((x) => String(x.text || "").split("\n").map((text) => ({ text, label: x.label || "" }))),
         groups: slideFirstLines(slides).map((first, k) => ({ first, label: slides[k].label || "" })),
         starts: fitMarks(lineStarts, lineCount(slides)),
+        lyrics,
         canInsert: readsLyrics(slides, lyrics),
         end,
         endFade,
@@ -169,9 +170,12 @@ const OWN = ["audio_url", "start_at", "end_at", "end_fade", "intro_mode", "playb
 
 // The song as the page leaves it: its lyrics with the parts and the split
 // (`x`) in, and the slides they make — the saved ones when nothing changed.
+// `x.lyrics`: the slides were changed there (slideText.js), so they are the
+// whole lyrics, a stanza a slide.
 function shape(song, x, remake = false) {
     const before = unCR(song?.lyrics);
     const linesWas = linesLimit(song?.lines_per_slide);
+    if (typeof x.lyrics === "string") return { before, linesWas, saved: songBase(song), lyrics: x.lyrics, lines: 0, rebuilt: true, base: slidesFromLyrics(x.lyrics, { chorded: true }) };
     let lyrics = before;
     let lines = linesWas;
     if (x.parts?.length) lyrics = insertParts(lyrics, x.parts);
@@ -191,7 +195,7 @@ function shape(song, x, remake = false) {
 export function marksPatch(song, lineStarts, extra = null, { total = null, byLine = false } = {}) {
     const x = extra || {};
     const { before, linesWas, saved, lyrics, lines, base, rebuilt } = shape(song, x, byLine);
-    const apart = !byLine && rebuilt && !readsLyrics(saved, before);
+    const apart = !byLine && rebuilt && typeof x.lyrics !== "string" && !readsLyrics(saved, before);
     const marks = fitMarks(apart ? rowsToLines(saved, before, lineStarts) : lineStarts, lineCount(base));
     // Por tempo: each slide's own duration stays with its first line.
     const followMode = x.follow_mode ?? song?.follow_mode;
@@ -216,7 +220,8 @@ export function marksPatch(song, lineStarts, extra = null, { total = null, byLin
 export function marksOver(opened, fresh, marks, extra = null) {
     const x = extra || {};
     const texts = (song) => JSON.stringify([unCR(song?.lyrics), linesLimit(song?.lines_per_slide), songBase(song).map((s) => s.text)]);
-    if (texts(opened) === texts(fresh)) return { marks, extra: x, byLine: false };
+    // Its own lyrics go whole, with the marks on their lines (asked before: slideText.js overLyricsWords).
+    if (typeof x.lyrics === "string" || texts(opened) === texts(fresh)) return { marks, extra: x, byLine: false };
     const was = shape(opened, x);
     const reads = readsLyrics(was.saved, was.before);
     const lined = (slides, lyrics, byRow) => (reads ? byRow : rowsToLines(slides, lyrics, byRow));

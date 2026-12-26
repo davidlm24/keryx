@@ -11,7 +11,7 @@ const g = (...tabs) => group(tabs);
 // columns band, the default, has its own test below.
 const W = { onairSpan: "window", stack: false };
 // The console of the 2026-10-13 audit: Biblioteca | Slides | Programa over
-// Prévia · Painel | Camadas, Temas and the Setlist, and under all of them,
+// Prévia · Ferramentas | Camadas, Temas and the Setlist, and under all of them,
 // edge to edge, the No ar strip (2026-10-14).
 const fourColumns = () => split("col", [split("row", [
     g("lib"), g("slides"),
@@ -282,7 +282,7 @@ test("fitting: what does not fit side by side becomes tabs, the dock itself unch
     assert.deepEqual(wide.children.map((c) => c.size), [260, 300, 1010, 320]);
     assert.equal(JSON.stringify(wide).includes('"collapsed"'), false);
     // 1200 px: the side columns give way to their minimums; the centre is
-    // too narrow for the Prévia and the Painel side by side.
+    // too narrow for the Prévia and the Ferramentas panel side by side.
     const mid = fitDock(d, 1200, 700).children[0].frame;
     assert.deepEqual(mid.children.map((c) => Math.round(c.size)), [260, 300, 320, 302]);
     const bottom = mid.children[2].frame.children[1];
@@ -622,7 +622,7 @@ test("Ver's module switches over the tray: off goes to the tray, on comes back t
     assert.deepEqual(trayFlags(off, ids), { lib: false, slides: false, camadas: true });
     assert.deepEqual(applyTrayFlags(off, {}, ids), d, "back over the Setlist");
     assert.equal(applyTrayFlags(d, { lib: false }, ids), d, "nothing changed: the same dock");
-    // A module outside the switches passed (here the Painel) keeps its tray.
+    // A module outside the switches passed (here the Ferramentas panel) keeps its tray.
     const abas = hideModule(d, "abas");
     assert.deepEqual(applyTrayFlags(abas, {}, ids).hidden, ["abas"]);
 });
@@ -924,7 +924,7 @@ test("a panel in a window of its own (fitDock's away): no room, its place kept, 
     // Coming back eases (same shape, another motion), as the No ar strip does.
     assert.equal(easesBetween(dockMotion(plain), dockMotion(f)), true);
     // Its minimum no longer counts where it was.
-    assert.equal(minSize(nodeAt(d.tree, [0, 0]), true, { playerDocked: true, away: new Set(["lib", "slides"]) }, false), MODULES.previa.minW + MODULES.abas.minW + GUTTER, "the centre alone: the Prévia beside the Painel");
+    assert.equal(minSize(nodeAt(d.tree, [0, 0]), true, { playerDocked: true, away: new Set(["lib", "slides"]) }, false), MODULES.previa.minW + MODULES.abas.minW + GUTTER, "the centre alone: the Prévia beside the Ferramentas panel");
 });
 
 test("bibleStepped: a short default column shows the three grids as one, in steps", () => {
@@ -981,14 +981,14 @@ test("the idle player's strip: the Programa's column gives 36 px to the band, it
     assert.equal(idlePlayerIn(fitDock(apart, 1228, 722, { playerIdle: true })), false);
 });
 
-test("a big monitor stacks the centre: the Programa over a Prévia of its size, the Painel in a column (J6 = B)", () => {
+test("a big monitor stacks the centre: the Programa over a Prévia of its size, the Ferramentas panel in a column (J6 = B)", () => {
     // A maximized window on a 1920 × 1080 monitor: the console's grid 1908 × 942.
     const d = fromArrangement({}, { width: 1908, height: 942 });
     assert.equal(bandOf(d.tree, "onair"), "columns", "the strip keeps its band beside the Setlist");
     const over = d.tree.children[0].children[0];
     assert.deepEqual(leaves(over), ["lib", "slides", "programa", "previa", "abas"]);
-    // 1908 − 326 − 266 − 306 = 1010 for the centre and the Painel; two 16:9 screens and the
-    // player fit (942 − 6 − 72) · 16/9 / 2 = 768 wide; the Painel's 300 + 6 leave 704.
+    // 1908 − 326 − 266 − 306 = 1010 for the centre and the Ferramentas panel; two 16:9 screens and the
+    // player fit (942 − 6 − 72) · 16/9 / 2 = 768 wide; the Ferramentas panel's 300 + 6 leave 704.
     assert.deepEqual(over.sizes, [260, 300, 704, null]);
     assert.deepEqual(over.children[2], split("col", [g("programa"), g("previa")], [Math.round((704 * 9) / 16) + PLAYER_SLOT, null]));
     assert.deepEqual(over.children[3], g("abas"));
@@ -1001,7 +1001,7 @@ test("a big monitor stacks the centre: the Programa over a Prévia of its size, 
     const air = centre(fitDock(d, 1908, 942, { locked: { onair: 112 } }));
     assert.equal(air.children[0].size, quiet.children[0].size);
     assert.ok(air.children[1].size < quiet.children[1].size);
-    // A wider monitor: the screens stop at what the height fits; the Painel takes the rest.
+    // A wider monitor: the screens stop at what the height fits; the Ferramentas panel takes the rest.
     const big = fromArrangement({}, { width: 2548, height: 1300 }).tree.children[0].children[0];
     assert.equal(big.sizes[2], Math.floor(((1300 - GUTTER - PLAYER_SLOT) * 16) / 9 / 2));
     // Under STACK_W (a 1600 or 1680 monitor) the four columns stay.

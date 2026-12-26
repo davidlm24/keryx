@@ -220,7 +220,7 @@ function MediaBody({ m, songs, job, acts, state, marked, picking, className, dbl
 const NONE = [];
 const NO_OPEN = {};
 // The Biblioteca is songs and media only (owner 2026-11-09): the avisos and
-// the Aviso rápido live in Painel › Avisos (AvisosTab.jsx).
+// the Aviso rápido live in Ferramentas › Avisos (AvisosTab.jsx).
 export default function Library({ c, data, tab, setTab, tabs, onPrepare, onGo, onAddSong, onLyricsWeb, onEditSong, onEditMedia = null, onAddStage = null, onOpenMedia, dupIds = null, onDuplicates, songLine = {}, picking, setPicking, askText = null, addSlot = null, folders: fold = null }) {
     // A Mídia row the Setlist takes (never a PowerPoint: it cannot go on air).
     const canAdd = (m) => Boolean(onAddStage) && !m.missing && !m.syncing && m.type !== "powerpoint";

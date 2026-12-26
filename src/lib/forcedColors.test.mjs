@@ -75,6 +75,12 @@ test("the on-air, Prévia and next states keep a cue under a contrast theme", ()
     assert.match(ruleFor(console, /\.is-on, \.is-sel, \.is-selected/), /outline:\s*2px solid Highlight/, "chosen / pressed");
 });
 
+test("Marcar os tempos › Dividir draws one cut line, not one over each row", () => {
+    const [console] = forcedBlocks(read(CONSOLE));
+    assert.match(ruleFor(console, /\.sync-cutter > span$/), /border-top-color:\s*Canvas\b/);
+    assert.match(ruleFor(console, /\.sync-cutter > \.is-cut$/), /border-top-color:\s*Highlight\b/);
+});
+
 test("the controls that are fills or shadows get system-colour boundaries", () => {
     const [bundle] = forcedBlocks(read(BUNDLE));
     const [console] = forcedBlocks(read(CONSOLE));
@@ -92,6 +98,18 @@ test("the controls that are fills or shadows get system-colour boundaries", () =
     assert.match(ruleFor(bundle, /\.kx-toast, \.kx-win/), /outline:\s*1px solid CanvasText/, "floating, they lose their shadow: an edge");
     assert.match(ruleFor(console, /:not\(\.kx-switch, :focus-visible\)/), /outline:\s*2px solid Highlight/, "a switch is not ringed as chosen");
     assert.match(ruleFor(console, /select, textarea, input/), /border:\s*1px solid FieldText/);
+});
+
+// A rule of the block loses to a longer selector outside it, contrast theme or
+// not: the "novidade" dot of Pedidos e chat's tabs came out in the background's colour.
+test("every tab's dot keeps a colour of the system, by the selector that paints it", () => {
+    const css = read(CONSOLE);
+    const [block] = forcedBlocks(css);
+    const dots = (text) => rules(text).filter(([s, d]) => /\.kx-tc-dot$/.test(s) && /background:/.test(d)).flatMap(([s]) => s.split(/,\s*(?=\.console)/));
+    const forced = dots(block);
+    const painted = dots(css.replace(block, ""));
+    assert.ok(painted.length >= 3);
+    for (const s of painted) assert.ok(forced.includes(s), `${s} in the forced-colours block`);
 });
 
 test("what the congregation sees never takes the contrast theme", () => {

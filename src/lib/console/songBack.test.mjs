@@ -190,6 +190,15 @@ test("in the Prévia it stays what came back: the lists do not turn it into a ne
     assert.equal(send(emptyState(T), saved, T + 20_000).audio.playback.position, 40);
 });
 
+test("a last slide with no words and no time: the sound comes back at the last words", () => {
+    const quiet = { ...A, slides: [...A.slides.map((s) => ({ ...s })), { text: "", label: "Instrumental" }] };
+    const on = send(emptyState(T), stageFromSong(quiet), T);
+    const kept = lastFromEnd(on, applyOp(on, "clear", {}, T + 9000));
+    const last = A.slides.findLast((s) => s.start > 0).start;
+    const back = send(emptyState(T), withItsSound(stageAt(kept, quiet.slides.length - 1), { songs: [quiet] }), T + 20_000);
+    assert.equal(back.audio.playback.position, last);
+});
+
 test("every way into the Prévia or the screens passes here (useConsole.js)", () => {
     const hook = readFileSync(new URL("../../components/console/useConsole.js", import.meta.url), "utf8");
     assert.equal(hook.split("withItsSound(stage, library.current)").length - 1, 2, "setPrev and send");

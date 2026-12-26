@@ -1,5 +1,5 @@
 // Timers prontos (2026-10-12, as SPresenter's 5/10/15/30/60 min): the times
-// the Ferramentas offer in one click, the ones the church keeps (TimerPreset
+// the Ferramentas panel offers in one click, the ones the church keeps (TimerPreset
 // rows) beside the five that always come. A click prepares the timer, a
 // double click sends it, as everywhere in the console. Pure: no I/O.
 

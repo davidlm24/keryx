@@ -89,6 +89,62 @@ test("followStarts: an unmarked slide takes its share of the gap it sits in", ()
     assert.deepEqual(followStarts([{}, {}]), [null, null], "no marks: none");
 });
 
+test("followStarts: a last slide with no words and no time waits for the end of the sound (owner 2026-12-26)", () => {
+    const sung = (start) => ({ text: "a", start });
+    const blank = { text: "", label: "Instrumental" };
+    // By estimate it took the lyrics off while they were still sung.
+    assert.deepEqual(followStarts([sung(0), sung(10), blank], { length: 40 }), [0, 10, null]);
+    // The slides before it share what is left as if it were not there.
+    assert.deepEqual(followStarts([sung(0), sung(10), sung(), sung(), blank], { length: 40 }), [0, 10, 20, 30, null]);
+    assert.deepEqual(followStarts([sung(0), sung(10), sung(), blank, blank]), [0, 10, 20, null, null]);
+    // With a time, or in the middle, or Por tempo, it is a slide like the others.
+    assert.deepEqual(followStarts([sung(0), sung(), { ...blank, start: 30 }]), [0, 15, 30]);
+    assert.deepEqual(followStarts([sung(0), blank, sung(20)]), [0, 10, 20]);
+    assert.deepEqual(followStarts([sung(), blank], { each: 8 }), [0, 8]);
+    assert.deepEqual(followStarts([blank, { ...blank, start: 4 }]), [0, 4], "nothing but parts: as before");
+});
+
+test("on air: a last slide with no time shown by hand stays, and never comes by itself (owner 2026-12-26)", () => {
+    const S = 1000;
+    const slides = withFollowStarts([{ text: "a", start: 0 }, { text: "b", start: 10 }, { text: "", label: "Instrumental" }], { source: "clock", length: 60 });
+    let s = applyOp(emptyState(0), "content.show", { title: "x", slides, follow: { source: "clock" } }, 0);
+    s = applyOp(s, "content.follow", { action: "start" }, 0);
+    assert.equal(followIndex(s, 55 * S), 1, "the last words stay to the end");
+    s = applyOp(s, "content.goTo", { index: 2 }, 56 * S);
+    assert.equal(s.content.index, 2);
+    assert.equal(followIndex(s, 57 * S), null, "the letra automática does not put the words back");
+    s = applyOp(s, "content.goTo", { index: 1 }, 58 * S);
+    assert.equal(followIndex(s, 59 * S), 1);
+});
+
+test("on air: a last slide with no time shown by hand gives way when the music goes back", () => {
+    const S = 1000;
+    const url = "/media/a.mp3";
+    const slides = [{ text: "a", start: 5 }, { text: "b", start: 20 }, { text: "c", start: 40 }, { text: "", label: "Instrumental" }];
+    const at = (t) => {
+        let s = applyOp(emptyState(0), "audio.show", { url }, 0);
+        s = applyOp(s, "content.show", { title: "x", slides, follow: { source: "audio", url } }, 0);
+        return applyOp(s, "content.goTo", { index: 3 }, t * S);
+    };
+    // After the last words: it stays to the end; sung again from the start, the lyrics come back.
+    let s = at(45);
+    assert.equal(followIndex(s, 59 * S), null);
+    s = applyOp(s, "transport", { layer: "audio", action: "seek", time: 0 }, 60 * S);
+    assert.equal(followIndex(s, 61 * S), -1, "the introduction");
+    assert.equal(followIndex(s, 66 * S), 0);
+    assert.equal(followIndex(s, 81 * S), 1);
+    // Shown in the middle of the song it holds from there on, and only there.
+    s = at(25);
+    assert.equal(followIndex(s, 26 * S), null, "not put back at once");
+    assert.equal(followIndex(s, 45 * S), null);
+    s = applyOp(s, "transport", { layer: "audio", action: "seek", time: 6 }, 50 * S);
+    assert.equal(followIndex(s, 51 * S), 0);
+    // Put on air already there (Voltar), it has no second of its own: the last words' on.
+    const back = applyOp(applyOp(emptyState(0), "audio.show", { url }, 0), "content.show", { title: "x", index: 3, slides, follow: { source: "audio", url } }, 0);
+    assert.equal(followIndex(back, 6 * S), 0);
+    assert.equal(followIndex(back, 41 * S), null);
+});
+
 test("on air: the follow walks the unmarked slides and starts from one without going back (Rodada P7 bugs)", () => {
     const S = 1000;
     const slides = withFollowStarts([{ text: "a", start: 0 }, { text: "b" }, { text: "c" }, { text: "d", start: 30 }], { source: "clock" });

@@ -883,9 +883,12 @@ const OPS = {
         const i = clampIndex(index, was.slides.length);
         const wantIntro = Boolean(auto && intro) && i === 0 && was.introMode !== "slide";
         if (i === was.index && Boolean(was.intro) === wantIntro) return null;
-        const current = withIntro(was, wantIntro);
+        let current = withIntro(was, wantIntro);
         const f = current.follow;
         if (auto || !f || f.paused) return { content: { ...current, index: i } };
+        // One with no second of its own (a last slide with no words): `held`,
+        // the slide the music is on, from where it stays (followIndex).
+        if (!Number.isFinite(current.slides[i]?.start)) current = { ...current, held: slideAtTime(current.slides, (followPosition(s, now) ?? Infinity) + (f.offset || 0)) };
         if (f.url) {
             const media = seekToSlide(s, f, current.slides[i], now);
             return { content: { ...current, index: i, follow: f.offset ? { ...f, offset: 0 } : f }, ...(media || {}) };
@@ -1441,6 +1444,9 @@ export function followIndex(state, now) {
     if (pos === null) return c.intro ? 0 : null;
     const t = pos + (f.offset || 0);
     const i = slideAtTime(c.slides, t);
+    // A last slide with no words and no time, shown by hand: it stays, until
+    // the music goes back before where it was shown (else before the last words).
+    if (c.index > i && !Number.isFinite(c.slides[c.index]?.start) && i >= (c.held ?? slideAtTime(c.slides, Infinity))) return null;
     if (i >= 0) return i;
     return introAt(c.slides, f, 0, t, c.introMode) ? -1 : null;
 }
@@ -1465,7 +1471,7 @@ export function slideProgress(state, now) {
     const index = intro ? -1 : Math.min(Math.max(0, c.index || 0), c.slides.length - 1);
     const start = intro ? c.starts?.at || 0 : c.slides[index]?.start;
     if (!Number.isFinite(start)) return null;
-    const last = !intro && index === c.slides.length - 1;
+    const last = !intro && !Number.isFinite(c.slides[index + 1]?.start);
     const end = last ? (Number.isFinite(c.ends?.at) ? c.ends.at : NaN) : c.slides[index + 1]?.start;
     if (!Number.isFinite(end)) return last ? { index, intro, frac: 1, left: null, warn: false } : null;
     if (end <= start) return null;

@@ -51,6 +51,9 @@
 .console .topbar .tb-notice-t { flex: 1; min-width: 0; display: flex; white-space: pre; }
 .console .topbar .tb-notice-t > span { flex-shrink: 99999; min-width: min(55%, 110px); overflow: hidden; text-overflow: ellipsis; } /* it gives way first (all of it: a pixel less would cut the other), and who asked always shows */
 .console .topbar .tb-notice-t > .tb-notice-w { flex-shrink: 1; min-width: 0; }
+.console .topbar .tb-notice-t > .tb-notice-w.is-count { flex: none; } /* only the count: whole, "+2" in a narrow bar (below) */
+.console .topbar .tb-notice-w > i { font-style: normal; }
+.console .topbar .tb-notice-w > .tb-notice-more { display: none; }
 .console .topbar .kx-btn.tb-notice-act { flex: none; margin-right: calc(var(--space-1) - var(--space-3)); height: var(--control-sm); border-radius: var(--radius-round); font-weight: 600; }
 /* The important toast's ring (kx-toast-wave), 2 px sooner: the notice is as tall as the search, 32 px in a bar of 40. */
 .console .topbar .tb-notice-wave { position: absolute; inset: 0; border-radius: inherit; outline: 2px solid var(--brand); outline-offset: -1px; opacity: 0; pointer-events: none; animation: tb-notice-wave calc(var(--dur-fold) * 9) ease-out 3 both; }
@@ -90,12 +93,16 @@
 .console .topbar .tb-clock { font-size: var(--fs-ui); font-weight: 500; color: var(--fg-2); font-variant-numeric: tabular-nums; padding: 0 var(--space-1); }
 /* The bell: a red dot while something is unread. */
 .console .topbar .tb-bell { position: relative; display: inline-flex; flex: none; }
-.console .topbar .tb-bell-dot.tb-new-dot { background: var(--brand); }
 .console .ver-new-dot { display: inline-block; width: 6px; height: 6px; border-radius: var(--radius-round); background: var(--brand); }
 /* A red one: something needs you (Ferramentas › Conexões › GERAR, D4 = A). */
 .console .ver-new-dot.is-danger { background: var(--danger); }
 .console .topbar .tb-bell-dot { position: absolute; top: 1px; right: 1px; width: 8px; height: 8px; border-radius: 50%; background: var(--danger); box-shadow: 0 0 0 2px var(--bg-0); pointer-events: none; }
 .console .topbar .tb-outs-l { font-variant-numeric: tabular-nums; }
+/* Pedidos e chat (TopBar TeamBalloon, owner 2026-12-26): the number of what was
+   not seen, inside the button's 32 px (the bar cuts what passes its 40), and
+   the notice's own ring while a new one shows. */
+.console .topbar .tb-team { position: relative; display: inline-flex; flex: none; border-radius: var(--radius-round); }
+.console .topbar .tb-team-n { position: absolute; top: 0; right: 0; min-width: 16px; height: 16px; box-sizing: border-box; padding: 0 var(--space-1); border-radius: var(--radius-round); background: var(--brand); color: var(--on-brand); font-size: var(--fs-meta); font-weight: 700; line-height: 16px; text-align: center; font-variant-numeric: tabular-nums; pointer-events: none; }
 /* The sync's cloud (TopBar): a dot in the state's colour on its corner. */
 .console .topbar .tb-sync { position: relative; display: inline-flex; flex: none; }
 .console .topbar .tb-sync-dot { position: absolute; right: 4px; bottom: 5px; width: 7px; height: 7px; border-radius: 50%; background: var(--fg-3); box-shadow: 0 0 0 2px var(--bg-0); pointer-events: none; }
@@ -125,6 +132,8 @@
 @media (prefers-reduced-motion: reduce) { .console .topbar .tb-alert-wave { display: none; } }
 /* Narrow: the glyph and the button stay, the title goes to the tooltip. */
 @container topbar (max-width: 1080px) { .console .topbar .tb-alert-t { display: none; } }
+/* Two at once, sooner: with the balloon beside them they left the search no room (2026-12-26). */
+@container topbar (max-width: 1500px) { .console .topbar .tb-r:has(> .tb-alert ~ .tb-alert) .tb-alert-t { display: none; } }
 @media (prefers-reduced-motion: reduce) { .console .topbar .tb-sync-dot.is-busy::after { display: none; } }
 /* The cloud's summary (SyncPop.jsx, board 6 of the Drive direto mockup). */
 .console .sync-pop { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-3); }
@@ -195,6 +204,8 @@
     .console .topbar .tb-search { width: 32px; max-width: 32px; padding: 0; justify-content: center; }
     .console .topbar .tb-find { width: 32px; max-width: 32px; }
     .console .topbar .tb-find:has(> .tb-notice) { width: 100%; max-width: 320px; } /* a glyph's room holds no name */
+    .console .topbar .tb-notice-w.is-count > i { display: none; }
+    .console .topbar .tb-notice-w.is-count > .tb-notice-more { display: inline; }
     .console .topbar .tb-search input, .console .topbar .tb-search .tb-search-ph, .console .topbar .tb-search kbd { display: none; }
     .console .topbar .tb-svc { max-width: 168px; }
 }
@@ -436,7 +447,7 @@
 /* A row of tabs the operator trims (TabsPanel.jsx, the Biblioteca): the
    (+) that opens the list with check marks sits in the panel's header, at
    the level of its title like every module's + (Rodada E1). The panel
-   beside the Prévia got a thin header of its own for it ("Painel"). */
+   beside the Prévia got a thin header of its own for it ("Ferramentas"). */
 .console .kx-panel-h > :is(.tabs-plus, .tabs-novo-pedido) { flex: none; width: var(--control-sm); height: var(--control-sm); }
 /* A header is symmetric (owner 2026-10-16): its title sits 12 px from the
    left edge and its last button 12 px from the right one, its controls 8 px
@@ -449,10 +460,10 @@
 .console .tabrow > button[role="tab"] { height: var(--row); white-space: nowrap; min-width: 0; max-width: 100%; overflow: clip; overflow-clip-margin: 1px; text-overflow: ellipsis; }
 .console .tabs-panel > .kx-tabs { flex: none; overflow: hidden; }
 .console .tabs-pad { padding-top: var(--space-2); }
-/* Painel › Avisos (AvisosTab.jsx): the Aviso rápido stays, the avisos scroll under it. */
+/* Ferramentas › Avisos (AvisosTab.jsx): the Aviso rápido stays, the avisos scroll under it. */
 .console .avisos-tab { display: flex; flex-direction: column; min-height: 0; height: 100%; }
 .console .avisos-list { flex: 1; min-height: 0; overflow: auto; }
-/* Ferramentas › Aviso rápido… (2026-11-09, A3 = A): the Painel's box, floating under the top bar. */
+/* Ferramentas › Aviso rápido… (2026-11-09, A3 = A): the Ferramentas panel's box, floating under the top bar. */
 .console .qa-pop { position: absolute; z-index: var(--z-dialog); left: 50%; transform: translateX(-50%); top: var(--pop-top); width: 480px; max-width: calc(100vw - 2 * var(--gutter)); border-radius: var(--radius-panel); padding: var(--space-1) 0 var(--space-2); }
 /* Configurações › Telas e saídas › Avisos: the sample bar over a still screen. */
 .cfg .cfg-avisos > .cfg-avisos-sample, .cfg .cfg-avisos > .cfg-avisos-note { grid-column: 1 / -1; }
@@ -534,12 +545,12 @@
 .console .ped-c-l1 { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: var(--fs-content); color: var(--fg-1); }
 .console .ped-c-l1 b { font-weight: 600; }
 .console .ped-c-who { color: var(--fg-2); }
-.console .ped-c-meta { display: flex; align-items: center; gap: var(--space-1); white-space: nowrap; }
+.console .ped-c-meta { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-1); white-space: nowrap; }
 .console .ped-c-meta .ped-badge { margin-left: 0; }
 .console .ped-c-time { font-size: var(--fs-meta); color: var(--fg-3); font-variant-numeric: tabular-nums; }
 .console .ped-c-l2 { grid-column: 2; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: var(--fs-meta); color: var(--fg-3); }
 .console .ped-c-acts { grid-column: 3; display: flex; justify-content: flex-end; gap: 2px; }
-/* A file that did not come (owner 2026-12-22, mark 34): what is wrong has the whole line, Tentar de novo and the actions the one under it (beside it they left "Arquivo …" of a 300 px Painel). */
+/* A file that did not come (owner 2026-12-22, mark 34): what is wrong has the whole line, Tentar de novo and the actions the one under it (beside it they left "Arquivo …" of a 300 px panel). */
 .console .ped-card.is-nofile :is(.ped-c-l2, .ped-c-acts) { grid-column: 2 / -1; }
 .console .ped-song { display: flex; align-items: baseline; gap: 7px; font-size: var(--fs-content-lg); line-height: 1.35; color: var(--fg-1); overflow-wrap: anywhere; }
 .console .ped-song > svg { flex: none; align-self: center; width: 15px; height: 15px; color: var(--brand); }
@@ -560,8 +571,32 @@
 .console .ped-msg.is-op .ped-up { color: var(--fg-2); }
 .console .ped-card.is-cancelled .ped-c-l1 b { text-decoration: line-through; }
 .console .ped-link { display: flex; align-items: center; gap: var(--space-2); margin-top: 2px; }
+/* A narrow column (Pedidos e chat under the Setlist, 252 px and up): the first
+   line is the louvor's alone. The hour, the kind and "operador" are in the
+   second line's words and tooltip already; a state badge (fora da biblioteca,
+   baixando…) has that line beside the actions and the words go under it. */
+.console .ped-view { container: ped / inline-size; }
+@container ped (width < 340px) {
+    .console .ped-c-l1 { grid-column: 2 / -1; }
+    .console .ped-c-l2 { grid-row: 2; }
+    .console .ped-c-acts { grid-row: 2; }
+    .console .ped-c-meta { display: none; }
+    .console .ped-c-meta:has(:is(.is-warn, .is-done, .is-off)) { display: flex; justify-content: flex-start; grid-column: 2; grid-row: 2; min-width: 0; overflow: hidden; }
+    .console .ped-c-meta > :is(.ped-c-time, .is-kind, .is-op) { display: none; }
+    .console .ped-c-meta > .is-warn { display: block; min-width: 0; line-height: 18px; overflow: hidden; text-overflow: ellipsis; }
+    .console .ped-card:has(.ped-c-meta > .is-warn) > .ped-c-l2 { grid-row: 3; grid-column: 2 / -1; }
+    .console .ped-card:has(.ped-c-meta > :is(.is-done, .is-off)) > .ped-c-l2 { display: none; }
+    .console .ped-card.is-nofile > .ped-c-acts { grid-row: 3; }
+    .console .ped-card.is-nofile:has(.ped-c-meta > .is-warn) > .ped-c-acts { grid-row: 4; } /* the badge, the words, then Tentar de novo */
+    /* The picture on the first line alone, its column its own width (20 px at
+       16:9): the words under it would stretch an auto one. */
+    .console .ped-card.has-thumb { grid-template-columns: 36px minmax(0, 1fr) auto; }
+    .console .ped-c-thumb { grid-row: 1; height: 20px; min-height: 0; }
+    .console .ped-card.has-thumb > .ped-c-l2 { grid-column: 1 / 3; }
+}
 /* A trimmable tab row's dot (Pedidos' "novos"): after the name, the brand's gold. */
 .console .tabrow:not(.tabrow-close) .kx-t { display: inline-flex; align-items: center; gap: 6px; }
+.console .tabrow:not(.tabrow-close) .tabrow-n { font-weight: 400; color: var(--fg-3); font-variant-numeric: tabular-nums; margin-left: -2px; }
 .console .tabrow:not(.tabrow-close) .kx-tc-dot { flex: none; width: 6px; height: 6px; border-radius: var(--radius-round); background: var(--brand); }
 .console .op-notes { display: flex; flex-direction: column; gap: var(--space-1); flex: 1; min-height: 0; }
 .console .op-notes-f { flex: 1; }
@@ -799,6 +834,18 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 @media (prefers-reduced-motion: reduce) { .console .dock-cell.dock-fold.is-gone { transition: none; } }
 .console .dock-group { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; outline: 0; }
 .console .dock-group > .kx-panel { flex: 1 1 0; min-width: 0; min-height: 0; }
+/* The Setlist's area with Pedidos e chat in it (SetlistColumn.jsx, teamPane.js):
+   the pane below, or beside a low and wide Setlist; the splitter is the gap. */
+.console .setlist-col { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.console .setlist-col.is-beside { flex-direction: row; }
+.console .setlist-col > .kx-panel { flex: 1 1 0; min-width: 0; min-height: 0; }
+.console .setlist-col:is(.is-below, .is-beside) > .team-pane { flex: 0 1 auto; }
+.console .setlist-col.is-cover > .kx-panel:not(.team-pane) { display: none; }
+.console .team-pane > .kx-panel-b { display: flex; flex-direction: column; overflow: hidden; }
+.console .team-pane > .kx-panel-b > * { flex: 1; min-height: 0; }
+/* Novo pedido in a low pane: its fields scroll, Anotar pedido stays in sight. */
+.console .team-pane .ped-form-acts { position: sticky; bottom: calc(-1 * var(--space-2)); margin-bottom: calc(-1 * var(--space-2)); padding-block: var(--space-2); background: var(--bg-1); }
+.console .team-pane .tabrow { flex: none; height: 100%; min-height: 0; flex-wrap: nowrap; align-items: center; padding: 0; margin-left: calc(-1 * var(--space-2)); border-bottom: 0; }
 .console .dock-group > .kx-panel.bb-side { contain: size; }
 .console .dock-tabs { flex: none; display: flex; gap: 2px; height: 30px; align-items: center; padding: 0 var(--space-1); margin-bottom: 2px; overflow: hidden; }
 .console .dock-tab { flex: none; height: var(--control-sm); padding: 0 var(--space-2); border: 0; border-radius: var(--radius-control); background: none; color: var(--fg-3); font: 500 var(--fs-ui)/16px var(--font-sans); white-space: nowrap; }
@@ -1523,7 +1570,7 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 /* Its title is the window bar's: the panel header keeps only its tools (a
    listhead never repeats the page title), the name still there for screen
    readers. The Setlist's title is a control (the culto): it stays. */
-.console .win-body.panel-page > .kx-panel > .kx-panel-h { justify-content: flex-end; }
+.console .win-body.panel-page > :is(.kx-panel, .setlist-col > .setlist-panel) > .kx-panel-h { justify-content: flex-end; }
 .console .win-body.panel-page > .kx-panel > .kx-panel-h > span.kx-section { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 /* ---------- Configurações (canvas artboard 20) ---------- */
@@ -2934,6 +2981,11 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 /* 116 px at least: in a 960 × 600 window the controls take two lines, and the
    strip and the whole timeline still fit under them (2026-12-25). */
 .console .sync .sync-stage { position: relative; flex: 1 1 0; min-height: 116px; container-type: size; width: 100%; background: var(--screen-bg); border-radius: var(--radius-control); overflow: hidden; display: flex; align-items: center; justify-content: center; }
+/* With a band over it in a low window the picture gives way, not the timeline. */
+.console .sync .sync-note ~ .sync-stage { min-height: 72px; }
+/* While recording, room for the line of help under the timeline. */
+.console .sync .sync-stage.is-rec { min-height: 96px; }
+.console .sync .sync-note ~ .sync-stage.is-rec { min-height: 52px; }
 .console .sync .sync-stage > video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .console .sync .sync-stage.is-side-by-side > video { width: 50%; border-right: 1px solid var(--line); }
 .console .sync .sync-stage.is-side-by-side > .sync-lyric { font-size: clamp(13px, min(2.6cqw, 12cqh), 30px); max-height: 100%; overflow: auto; overflow-wrap: anywhere; }
@@ -2976,6 +3028,8 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 .console .sync .sync-played { position: absolute; left: 0; top: 0; bottom: 0; background: color-mix(in srgb, var(--fg-1) 5%, transparent); }
 .console .sync .sync-fade { position: absolute; top: 0; bottom: 0; background: linear-gradient(90deg, color-mix(in srgb, var(--danger) 35%, transparent), transparent); }
 .console .sync .sync-after { position: absolute; top: 0; bottom: 0; right: 0; background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--bg-0) 70%, transparent) 0 4px, transparent 4px 8px); }
+/* A stretch with no lyrics (owner 2026-12-26): lighter than what never plays. */
+.console .sync .sync-blank { position: absolute; top: 0; bottom: 0; background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--fg-1) 8%, transparent) 0 4px, transparent 4px 10px); }
 /* Before the Início (2026-11-28, C1 A): the part that never plays on air, hatched. */
 .console .sync .sync-before { position: absolute; top: 0; bottom: 0; left: 0; background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--bg-0) 70%, transparent) 0 4px, transparent 4px 8px); }
 /* A mark is a flag: its number on top, its line down the lane. */
@@ -2986,6 +3040,10 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 .console .sync .sync-mk::after { content: ""; position: absolute; top: -2px; bottom: -2px; left: -6px; right: -18px; }
 .console .sync .sync-mk.is-sel, .console .sync .sync-mk.is-sel > .sync-mk-n { background: var(--fg-1); }
 .console .sync .sync-mk.is-air, .console .sync .sync-mk.is-air > .sync-mk-n { background: var(--air); }
+/* A slide with no words (owner 2026-12-26): a hollow flag; the last one, Depois da letra, has no number. */
+.console .sync .sync-mk.is-blank > .sync-mk-n { background: var(--bg-1); color: var(--fg-1); box-shadow: inset 0 0 0 1.5px var(--fg-2); }
+.console .sync .sync-mk.is-blank.is-sel > .sync-mk-n { box-shadow: inset 0 0 0 1.5px var(--fg-1); }
+.console .sync .sync-mk.is-blank.is-air > .sync-mk-n { box-shadow: inset 0 0 0 1.5px var(--air); }
 /* Line by line (2026-11-10): a line that is not a slide's start is a thin tick; the slide starts keep their numbered marker. */
 .console .sync .sync-mk.is-line { top: 40px; bottom: 28px; background: var(--line-strong); }
 /* The Fim (2026-11-12): a red flag with its time. */
@@ -3049,7 +3107,8 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 .console .sync .sync-row { display: flex; align-items: center; gap: var(--space-2); min-height: 32px; padding: 2px 4px 2px 8px; border-radius: var(--radius-control); }
 .console .sync .sync-row:hover { background: var(--bg-2); }
 .console .sync .sync-row.is-sel { background: var(--bg-3); }
-.console .sync .sync-row.is-prev { background: var(--prev-bg); }
+/* The gold slide (chosen, or the next to mark while recording): the bar over the list acts on it. */
+.console .sync .sync-row.is-prev { background: var(--prev-bg); box-shadow: var(--prev-ring); }
 /* Several slides selected (owner 2026-11-11): the blue of "selecionar vários". */
 .console .sync .sync-row.is-marked { background: var(--sel-bg); box-shadow: inset 0 0 0 1px var(--sel-ring); }
 .console .sync .sync-mk.is-marked, .console .sync .sync-mk.is-marked > .sync-mk-n { background: var(--rh); }
@@ -3067,6 +3126,14 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 .console .sync .sync-row .n { flex: none; width: 20px; text-align: right; font-size: var(--fs-meta); color: var(--fg-3); font-variant-numeric: tabular-nums; }
 .console .sync .sync-row .sync-txt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-ui); color: var(--fg-1); }
 .console .sync .sync-row .sync-txt b { font-weight: 500; color: var(--fg-3); }
+/* Its words on the gold wash, and gold at the playhead: the green ring and the number on a green chip, as the
+   Slides column. Not under a contrast theme, whose block at the end draws both states. */
+@media (forced-colors: none) {
+  .console .sync .sync-row.is-prev .n, .console .sync .sync-row.is-prev .sync-lab, .console .sync .sync-row.is-prev .sync-silent,
+  .console .sync .sync-row.is-prev .sync-lines > span:not(:first-of-type) { color: var(--fg-2); }
+  .console .sync .sync-row.is-air.is-prev:not(.is-marked) { background: var(--prev-bg); box-shadow: var(--live-ring); }
+  .console .sync .sync-row.is-air.is-prev .sync-slide > .n { height: 16px; line-height: 16px; border-radius: 4px; background: var(--live); color: var(--on-brand); text-align: center; font-weight: 500; }
+}
 /* The slide's number and lines are the row's button (DEZ-220); it looks as they did. */
 .console .sync .sync-slide { flex: 1; min-width: 0; align-self: stretch; display: flex; align-items: center; gap: var(--space-2); text-align: left; border-radius: var(--radius-control); }
 .kx.console .sync .sync-row:is(.is-air, .is-prev) > .sync-slide:focus-visible { outline-color: var(--fg-1); }
@@ -3074,6 +3141,33 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 .console .sync .sync-time.is-bad { box-shadow: inset 0 0 0 1px var(--warn); }
 .console .sync .sync-acts { flex: none; display: inline-flex; align-items: center; gap: 2px; opacity: .35; }
 .console .sync .sync-row:hover .sync-acts, .console .sync .sync-row.is-sel .sync-acts, .console .sync .sync-row:focus-within .sync-acts { opacity: 1; }
+.console .sync .sync-time::placeholder { color: var(--fg-3); opacity: 1; }
+/* The bar over the slides (owner 2026-12-26, request 1): it stays while the list scrolls under it and acts on the
+   gold slide. The group clips instead of hiding, or it would be the box the bar sticks to. A narrow column drops
+   the slide's name first, then the words of the last two; the buttons keep their glyph and tooltip. */
+.kx.console .sync .kx-group.is-open > .kx-group-b > .kx-group-in:has(> .sync-lbar) { overflow: clip; }
+.console .sync :has(> .kx-group .sync-lbar) { scroll-padding-top: 40px; }
+.console .sync .sync-lbar { position: sticky; top: calc(-1 * var(--space-1)); z-index: var(--z-screen); container: sync-lbar / inline-size; background: var(--bg-2); border-block: 1px solid var(--line-soft); }
+.console .sync .sync-lbar-in { display: flex; align-items: center; gap: 2px; height: var(--band); padding: 0 var(--space-1) 0 var(--space-3); }
+.console .sync .sync-lbar-n { margin-right: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-ui); font-weight: 600; color: var(--fg-1); font-variant-numeric: tabular-nums; }
+.console .sync .sync-lbar .kx-btn { flex: none; gap: var(--space-1); white-space: nowrap; }
+@container sync-lbar (max-width: 349px) {
+  .console .sync .sync-lbar-in { justify-content: flex-start; padding-left: var(--space-1); }
+  .console .sync .sync-lbar-n { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
+}
+@container sync-lbar (max-width: 299px) { .console .sync .sync-lbar .is-short > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+/* A slide open in its row: its words in a field, or its lines with the one that cuts it in two. */
+.console .sync .sync-row.sync-open { align-items: flex-start; margin: 2px 0; padding: var(--space-2); background: var(--bg-3); box-shadow: inset 0 0 0 1px var(--line-strong); }
+.console .sync .sync-open > .n { padding-top: 7px; }
+.console .sync .sync-open-in { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--space-1); }
+.console .sync .sync-ta { width: 100%; height: auto; min-height: 0; padding: 6px var(--space-2); resize: none; overflow: auto hidden; white-space: pre; font-size: var(--fs-ui); line-height: 20px; background: var(--bg-1); box-shadow: inset 0 0 0 1px var(--brand); }
+.kx.console .sync .sync-ta:focus-visible { outline-color: var(--brand); }
+.console .sync .sync-open-f { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); }
+.console .sync .sync-open-f > .kx-meta { margin-right: auto; }
+.console .sync .sync-open-f > .is-warn { color: var(--warn-fg); }
+.console .sync .sync-cutter { display: flex; flex-direction: column; padding: var(--space-1) 0; border-radius: var(--radius-control); background: var(--bg-1); cursor: row-resize; }
+.console .sync .sync-cutter > span { position: relative; padding: 2px var(--space-2); font-size: var(--fs-ui); line-height: 20px; color: var(--fg-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-top: 2px dashed transparent; }
+.console .sync .sync-cutter > .is-cut { border-top-color: var(--brand); }
 /* Buscar marcas (the mockup "Sincronizar · marcas do LRCLIB", S1–S4): the
    marks from the internet dashed in gold until the first slide is set, the
    note above the stage (gold while it asks, plain once they moved), the
@@ -3243,12 +3337,17 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
   .console .sync .sync-crop-h { background: Highlight; }
   .console .sync .sync-mk.is-sug.is-low > .sync-mk-n { background: Canvas; color: CanvasText; outline: 2px dashed CanvasText; outline-offset: -2px; }
   .console .sync .sync-bar > i { background: Highlight; }
+  /* A slide with no words: its flag stays hollow; the hatch is only light, so the stretch keeps its edges. */
+  .console .sync .sync-mk.is-blank > .sync-mk-n { background: Canvas; color: CanvasText; outline: 1px solid CanvasText; outline-offset: -1px; }
+  .console .sync .sync-mk.is-blank.is-air > .sync-mk-n { color: CanvasText; outline: 2px solid Highlight; outline-offset: -2px; }
+  .console .sync .sync-blank { border-inline: 1px dotted CanvasText; }
   /* The screens' alerts in the top bar: their tint is a background, so a Highlight ring; no wave. */
   .console .topbar .tb-alert { outline: 2px solid Highlight; outline-offset: -2px; }
   .console .topbar .tb-alert-act { outline: 1px solid ButtonText; outline-offset: -1px; }
   .console .topbar .tb-alert-wave { display: none; }
   .console .topbar .tb-notice { background: Canvas; outline: 2px solid Highlight; outline-offset: -2px; }
   .console .topbar .tb-notice-wave { display: none; }
+  .console .topbar .tb-team-n { background: Highlight; color: HighlightText; forced-color-adjust: none; }
   /* Pronto para o culto: the clock's dot keeps a system colour. */
   .console .topbar .tb-ready-dot { background: Highlight; }
   /* The monitor map's chips and their "abre ao iniciar" keep an edge; on = a solid ring. */
@@ -3272,7 +3371,7 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
   /* Planejar o culto's tabs: the one in front is chosen (a solid ring); the
      console's culto dot keeps a colour of the system. */
   .console .tabrow-close .kx-tc.is-on { outline: 2px solid Highlight; outline-offset: -2px; }
-  .console .tabrow .kx-tc-dot, .console .ped-dest .kx-tc-dot { background: LinkText; }
+  .console .tabrow:not(.tabrow-close) .kx-tc-dot, .console .tabrow-close .kx-tc-dot, .console .ped-dest .kx-tc-dot { background: LinkText; }
   .console .cfg .cfg-fw { outline: 1px solid CanvasText; outline-offset: -1px; }
   /* The Setlist's title: its hover keeps an edge, the active culto's dot a colour of the system. */
   .console .setlist-head:hover { outline: 1px solid Highlight; }
@@ -3296,6 +3395,10 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
   .console .sync-marks .sm-row.is-prev .sm-radio { background: LinkText; }
   .console :is(.sync .sync-note, .sync-marks .sm-chip, .sync .sync-check) { outline: 1px solid CanvasText; outline-offset: -1px; }
   .console .align-dialog .sm-row.is-pick { outline: 2px solid Highlight; outline-offset: -2px; }
+  .console .sync .sync-open { outline: 1px solid CanvasText; outline-offset: -1px; }
+  .console .sync .sync-cutter > span { border-top-color: Canvas; }
+  .console .sync .sync-list .sync-row.is-air .sync-time { color: FieldText; }
+  .console .sync .sync-cutter > .is-cut { border-top-color: Highlight; }
   /* Marcar os tempos' Início and Fim flags (lines drawn as backgrounds). */
   .console .sync .sync-mk:is(.is-start, .is-end), .console .sync .sync-mk:is(.is-start, .is-end) > .sync-mk-n { background: CanvasText; color: Canvas; }
   /* Floating surfaces lose their shadow: an edge instead. */

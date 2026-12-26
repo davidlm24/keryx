@@ -65,7 +65,7 @@ export const MODULES = {
     // `icon`: its glyph beside the name where it is a tab (owner 2026-10-28,
     // P2 = A: the Prévia's viewfinder wherever "Prévia" is written).
     previa: { name: "Prévia", icon: "prev", minW: 220, minH: 200, required: true, noFold: true },
-    abas: { name: "Painel", minW: 220, minH: 140 },
+    abas: { name: "Ferramentas", minW: 220, minH: 140 },
     // Never out of reach (the console audit, 2026-10-13).
     setlist: { name: "Setlist", minW: 220, minH: 120, required: true },
     camadas: { name: "Camadas", minW: 280, minH: 120 },
@@ -691,7 +691,7 @@ function smallArrangement({ width, height, narrow, hidden, pair, libW, slidesW }
 // 1920 × 1080 monitor) the Programa does not need a third of the screen — the
 // operator sees the air on the projector — so the centre is the Programa over
 // a Prévia of the same size, as wide as two 16:9 screens fit the height, and
-// the Painel (Pedidos, Chat, Notas) takes a column of its own beside it, with
+// the Ferramentas panel (Pedidos, Chat, Notas) takes a column of its own beside it, with
 // what is left. Only the default: a dock the operator arranged keeps its
 // shape, and Padrão / Restaurar bring this one.
 export const STACK_W = 1780;
@@ -703,7 +703,7 @@ const PAINEL_COL_W = 300;
 // width it is shown at (`tier`, layout.js tierFor):
 //   wide    the four columns of the 2026-10-13 console audit, the No ar
 //           strip under all of them, edge to edge (2026-10-14);
-//   medium, narrow   `smallArrangement`, below (Camadas, Temas, the Painel
+//   medium, narrow   `smallArrangement`, below (Camadas, Temas, the Ferramentas panel
 //           and No ar in the tray).
 // `width`, `height`: the console's grid, to turn the Prévia's percentage
 // and a stacked column into pixels.
@@ -727,7 +727,7 @@ export function fromArrangement(layout = {}, { width = 1908, height = 900, tier 
         if (!hidden.slides) centre -= slidesW + G;
     }
     // Stacked (J6): the centre as wide as two 16:9 screens and the player fit
-    // the height, never past what the Painel's column leaves; the Painel takes
+    // the height, never past what the Ferramentas panel's column leaves; the Ferramentas panel takes
     // the rest. The Programa keeps its size when the No ar strip comes: the
     // Prévia under it gives the room.
     const stacked = wide && stackOpt;

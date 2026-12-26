@@ -1156,8 +1156,7 @@ async function checkConsole(webContents, { live, outputs, videoFile }) {
             if (!g || document.querySelector(".topbar .tb-screens")) return false;
             const bs = [...g.querySelectorAll("button")];
             const named = ["Tela preta", "Mostrar logo", "Limpar texto", "Encerrar a projeção"].every((t) => bs.some((b) => b.getAttribute("aria-label") === t && b.title));
-            // Ver and the bell each sit in a .tb-bell (Ver's carries the gold
-            // dot of pedidos not seen, Rodada Q S9): Ver's comes right before the bell's.
+            // Ver and the bell each sit in a .tb-bell: Ver's comes right before the bell's.
             const ver = document.querySelector(".topbar .tb-ver");
             const bell = document.querySelector('.topbar .tb-bell button[title^="Notificações"]');
             // Tela preta, Logo and Limpar carry their word in a .pp-w span (shown on a
@@ -2034,14 +2033,14 @@ async function checkConsole(webContents, { live, outputs, videoFile }) {
         await click('[data-tabs-plus="panel"]');
         const tabsMenuOpen = await waitFor(() => js(`Boolean(document.querySelector(".tabs-menu"))`), 3000);
         await menuItem("Avisos");
-        const tabsHidden = await waitFor(async () => (await panelTabs()) === "Notas,Timers,Pedidos,Chat", 3000);
-        // Pedidos and Chat are default tabs too since Rodada Q (PR2, S12).
-        for (const t of ["Timers", "Pedidos", "Chat"]) { await menuItem(t); await sleep(200); }
+        const tabsHidden = await waitFor(async () => (await panelTabs()) === "Notas,Timers", 3000);
+        // Pedidos and Chat live under the Setlist (owner 2026-12-26): not default tabs.
+        for (const t of ["Timers"]) { await menuItem(t); await sleep(200); }
         await menuItem("Notas");
         await sleep(300);
         const tabsLastStays = (await panelTabs()) === "Notas";
         await menuItem("Restaurar abas padrão");
-        const tabsRestored = await waitFor(async () => (await panelTabs()) === "Notas,Avisos,Timers,Pedidos,Chat", 3000);
+        const tabsRestored = await waitFor(async () => (await panelTabs()) === "Notas,Avisos,Timers", 3000);
         await press("Escape");
         const tabsClosed = await waitFor(() => js(`!document.querySelector(".tabs-menu")`), 3000);
         result.tabsMenu = tabsMenuOpen && tabsHidden && tabsLastStays && tabsRestored && tabsClosed;
@@ -2319,7 +2318,7 @@ async function checkConsole(webContents, { live, outputs, videoFile }) {
         const timelineDb = async (entity, op, args) => (await js(`window.keryxDesktop.db.call("${entity}", "${op}", ${JSON.stringify(args)})`)).data;
         const clip = await timelineDb("Media", "create", [{ title: "Arquivo sincronizado", type: "video", file_url: "keryx-media://" + videoFile, duration: 15 }]);
         const hymn = await timelineDb("Song", "create", [{ title: "Amostra sincronizada", lyrics: "Primeira linha\n\nOutra linha", slides: [{ text: "Primeira linha", start: 0 }, { text: "Outra linha", start: 5 }], playback_mode: "sound", audio_url: clip.file_url }]);
-        let legacy = null, alternative = null;
+        let legacy = null, alternative = null, quiet = null;
         try {
             await waitText(webContents, hymn.title);
             // Simular numa janela (2026-12-16): the output's own page with
@@ -2443,6 +2442,26 @@ async function checkConsole(webContents, { live, outputs, videoFile }) {
                     result.timelineAudio = await waitFor(() => live.get().content?.ref?.songId === hymn.id && live.get().audio?.kind === "video" && !live.get().video && !live.get().media);
                     await press("Escape");
                 }
+                // The last slide with no words (owner 2026-12-26): at its mark
+                // the lyrics leave the projector and the sound goes on.
+                quiet = await timelineDb("Song", "create", [{ title: "Amostra em branco", lyrics: "Canta até aqui\n\n[Instrumental]", slides: [{ text: "Canta até aqui", start: 0 }, { text: "", label: "Instrumental", start: 3 }], playback_mode: "sound", audio_url: clip.file_url }]);
+                await click(".kx-tabs button", "Letras");
+                await waitText(webContents, quiet.title);
+                await click(".kx-row", quiet.title);
+                if (await waitCap(PREV, quiet.title)) {
+                    await press("Enter");
+                    const onScreen = async () => (await bodyText(windowFor("/Projection"))).toLowerCase().includes("canta até aqui");
+                    const sung = await waitFor(onScreen, 2500);
+                    const blank = await waitFor(async () => live.get().content?.ref?.songId === quiet.id && live.get().content.index === 1 && !(await onScreen()), 8000);
+                    result.timelineBlank = sung && blank && Boolean(live.get().audio) && !live.get().audio.playback?.paused;
+                    await press("Escape");
+                }
+                // It goes before the next step: a second lyric on this file makes
+                // the Setlist's item ask "Escolher letra", as it should.
+                await timelineDb("Song", "delete", [quiet.id]);
+                quiet = null;
+                step("timeline blank " + result.timelineBlank);
+                await click(".kx-tabs button", "Vídeos");
                 legacy = await timelineDb("ServiceItem", "create", [{ serviceId: svc.id, type: "VIDEO", title: clip.title, contentId: clip.id, order: 10, enabled: true }]);
                 await sleep(350);
                 await shot("timeline-legacy");
@@ -2462,7 +2481,25 @@ async function checkConsole(webContents, { live, outputs, videoFile }) {
                 await click(".sync button", "Vídeo ou playback");
                 await click(".ed-mpick-list .kx-row", clip.title);
                 result.timelineLinked = await waitFor(() => js("Boolean(document.querySelector('.sync-stage video') && document.querySelector('.sync input[aria-label^=Fim]'))"));
+                // The slide's words changed in the list (owner 2026-12-26): F2
+                // opens it, an empty line makes a second slide with no time.
+                await press("F2");
+                if (await waitFor(() => js("document.activeElement?.matches('.sync-open textarea')"))) {
+                    // Emptied, Salvar waits for an answer: the page and the field stay.
+                    await js("document.activeElement.select(); true");
+                    await press("Backspace");
+                    await click(".win-bar button", "Salvar");
+                    await sleep(400);
+                    result.timelineField = await js("document.activeElement?.matches('.sync-open textarea') && document.activeElement.value === ''");
+                    await webContents.insertText("Outra\n\nmais uma");
+                    await sleep(150);
+                    result.timelineField = result.timelineField && await js("document.querySelector('.sync-open-f')?.textContent.includes('vira 2 slides')");
+                    await click(".sync-open button", "Pronto");
+                    result.timelineField = result.timelineField && await waitFor(() => js("document.querySelector('.sync-list [data-k=\"1\"]')?.textContent.includes('mais uma') && !document.querySelector('.sync-open')"));
+                }
+                await shot("sincronizar-slides");
                 await click(".win-bar button", "Salvar");
+                result.timelineField = result.timelineField && await waitFor(async () => (await timelineDb("Song", "get", [alternative.id]))?.lyrics === "Outra\n\nmais uma");
                 result.timelineLinked = result.timelineLinked && await waitFor(async () => {
                     const row = await timelineDb("Song", "get", [alternative.id]);
                     return row?.audio_url === clip.file_url && Number(row.end_at) === 12 && row.slides[0].start === 0;
@@ -2478,13 +2515,14 @@ async function checkConsole(webContents, { live, outputs, videoFile }) {
         } finally {
             if (legacy) await timelineDb("ServiceItem", "delete", [legacy.id]);
             if (alternative) await timelineDb("Song", "delete", [alternative.id]);
+            if (quiet) await timelineDb("Song", "delete", [quiet.id]);
             await timelineDb("Song", "delete", [hymn.id]);
             await timelineDb("Media", "delete", [clip.id]);
             operatorWin.setContentSize(1600, 900);
             await click(".kx-tabs button", "Letras");
         }
         result.simulationOk = Boolean(result.simOpen && result.simText && result.simTags && result.simIsolated && result.simLayout && result.simClosed);
-        result.timelineOk = Boolean(result.timelinePan && result.timelineOpen && result.timelineContinuous && result.timelineDraft && result.timelineCut && result.timelineLegacy && result.timelineClock && result.timelineLinked && result.timelineChoice && result.timelineSizes.every(Boolean) && result.timelineSaved && result.timelineVideo && result.timelinePreview && result.timelineAudio);
+        result.timelineOk = Boolean(result.timelinePan && result.timelineOpen && result.timelineContinuous && result.timelineDraft && result.timelineCut && result.timelineLegacy && result.timelineClock && result.timelineLinked && result.timelineChoice && result.timelineSizes.every(Boolean) && result.timelineSaved && result.timelineVideo && result.timelinePreview && result.timelineAudio && result.timelineBlank && result.timelineField);
         step("timeline " + JSON.stringify(Object.fromEntries(Object.entries(result).filter(([k]) => k.startsWith("timeline")))));
 
         // Configurações, a window over the console: from the KERYX menu, every

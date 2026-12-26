@@ -45,6 +45,23 @@ test("a sequence crosses the relay whatever its size: its id names every row (DE
     assert.equal(checkMessage({ type: "pages.retry", id: "x".repeat(201) }, "janela"), null, "a row's id stays short");
 });
 
+test("Pedidos e chat in the Setlist's own window: the console opens it there, the window says what is read", () => {
+    assert.ok(checkMessage({ type: "team.open" }, "console"), "the balloon: on the tab with news");
+    assert.ok(checkMessage({ type: "team.open", tab: "chat" }, "console"));
+    assert.equal(checkMessage({ type: "team.open", tab: "avisos" }, "console"), null);
+    assert.equal(checkMessage({ type: "team.open", tab: "chat" }, "janela"), null, "only the console asks");
+    // Ferramentas may be in a window of its own at the same time: each says its own.
+    for (const module of ["setlist", "abas"]) {
+        assert.ok(checkMessage({ type: "team.reading", module, tab: "pedidos" }, "janela"));
+        assert.ok(checkMessage({ type: "team.reading", module, tab: null }, "janela"), "nobody reads there now");
+    }
+    for (const bad of [{ module: "setlist" }, { module: "setlist", tab: "" }, { module: "abas", tab: "timers" }, { tab: "chat" }, { module: "lib", tab: "chat" }].map((m) => ({ type: "team.reading", ...m }))) assert.equal(checkMessage(bad, "janela"), null, JSON.stringify(bad));
+    assert.equal(checkMessage({ type: "team.reading", module: "setlist", tab: "chat" }, "console"), null);
+    // The height of the pane there goes to the console's layout.
+    assert.ok(checkMessage({ type: "layout.patch", patch: { teamH: 300 } }, "janela"));
+    assert.ok(checkMessage({ type: "layout.patch", patch: { teamW: null } }, "janela"));
+});
+
 test("the list is closed: an unknown type, or one from the wrong side, is dropped", () => {
     assert.equal(checkMessage({ type: "live.call", op: "clear" }, "janela"), null);
     assert.equal(checkMessage({ type: "__proto__" }, "janela"), null);

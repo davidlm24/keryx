@@ -163,7 +163,7 @@ export function alignedFrom(res, { from, url = "", door, before, now = before })
 // Why the page cannot save yet ("" when it can): the marks brought in are
 // still waiting (LRCLIB's `sug`, a result's `aligned`), an adjustment runs,
 // or the host says no (`blocked`). One rule for every Salvar of the page: the
-// bar's, Ctrl+S and "Todos os slides marcados" (DEZ-126: that one saved the
+// bar's, Ctrl+S and "Tudo marcado" (DEZ-126: that one saved the
 // orange marks nobody had checked).
 export function saveWhy({ sug = null, aligned = null, align = null, blocked = "" } = {}) {
     if (sug) return "Marque o 1º slide com Espaço, ou Pular";
