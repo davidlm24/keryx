@@ -2465,9 +2465,15 @@ async function checkConsole(webContents, { live, outputs, videoFile }) {
                 // opens it, an empty line makes a second slide with no time.
                 await press("F2");
                 if (await waitFor(() => js("document.activeElement?.matches('.sync-open textarea')"))) {
-                    await webContents.insertText("\n\nmais uma");
+                    // Emptied, Salvar waits for an answer: the page and the field stay.
+                    await js("document.activeElement.select(); true");
+                    await press("Backspace");
+                    await click(".win-bar button", "Salvar");
+                    await sleep(400);
+                    result.timelineField = await js("document.activeElement?.matches('.sync-open textarea') && document.activeElement.value === ''");
+                    await webContents.insertText("Outra\n\nmais uma");
                     await sleep(150);
-                    result.timelineField = await js("document.querySelector('.sync-open-f')?.textContent.includes('vira 2 slides')");
+                    result.timelineField = result.timelineField && await js("document.querySelector('.sync-open-f')?.textContent.includes('vira 2 slides')");
                     await click(".sync-open button", "Pronto");
                     result.timelineField = result.timelineField && await waitFor(() => js("document.querySelector('.sync-list [data-k=\"1\"]')?.textContent.includes('mais uma') && !document.querySelector('.sync-open')"));
                 }

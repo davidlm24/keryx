@@ -25,7 +25,7 @@ import { fmtTime, parseTime, indexAt, nextUnmarked, nextToMark, nextSlideStart, 
 import { anchorIndex, anchorMarks, fmtDelta } from "@/lib/console/lrcPick";
 import { useVideoCuts, CutsButton, CutsNotes, CropBox } from "./VideoCuts";
 import { snapToCut, snapWord, cutsInRange, cutsPlan, SNAP, CROP_START } from "@/lib/console/videoCuts";
-import { syncKey, stepRow } from "@/lib/console/syncKeys";
+import { syncKey, stepRow, heldByEmpty } from "@/lib/console/syncKeys";
 import useKeepInView, { useFocusFollows } from "./useKeepInView";
 import AlignDialog from "./AlignDialog";
 import { runAlign, forgetDecoded } from "./marksAlignClient";
@@ -457,6 +457,9 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
     };
     // Ouvir o fim: the 4 s before it, then the fade, stopping by itself.
     const hearEnd = () => { if (!isMark(end)) return; seek(Math.max(0, end - 4)); play(); };
+    // An open row is a slide's number: what puts slides in, takes them out or
+    // starts a recording shuts it, or it would be over another slide.
+    const shutRow = () => { setField(null); setCutting(null); };
     // Backspace / Desfazer: the marks before, and the gold row back on the
     // first one that changed (so Espaço marks it again).
     const undoLast = () => {
@@ -473,9 +476,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
         // Only the Fim or the Início undone: an adjustment going goes on.
         if (!sameRun({ starts: before, lineRows: draftShape(back), media }, { starts, lineRows: shape, media })) marksTouched(MARKS_CHANGED);
         setDraft(back);
-        // An open row is a slide's number, which may be another slide's now.
-        setField(null);
-        setCutting(null);
+        shutRow();
         setEdited(entry.edited);
         setKaraoke(entry.karaoke);
         setEnd(entry.end);
@@ -505,7 +506,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
     };
     // A click on a row (or its ✕): the gold row goes there.
     const pointAt = (i) => { setSel(i); if (rec !== null) setRec(i); };
-    const startRecording = () => { setSug(null); setDone(null); setFinished(false); setRec(sel); if (!playing) play(); };
+    const startRecording = () => { shutRow(); setSug(null); setDone(null); setFinished(false); setRec(sel); if (!playing) play(); };
 
     // From the keyboard the focus goes to Tocar, not back to the button that
     // started it: there the next Espaço would press it again, not pause.
@@ -622,7 +623,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
         if (edited) { const next = cutDraft(draft, k); putText({ draft: next, at: 0, was: draft.length, now: next.length }, 0); return; }
         splitLyrics(k);
     };
-    const splitLyrics = (k) => { setSplit(k); if (k) setRec(null); setAligned((a) => (k ? null : cutWaiting(a, k))); setDone((d) => cutWaiting(d, k)); setDraft((d) => cutDraft(d, k)); };
+    const splitLyrics = (k) => { shutRow(); setSplit(k); if (k) setRec(null); setAligned((a) => (k ? null : cutWaiting(a, k))); setDone((d) => cutWaiting(d, k)); setDraft((d) => cutDraft(d, k)); };
     // The file on the page goes (another one comes in; "" = none): it stops,
     // and with it the adjustment going and the result waiting, which were for
     // it (swapDraft: the marks before it come back), and so does "Tudo
@@ -1098,6 +1099,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
     const putText = (res, to) => {
         const running = align?.phase === "run";
         if (running) cancelAlign();
+        shutRow();
         snapshot({ text: { at: res.at, was: res.was, now: res.now } });
         setDraft(res.draft);
         setEdited(true);
@@ -1110,7 +1112,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
     // From the keyboard the focus goes back to the gold slide.
     const toList = () => { if (lastInputWasKeyboard()) requestAnimationFrame(() => listRef.current?.querySelector(".sync-slide[aria-pressed='true']")?.focus({ preventScroll: true })); };
     const focusOpen = () => listRef.current?.querySelector(".sync-open :is(textarea, .sync-cutter)")?.focus();
-    const closeOpen = () => { setField(null); setCutting(null); toList(); };
+    const closeOpen = () => { shutRow(); toList(); };
     const openOn = (k) => { setSel(firsts[k]); setPicked(new Set()); setCutting(null); setWalked((v) => v + 1); };
     const editSlideAt = (k) => {
         const why = textWhy || (isBlank(draft[k]) ? "Um slide em branco não tem letra" : "");
@@ -1127,14 +1129,13 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
         setCutting({ k, at: Math.round(count / 2) });
     };
     // The second half is the gold one: with no time of its own it waits for Aqui there.
-    const cutHere = (k, row) => { setCutting(null); putText(splitText(draft, k, row), k + 1); toList(); };
+    const cutHere = (k, row) => { putText(splitText(draft, k, row), k + 1); toList(); };
     const joinSlideAt = (k) => putText(joinText(draft, k), k);
     const dropSlideAt = async (k) => {
         const slide = draft[k];
         if (!(await ask(dropQuestion(slide, k)))) return;
         const now = pageRef.current.draft;
         if (now[k]?.text !== slide.text) return;
-        setField(null);
         putText(dropText(now, k), Math.min(k, now.length - 2));
     };
     // Pronto: the field's words are the slide's. false: it stays open (nothing written).
@@ -1161,7 +1162,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
     // A press outside the open row is Pronto (Dividir: Cancelar). A click on
     // another row, which may have another number by then, still goes to that slide.
     const pageRef = useRef(null);
-    pageRef.current = { draft, finishOpen, openK: (field || cutting)?.k, go: (k) => { const row = allRows[k]; if (row) goToRow(row); } };
+    pageRef.current = { draft, finishOpen, focusOpen, emptied: () => Boolean(field && !field.add && editText(draft, field.k, field.text).refused), openK: (field || cutting)?.k, go: (k) => { const row = allRows[k]; if (row) goToRow(row); } };
     const rowOpen = Boolean(field || cutting);
     useEffect(() => {
         if (!rowOpen) return undefined;
@@ -1170,23 +1171,28 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
         const down = (e) => { inside = own(e.target); };
         const press = (e) => {
             if (inside || own(e.target) || !(e.target instanceof Element)) { inside = false; return; }
-            const { openK, draft: was } = pageRef.current;
+            const { openK, emptied, draft: was } = pageRef.current;
+            // Emptied, it stays open for an answer: only listening goes on.
+            if (emptied()) {
+                if (!heldByEmpty(e.target)) return;
+                e.preventDefault(); e.stopPropagation();
+                pageRef.current.finishOpen(); // says why
+                pageRef.current.focusOpen();
+                return;
+            }
             const row = e.target.closest(".sync-list [data-k]");
             const k = row ? Number(row.dataset.k) : null;
-            let ok = false;
-            flushSync(() => { ok = pageRef.current.finishOpen(); });
+            flushSync(() => { pageRef.current.finishOpen(); });
             const more = pageRef.current.draft.length - was.length;
-            if (ok && (k === null || !more)) return;
-            // Emptied, it stays open: the list and its bar wait for an answer.
-            if (!ok && !e.target.closest(".sync-list, .sync-lbar")) return;
+            if (k === null || !more) return;
             e.preventDefault(); e.stopPropagation();
-            if (ok) pageRef.current.go(k > openK ? k + more : k);
+            pageRef.current.go(k > openK ? k + more : k);
         };
         // A button that is off gets no click: the press there is outside too
         // (kept after the event, or the button it turns on would take the click).
         const up = (e) => {
             if (inside || own(e.target) || !(e.target instanceof Element) || !e.target.closest(":disabled")) return;
-            setTimeout(() => { if (pageRef.current.openK !== undefined) pageRef.current.finishOpen(); }, 0);
+            setTimeout(() => { if (pageRef.current.openK !== undefined && !pageRef.current.finishOpen()) pageRef.current.focusOpen(); }, 0);
         };
         document.addEventListener("pointerdown", down, true);
         document.addEventListener("pointerup", up, true);
@@ -1233,6 +1239,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
         const line = firsts[k] ?? n;
         const running = at === null && align?.phase === "run";
         if (at !== null) marksTouched(); else if (running) cancelAlign();
+        shutRow();
         const put = (d) => insertSlide(d, k, { label });
         const next = put(draft);
         snapshot({ inserted: partNo(next, k) });
@@ -1254,6 +1261,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
     const takeBlank = (k) => {
         const line = firsts[k];
         marksTouched(MARKS_CHANGED);
+        shutRow();
         snapshot({ removed: partNo(draft, k) });
         setDraft(removeSlide(draft, k));
         setAligned((a) => { const left = touchAligned(a, [line]); return left && { ...shiftAligned(left, line, -1), before: removeSlide(left.before, k) }; });
@@ -1358,7 +1366,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
                     <TimeField onBad={badTime} label="Início do arquivo" value={inicio} onCommit={(v) => changeStart(v)} />
                     <span className="sync-acts">
                         <Btn small kind="outline" onClick={() => changeStart(now())} title="Marca o Início no tempo que está tocando agora">Início aqui</Btn>
-                        <Btn small disabled={!isMark(inicio)} onClick={hearStart} title="Tocar do Início, entrando como no ar"><Icon name="play" size={12} />Ouvir</Btn>
+                        <Btn small data-listen="" disabled={!isMark(inicio)} onClick={hearStart} title="Tocar do Início, entrando como no ar"><Icon name="play" size={12} />Ouvir</Btn>
                         <IconBtn small name="x" title="Tirar o início · começa no começo do arquivo" disabled={!isMark(inicio)} onClick={() => changeStart(null)} />
                     </span>
                 </div>
@@ -1367,7 +1375,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
                     <TimeField onBad={badTime} label="Fim do arquivo" value={end} onCommit={(v) => changeEnd(v)} />
                     <span className="sync-acts">
                         <Btn small kind="outline" onClick={() => changeEnd(now())} title="Marca o Fim no tempo que está tocando agora">Fim aqui</Btn>
-                        <Btn small disabled={!isMark(end)} onClick={hearEnd} title="Tocar os 4 s antes do fim e o fade, que para sozinho"><Icon name="play" size={12} />Ouvir</Btn>
+                        <Btn small data-listen="" disabled={!isMark(end)} onClick={hearEnd} title="Tocar os 4 s antes do fim e o fade, que para sozinho"><Icon name="play" size={12} />Ouvir</Btn>
                         <IconBtn small name="x" title="Tirar o fim · toca até o arquivo acabar" disabled={!isMark(end)} onClick={() => changeEnd(null)} />
                     </span>
                 </div>
@@ -1424,9 +1432,9 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
         <>
             <WinBar title={host.title} sub={`${host.sub || title}${dirtyAll || split ? " · não salvo" : ""}`}
                 actions={<>
-                    <Btn small onClick={() => setShowDetails((v) => !v)} aria-expanded={showDetails}>{showDetails ? "Ocultar edição" : "Mostrar edição"}</Btn>
+                    <Btn small data-hold="" onClick={() => setShowDetails((v) => !v)} aria-expanded={showDetails}>{showDetails ? "Ocultar edição" : "Mostrar edição"}</Btn>
                     <Btn small onClick={() => leave()}>Cancelar</Btn>
-                    <Btn small kind="brand" disabled={!canApply} onClick={() => apply()} title={saveTip}>{applyWord}</Btn>
+                    <Btn small kind="brand" data-hold="" disabled={!canApply} onClick={() => apply()} title={saveTip}>{applyWord}</Btn>
                 </>} />
             {recovery.banner}
             <div className="win-body sync">
@@ -1441,7 +1449,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
                         <input ref={fileRef} type="file" accept="video/*,audio/*" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; fromComputer(f); }} />
                         {video && n > 0 && !mediaOnly && <CutsButton vc={vc} found={cutsHere?.length} />}
                         {video && n > 0 && !mediaOnly && <Seg small label="Visualização" value={sideBySide ? "lado" : "sobre"} onChange={(v) => { const next = v === "lado"; setSideBySide(next); try { localStorage.setItem("keryx.sync.sideBySide", next ? "1" : "0"); } catch { /* preference is optional */ } }} options={[["sobre", "Sobrepostos"], ["lado", "Lado a lado"]]} />}
-                        <Seg small label="Velocidade" value={String(speed)} onChange={(v) => toSpeed(Number(v))} options={SPEEDS.map((v) => [String(v), `${String(v).replace(".", ",")}×`, { title: `Tocar a ${String(v).replace(".", ",")}× · [ e ]` }])} />
+                        <span data-listen="" style={{ display: "contents" }}><Seg small label="Velocidade" value={String(speed)} onChange={(v) => toSpeed(Number(v))} options={SPEEDS.map((v) => [String(v), `${String(v).replace(".", ",")}×`, { title: `Tocar a ${String(v).replace(".", ",")}× · [ e ]` }])} /></span>
                     </>} bodyStyle={{ display: "flex", flexDirection: "column", gap: "var(--space-2)", padding: "var(--space-2)" }}>
                         {["crop", "cutsNow", "cuts"].includes(band) && <CutsNotes vc={vc} found={cutsHere?.length} count={total} offer={cutsWait}
                             onUse={takeCuts} onDismiss={() => setCutsOffer(false)}
@@ -1562,7 +1570,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
                                 : playingIdx >= 0 && !sug && <span className="sync-now">Slide {playingIdx + 1}{slides[playingIdx]?.label ? ` · ${slides[playingIdx].label}` : ""}</span>}
                             {video && cropping && <CropBox videoRef={mediaRef} value={cropping} onChange={setCropping} />}
                         </div>
-                        <div ref={ctlRef} className="sync-ctl">
+                        <div ref={ctlRef} className="sync-ctl" data-listen="">
                             <IconBtn name="skip-back" title={inicio ? "Voltar ao Início marcado" : "Voltar ao início"} onClick={() => seek(zero)} />
                             <button type="button" className="kx-btn kx-t sync-skip" onClick={() => seek(now() - SEEK_SECONDS)} title="Voltar 2 segundos · ←">−2</button>
                             <IconBtn name={playing ? "pause" : "play"} className="sync-play" title={playing ? "Pausar · Espaço" : "Tocar · Espaço"} onClick={() => (playing ? pause() : play())} />
@@ -1578,7 +1586,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
                             <IconBtn name="help" title={mediaOnly
                                 ? "Como usar: a régua de cima leva o tempo (clique ou arraste) · arraste a bandeira branca (Início) ou a vermelha (Fim) · Ctrl + roda aproxima · arraste a faixa de cima para ver outro trecho · Espaço toca · ← → andam 2 s"
                                 : `Verde indica o slide que toca agora e dourado o escolhido: é ele que a barra da lista muda e, gravando, o próximo a marcar. Use a régua para navegar · arraste uma marca para ajustar (encaixa em ${String(STEP).replace(".", ",")} s), um clique nela vai ao tempo dela · Ctrl + roda aproxima · arraste a faixa de cima para ver outro trecho · Espaço marca (gravando) ou toca · depois do último slide, o Espaço tira a letra e o som continua · Backspace ou Ctrl+Z desfaz · ← → andam 2 s · ↑ ↓ escolhem o slide · [ ] mudam a velocidade. No ar, para a letra voltar sem mexer no som: pause a letra automática no player e clique no último slide com letra`} />
-                            <IconBtn name="undo" title="Desfazer a última mudança · Backspace ou Ctrl+Z" disabled={!undo.length} onClick={undoLast} />
+                            <IconBtn name="undo" data-hold="" title="Desfazer a última mudança · Backspace ou Ctrl+Z" disabled={!undo.length} onClick={undoLast} />
                         </div>
                         {markStrip}
                         <SyncTimeline duration={duration} t={t} from={from} span={span} laneRef={laneRef} media={live ? "" : media} tip={dragTip}

@@ -4060,7 +4060,9 @@ the second half takes its own first line's time, else none — never the time pl
 with no time shows where it comes in, "≈ 0:31.4". Juntar com o próximo keeps the first's time, the
 second's stays on its line, so dividing there gives it back, also while the joined slide waits for its own
 (`kept` in slideDraft.js: neither shown nor saved). The open row stays whole in view as it grows
-(`openInView`); with one open, F2, Ctrl+Z and Backspace on its buttons undo and lose nothing. The right click has them too, with
+(`openInView`); with one open, F2, Ctrl+Z and Backspace on its buttons undo and lose nothing;
+emptied, only listening goes on — Salvar, Gravar and all that changes the slides wait for words, Excluir
+or Cancelar (`heldByEmpty` in syncKeys.js; a new control that only plays wears `data-listen`). The right click has them too, with
 Duplicar, Novo slide depois and Excluir… (asks; a blank slide just goes, one saved in the lyrics too).
 No other slide's time moves; each is one Desfazer; nothing is written before Salvar, which then writes
 the page's slides as the whole lyrics, a stanza each (`extra.lyrics`, `lines_per_slide` 0), and when the
