@@ -8,6 +8,7 @@ import { isFactoryLook } from "./themes.js";
 import { bgSpec, bgArgs } from "./backgroundSpec.js";
 import { songStep, steppedSize } from "./songSize.js";
 import { followModeOf, slideSeconds, timedLength, withFollowStarts } from "./lyricSync.js";
+import { withRepeats } from "./repeatTimes.js";
 import { isYouTubeUrl } from "../../utils/youtube.js";
 
 // A song's audio_url may be its video clip (sent to the video screen) or a
@@ -95,8 +96,10 @@ export function songFollow(song, slides) {
 // synced, carried by the .keryx package) and are not read here. `themes`
 // is kept in the signature for the callers.
 export function songContent(song, ref = {}, _themes = []) {
-    const built = songSlidesFor(readSaved(song));
+    let built = songSlidesFor(readSaved(song));
     const follow = songFollow(song, built.slides);
+    // The repetitions count only with a file leading (owner 2026-12-26).
+    if (follow?.url) built = withRepeats(built, song.repeat_starts, songEnd(song)?.at ?? (song.duration > 0 ? song.duration : undefined));
     const start = songStart(song, built.slides);
     const slides = withFollowStarts(built.slides, follow, start?.at || 0);
     // An Início that leaves under half a second before the first slide has
