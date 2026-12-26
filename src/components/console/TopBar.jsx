@@ -31,8 +31,8 @@ function SyncCloud({ open, onToggle }) {
 // Pedidos e chat (owner 2026-12-26, request 6; the one icon that came to the
 // bar since 19/10): the balloon beside the cloud, a gold number with what this
 // operator has not seen, and the ring of the notice in the bar while a new one
-// shows (`wave` counts its starts, Toast.jsx). Pressed it opens the pane under
-// the Setlist (TeamPane.jsx), and closes it when it is on screen (`on`).
+// shows (`wave` counts its starts, Toast.jsx). Pressed it opens the pane where
+// the operator is (TeamPane.jsx, teamHost), and closes it when it is on screen (`on`).
 function TeamBalloon({ on, count, open, wave, onToggle }) {
     const n = countLabel(count);
     return (

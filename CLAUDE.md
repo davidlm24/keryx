@@ -1067,8 +1067,8 @@ the warnings stay). **Menus
   letra automática (or por tempo), or why it cannot — "A música no ar não
   avança sozinha" / "Nenhuma música no ar" (owner 2026-11-10); Mídia › Do computador… / Link do YouTube… open the Mídia on
   that step; Mídia › Fundos opens the backgrounds library at once; Culto ›
-  Pedidos/Chat da equipe open Pedidos e chat under the Setlist on that tab
-  (`openTeam`, owner 2026-12-26, below), a gold `dot` while something new
+  Pedidos/Chat da equipe open Pedidos e chat on that tab, where the operator is
+  (`openTeam`, `teamHost`, owner 2026-12-26, below), a gold `dot` while something new
   waits; Ferramentas › Conexões' sync item follows `cloudView`'s `act`;
   Música › Bíblia › Tema da Bíblia… is `chooseBibleTheme` in
   themeActions.js, the same as the Bíblia's line). **Ver stays beside the bell, a button with its name**, joined to Editar
@@ -1469,7 +1469,8 @@ the warnings stay). **Menus
   the same `SetlistColumn` and `TeamPane`): the console's balloon, Ver and
   the Culto menu bring that window forward and open it there (`team.open`;
   a page over the panel leaves through its guard first, `leaveOver`), only its
-  × closes it; `team.reading` says which tab is being read there. The theme in use clicked in a
+  × closes it; `team.reading` says which tab is being read there, and in a
+  Ferramentas in a window of its own (no notice in the console then). The theme in use clicked in a
   detached Temas or Camadas is `keryx.themeInUse`, which the console follows
   (`storage`, useConsole); `console.panels` tells a detached Camadas whether
   to show the themes (Temas in the tray) and a detached Slides its No ar ·
