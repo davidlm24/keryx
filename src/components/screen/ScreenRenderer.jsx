@@ -16,7 +16,7 @@ import { usePrefs } from "@/hooks/useUser";
 import { verseSegments, withoutVerseMarks } from "@/lib/verseMarks";
 import { refLine, refVersion } from "@/lib/bibleDisplay";
 import { fitScale, fitSearch, clampShift, lineRoom, LINE_MIN } from "@/lib/screenFit";
-import { drawsText, lyricsEffect, cased, introTitle } from "@/lib/slideText";
+import { drawsText, lyricsEffect, cased, introTitle, slideChange } from "@/lib/slideText";
 import ChordedLines, { twinFor } from "@/components/network/ChordedLines";
 // An Escola bíblica activity is rare on air: its view loads on demand, out
 // of every output's first load (scripts/bundle-budget.cjs; its stylesheet
@@ -55,15 +55,16 @@ export default function ScreenRenderer(props) {
     const { state, logoUrl = "", preview = false, motion = false, fill = false, className = "" } = props;
     const cls = `ks ${fill ? "ks-fill" : "ks-box"} ${className}`;
     const ghost = useExitGhost(state, state?.rev, preview ? screenExitMs : pageExitMs, !preview || (motion && !calmComputer()));
+    const left = React.useRef(null); // the last words leaving into a blank slide (useWordsOut)
     const ownNow = useLiveNow(1000, props.now === undefined && countsTime(state));
     const now = props.now ?? ownNow;
     if (!state) return <div className={cls}><Idle logoUrl={logoUrl} /></div>;
     return (
         <div className={cls}>
-            <Screen {...props} now={now} />
+            <Screen {...props} now={now} left={left} />
             {ghost && (
                 <div key={ghost.key} className="ks-ghost" style={{ animationDuration: `${ghost.ms}ms` }} aria-hidden="true">
-                    <Screen {...props} now={now} state={ghost.from} ghost={ghost} under={state} />
+                    <Screen {...props} now={now} left={left} state={ghost.from} ghost={ghost} under={state} />
                 </div>
             )}
         </div>
@@ -87,7 +88,7 @@ const calmComputer = () => typeof window !== "undefined" && Boolean(window.match
 // entrance transition, no chime or track, no playlist moving on — and leaves
 // out what the screen under it draws the same way (its Fundo, its Aviso
 // rápido); its media keeps playing, its volume going down with the fade.
-function Screen({ state, now, logoUrl = "", preview = false, motion = false, audio = !preview, ghost = null, under = null }) {
+function Screen({ state, now, logoUrl = "", preview = false, motion = false, audio = !preview, ghost = null, under = null, left }) {
     // The item's title on top of the slide: the item's choice (style.title),
     // else the theme's, stamped at send; this legacy church pref is only the
     // fallback for content no theme dressed (Rodada B 2026-10-14).
@@ -116,7 +117,7 @@ function Screen({ state, now, logoUrl = "", preview = false, motion = false, aud
                     ? <Presentation content={state.content} still={still} />
                     : currentSlide(state.content)?.activity
                     ? <Suspense fallback={null}><ActivityView content={state.content} now={now} audio={sound} look={activityLook(state.content, showTitle, still)} /></Suspense>
-                    : <Content content={state.content} showTitle={showTitle} still={still} fades={!still && !(preview && calmComputer())} />)}
+                    : <Content content={state.content} showTitle={showTitle} still={still} fades={!still && !(preview && calmComputer())} left={left} />)}
                 {layer === "tool" && <Tool tool={state.tool} now={now} />}
                 {layer === "communication" && <Communication comm={state.communication} now={now} logoUrl={logoUrl} preview={preview} motion={motion} audio={sound} />}
                 {layer === "media" && (preview ? <MediaPoster media={state.media} motion={motion} /> : <LiveMediaView media={state.media} fadeOut={fadeOut} muted={!audio} />)}
@@ -439,9 +440,10 @@ function useFit(on, lines, size, nudge, deps) {
 // content.show (an output's own settings, prefState): `labels` draws the
 // part's name over the slide, `chords` the lyrics' chords over the syllables.
 // fades: the last words fade out into a blank slide (useWordsOut); without it
-// (a still, a ghost, a monitor asked for less motion) they cut.
-function Content({ content: now, showTitle = true, still = false, fades = false }) {
-    const { shown: content, leaving, onAnimationEnd } = useWordsOut(now, fades);
+// (a still, a monitor asked for less motion) they cut; a ghost ends the fade it
+// caught half way (`left`).
+function Content({ content: now, showTitle = true, still = false, fades = false, left }) {
+    const { shown: content, leaving, onAnimationEnd } = useWordsOut(now, fades, left);
     const style = slideStyle(content);
     // The item's own choice (Camadas) wins over the church's (showTitle).
     const current = currentSlide(content); // null in the introduction
@@ -453,12 +455,9 @@ function Content({ content: now, showTitle = true, still = false, fades = false 
     const size = sizeCqw(style.font_size);
     const align = style.text_align || "center";
     const pos = style.text_position || "middle";
-    const slideKey = `${content.startedAt}:${content.index}`;
-    const change = React.useRef({ key: slideKey, at: 0, rapid: false });
-    if (change.current.key !== slideKey) {
-        const at = performance.now();
-        change.current = { key: slideKey, at, rapid: at - change.current.at < 300 };
-    }
+    const airKey = `${now.startedAt}:${now.index}`;
+    const change = React.useRef({ key: airKey, at: 0, rapid: false });
+    change.current = slideChange(change.current, airKey, performance.now(), leaving);
     const textEffect = lyricsEffect(content, style, still || change.current.rapid);
     const anim = still || textEffect || (change.current.rapid && ["focus", "lines"].includes(style.transition))
         ? "" : ANIM[style.transition ?? "fade"] ?? "ks-anim-fade";

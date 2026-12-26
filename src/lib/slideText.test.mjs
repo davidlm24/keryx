@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { drawsText, lyricsEffect, cased, transitionMs, introTitle, wordsOut } from "./slideText.js";
+import { drawsText, lyricsEffect, cased, transitionMs, introTitle, wordsOut, wordsLeft, slideChange } from "./slideText.js";
 import { applyOp, currentSlide, emptyState } from "../../shared/live-state.mjs";
 import { songSlidesFor } from "./songImport.js";
 
@@ -142,12 +142,43 @@ test("what counts as blank: a song's slide with no words or picture, its introdu
     assert.deepEqual(walk(text, to(text, 1)), [null, null], "a song's rule alone");
 });
 
-test("every screen that draws the lyrics asks the same rule; the Palco, the Pastor and the stills cut", () => {
+test("the screen taken off while the last words leave: the ghost goes on from where they were", () => {
+    const a = sent();
+    const blank = to(a, 1).content;
+    const out = wordsOut(a.content, blank, null, 1000);
+    assert.deepEqual([out.from.index, out.ms, out.gone], [0, 400, 0]);
+    const left = wordsLeft(out, blank, 1150);
+    assert.deepEqual([left.from, left.ms, left.gone], [a.content, 400, 150], "150 ms of the fade already gone");
+    assert.equal(wordsLeft(out, blank, 1400), null, "the words had left");
+    assert.equal(wordsLeft(out, to(a, 2).content, 1150), null, "the next words were on the screen");
+    assert.equal(wordsLeft(out, { ...blank, startedAt: T0 + 9000 }, 1150), null, "another item");
+    assert.equal(wordsLeft(null, blank, 1150), null);
+});
+
+test("a rapid change (under 300 ms) is timed by the slide on air, not by the words still leaving", () => {
+    const step = (was, key, at, leaving = false) => slideChange(was, key, at, leaving);
+    const words = step({ key: "s:0", at: 0, rapid: false }, "s:0", 900);
+    assert.equal(words.rapid, false, "the same slide drawn again");
+    // A blank of 750 ms under a fade of 600: the next words come in as any slide.
+    const blank = step(words, "s:1", 5000, true);
+    assert.equal(step(step(blank, "s:1", 5600), "s:2", 5750).rapid, false);
+    assert.equal(step(blank, "s:2", 5200).rapid, true, "200 ms apart");
+    // The leaving words keep the effect they had: a blank that comes fast does not redraw them.
+    const second = step(words, "s:1", 5000);
+    assert.equal(step(second, "s:2", 5200, true).rapid, false);
+    assert.equal(step(step(second, "s:2", 5100), "s:3", 5900, true).rapid, true);
+    assert.match(renderer, /slideChange\(change\.current, airKey, performance\.now\(\), leaving\)/);
+});
+
+test("every screen that draws the lyrics asks the same rule; the Palco's lyrics and the stills cut, the Pastor's monitor of the projection fades as it", () => {
     const read = (f) => readFileSync(new URL(`../${f}`, import.meta.url), "utf8");
-    assert.match(renderer, /useWordsOut\(now, fades\)/);
+    assert.match(renderer, /useWordsOut\(now, fades, left\)/);
     // A still, a ghost and a monitor asked for less motion do not fade.
     assert.match(renderer, /fades=\{!still && !\(preview && calmComputer\(\)\)\}/);
     assert.match(read("pages/StreamView.jsx"), /useWordsOut\(/);
     assert.match(read("components/screen/OutputScreen.jsx"), /transition: "cut"/, "musicians read the change at once");
+    // The Pastor's Monitor da projeção mirrors the projector: the live state as it is, never the instant one.
+    assert.match(read("pages/PastorView.jsx"), /live=\{live\} screenState=\{instantLyricsState\(live\)\}/);
+    assert.match(read("components/screen/LayoutRenderer.jsx"), /"kl-mon"><ScreenRenderer state=\{live\}[^>]*motion=\{Boolean\(el\.props\.video\) && !embed\}/);
     assert.match(css, /@keyframes ks-out \{ to \{ opacity: 0; \} \}/);
 });

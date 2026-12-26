@@ -46,11 +46,23 @@ const blank = (content) => {
 // The last words fade out into a blank slide, in the theme's own time (owner
 // 2026-12-26; the one exception to "moving the slide never fades", exitFade.js):
 // `was` is what the screen drew before `now`, `out` what is fading already.
-// -> { from: the content whose words leave, ms } or null (nothing leaves: a cut,
-// another item, words that come in, a screen that opened on the blank).
-export function wordsOut(was, now, out) {
+// -> { from: the content whose words leave, ms, at, gone } or null (nothing
+// leaves: a cut, another item, words that come in, a screen that opened on the
+// blank). `at`: when it began; `gone`: how much of it went by already.
+export function wordsOut(was, now, out, at = 0) {
     if (!was || !now || was.startedAt !== now.startedAt || !blank(now)) return null;
     if (blank(was)) return out;
     const ms = transitionMs({ ...was.style, ...currentSlide(was)?.style });
-    return ms ? { from: was, ms } : null;
+    return ms ? { from: was, ms, at, gone: 0 } : null;
 }
+
+// The screen taken off (Esc, Tela preta) while they were still leaving: its
+// ghost, on the blank `now`, goes on with the fade `out` from where it was.
+export const wordsLeft = (out, now, at) =>
+    (out && at < out.at + out.ms && wordsOut(out.from, now) ? { ...out, gone: at - out.at } : null);
+
+// The slide on air (`key`) since `at`; `rapid`: it came less than 300 ms after
+// the one before, so a transition made of pieces is left out. Timed by the slide
+// on air: words still leaving into a blank (`leaving`) keep what they had.
+export const slideChange = (was, key, at, leaving) =>
+    (was.key === key ? was : { key, at, rapid: leaving ? was.rapid : at - was.at < 300 });
