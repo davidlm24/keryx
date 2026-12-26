@@ -295,3 +295,18 @@ test("the lines of the slide edited keep their times by their words, never by po
     const late = song({ lyrics, line_starts: [100, null, 134.2, null, 171] });
     assert.deepEqual(editSlide(late, 1, "Glória\nSanto\nSenhor\nDigno").patch.slides.map((x) => x.start), [100, 134.2, 171]);
 });
+
+test("[Instrumental] or another name typed in the box: the stanzas after keep the name they had (owner 2026-12-26)", () => {
+    const labels = (song, i, text) => { const { patch } = editSlide(song, i, text); return patch.slides.map((s) => [s.text, s.label || ""]); };
+    const lyrics = "[Refrão]\na\nb\n\n// suave\nc\n\nd\n\n[Final]\ne";
+    const song = { lyrics, slides: slidesFromLyrics(lyrics) };
+    const rest = [["c", "Refrão"], ["d", "Refrão"], ["e", "Final"]];
+    assert.deepEqual(labels(song, 0, "a\n\n[Instrumental]\n\nb"), [["a", "Refrão"], ["", "Instrumental"], ["b", "Refrão"], ...rest]);
+    assert.deepEqual(labels(song, 0, "a\nb\n\n[Solo]"), [["a\nb", "Refrão"], ["", "Solo"], ...rest]);
+    assert.deepEqual(labels(song, 0, "a\n\n[Ponte]\nb"), [["a", "Refrão"], ["b", "Ponte"], ...rest]);
+    assert.deepEqual(labels(song, 2, "d\n\n[Solo]").slice(2), [["d", "Refrão"], ["", "Solo"], ["e", "Final"]], "one with a name of its own needs none");
+    assert.equal(editSlide(song, 0, "a\nb outro").patch.lyrics, lyrics.replace("b\n", "b outro\n"), "nothing written where nothing is lost");
+    // A stanza the song's 2 linhas cut.
+    const two = "[Refrão]\na\nb\nc\nd";
+    assert.deepEqual(labels({ lyrics: two, lines_per_slide: 2, slides: slidesFromLyrics(two, { lines: 2 }) }, 0, "a\nb\n\n[Solo]"), [["a\nb", "Refrão"], ["", "Solo"], ["c\nd", "Refrão"]]);
+});
