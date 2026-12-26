@@ -1,12 +1,5 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback } from "react";
 import { Split } from "./kx";
-
-// A value once it stops changing: the box of a list after a splitter or a fold.
-export function useAtRest(value, ms = 250) {
-    const [rest, setRest] = useState(value);
-    useEffect(() => { const t = setTimeout(() => setRest(value), ms); return () => clearTimeout(t); }, [value, ms]);
-    return rest;
-}
 
 // The Setlist's own area (owner 2026-12-26, request 6): its panel, and Pedidos
 // e chat in the lower part of it (or beside, a Setlist low and wide) with a

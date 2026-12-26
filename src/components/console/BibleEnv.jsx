@@ -35,7 +35,7 @@ import { useLibraryPicker } from "./library/libraryContext";
 import { useThemes } from "./useConsoleData";
 import { themeForKind, themeName } from "@/lib/console/themes";
 import { chooseBibleTheme } from "./themeActions";
-import useKeepInView, { useFocusFollows } from "./useKeepInView";
+import useKeepInView, { useFocusFollows, useStaysInView } from "./useKeepInView";
 import { ScreenActions } from "./CenterPanel";
 import { captionParts, airInPlayer, textHidden, TEXT_HIDDEN } from "@/lib/console/caption";
 import { menuItem } from "@/lib/console/menuLabels";
@@ -311,7 +311,10 @@ export default function BibleEnv({ steps = false, onQuickRef = null, onAddRow = 
     // (useKeepInView; several verses on one slide count as one span).
     const cellsRef = useRef(null);
     const airKey = airHere ? `${book} ${chapter}:${airVerseNums.join(",")}` : "";
-    useKeepInView(readingRef, ".kx-verse.is-air", [airKey, mode, team?.boxKey]);
+    useKeepInView(readingRef, ".kx-verse.is-air", [airKey, mode]);
+    // Pedidos e chat opened, closed or sized under it: the verse chosen (what
+    // Enter sends) stays in view, else the one on air, when it was.
+    useStaysInView(readingRef, [".kx-verse.is-prev", ".kx-verse.is-air"], [mode]);
     // A verse (row or cell) focused with Tab follows the green selection
     // (↑/↓), so Enter acts on the one highlighted.
     const selKey = sel.join(",");

@@ -14,7 +14,7 @@ import { pickedOf, selectionCount } from "@/lib/console/multiSelect";
 import { takeOutManyQuestion, takenOutSay } from "@/lib/console/bulkDelete";
 import { keyHint } from "@/lib/console/keys";
 import { useContextMenu } from "./ContextMenu";
-import useKeepInView from "./useKeepInView";
+import useKeepInView, { useStaysInView } from "./useKeepInView";
 import { useConfirm } from "./ConfirmDialog";
 import { takeOut, takeOutQuestion, takeOutMany } from "./setlistActions";
 import Icon from "./Icon";
@@ -142,7 +142,7 @@ export const plannedTimes = (service, items, forecast) => plan(service, items, f
 // autoplay (the Setlist automática, Rodada N2): { on, pending, cancel,
 // endsAlone(item) } — the mark on the row on air, the countdown on the next
 // one, and each item's "Ao terminar" in its menu.
-export default function Rundown({ service, items, loaded = true, airItemId, airNow = true, prevItemId, onPrepare, onGo, onAddStage, onPlan, onSay, canReorder = true, autoplay = null, picking, setPicking, media = [], songs = [], askText = null, onOpenMedia = null, onEditMedia = null, onEditSong = null, coveredBy = "", boxKey = "" }) {
+export default function Rundown({ service, items, loaded = true, airItemId, airNow = true, prevItemId, onPrepare, onGo, onAddStage, onPlan, onSay, canReorder = true, autoplay = null, picking, setPicking, media = [], songs = [], askText = null, onOpenMedia = null, onEditMedia = null, onEditSong = null, coveredBy = "" }) {
     // A YouTube link the player refused (or the check found blocked) says so
     // on its row, with Baixar para a Mídia in its menu (owner 2026-10-27).
     const mediaById = useMemo(() => new Map((media || []).map((m) => [m.id, m])), [media]);
@@ -233,12 +233,14 @@ export default function Rundown({ service, items, loaded = true, airItemId, airN
     // prepares a row never moves the list (audit 2026-11-28, HEUR-008): it
     // scrolled the on-air row back under the pointer, so the second click of
     // a double click landed on another row. With nothing on air the prepared
-    // row is the anchor, never within a press of the list. `boxKey`: the box
-    // changed its size at rest (Pedidos e chat opened under it, its splitter let go).
+    // row is the anchor, never within a press of the list. When the box
+    // changes its size (Pedidos e chat opened under it), what was in view stays.
     const listRef = sort.listProps.ref;
     const listPointerAt = useRef(null);
-    useKeepInView(listRef, ".is-air, .is-last, .has-cd", [airItemId, airNow, autoplay?.pending?.nextId, boxKey], { enabled: Boolean(airItemId) });
+    const follows = ".is-air, .is-last, .has-cd";
+    useKeepInView(listRef, follows, [airItemId, airNow, autoplay?.pending?.nextId], { enabled: Boolean(airItemId) });
     useKeepInView(listRef, ".is-prev", [airItemId, prevItemId], { enabled: !airItemId, pointerAt: listPointerAt });
+    useStaysInView(listRef, airItemId ? [follows, ".is-prev"] : [".is-prev"]);
     const step = useRowStep({ ids: items.map((it) => it.id), listRef, onMove: reorder, disabled: !canReorder });
     // Ao terminar (the item's end_action): Ir para o próximo · Repetir · Parar.
     const setEnd = async (it, action) => {

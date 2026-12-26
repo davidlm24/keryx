@@ -121,7 +121,7 @@ import FileDrop from "@/components/console/FileDrop";
 import { Menu, FirstSteps, Shortcuts, Outputs, History, EndDialog, Palette, UpdateDialog, Notifications, WhatsNew, TabsMenu } from "@/components/console/Popovers";
 import TabsPanel, { TabsPlus } from "@/components/console/TabsPanel";
 import TeamPane from "@/components/console/TeamPane";
-import SetlistColumn, { useAtRest } from "@/components/console/SetlistColumn";
+import SetlistColumn from "@/components/console/SetlistColumn";
 import { usePedidos } from "@/components/console/usePedidos";
 import { useYouTubeRefused } from "@/components/console/useYouTubeRefused";
 import { useFileRefused } from "@/components/console/useFileRefused";
@@ -1483,20 +1483,22 @@ export default function Console() {
     const gerarChat = useGerarChat(messages);
     // Pedidos e chat (owner 2026-12-26, request 6; TeamPane, teamPane.js): under
     // the Setlist, in the Bíblia under the Texto (`teamPlace`), and in the
-    // Setlist's window while it has one, whose pane is its own (PanelPage.jsx;
-    // `readAway`: the tab being read there). Open or not, its tab and its Novo
+    // Setlist's window while it has one, whose pane is its own (PanelPage.jsx).
+    // `readAway`: the tab being read in that window, and in a Ferramentas in one of
+    // its own. Open or not, its tab and its Novo
     // pedido form are this window's memory, the same in both environments;
     // `ask` counts openTeam, which puts a list the operator had scrolled up back
     // at its newest row. Drawn only where its host is really on screen; read (no
     // toast, no number) only when no window is over it either.
     const [team, setTeam] = useState({ open: false, tab: "pedidos", noting: false, ask: 0, placed: false });
-    const [readAway, setReadAway] = useState(null);
+    const [readAway, setReadAway] = useState({ setlist: null, abas: null });
     const [bibleShown, setBibleShown] = useState({});
     const setlistAway = isDetached(layout, "setlist");
+    const toolsAway = isDetached(layout, "abas");
     const teamPlace = teamHost({ env, detached: setlistAway });
     const teamFront = !editing && ((teamPlace === "setlist" && frontModules(dockFrame, dockShown).includes("setlist")) || (teamPlace === "reading" && frontModules(bibleFrame, bibleShown).includes("reading")));
     const teamOn = team.open && teamFront;
-    const inFront = (id) => (teamOn && !winOpen && team.tab === id && !team.noting) || (setlistAway && readAway === id) || (panelVisible && panelTabNow === id);
+    const inFront = (id) => (teamOn && !winOpen && team.tab === id && !team.noting) || (setlistAway && readAway.setlist === id) || (toolsAway && readAway.abas === id) || (panelVisible && panelTabNow === id);
     const { unread: teamUnread } = usePedidos({ c, messages, gerar: gerarChat, open: { pedidos: inFront("pedidos"), chat: inFront("chat") }, focus: (id) => openTeam(id) });
     // The Setlist in front, whatever hides it, and a short area folds Camadas,
     // then Temas, as their own chevron does.
@@ -1547,12 +1549,10 @@ export default function Console() {
     }, [team.open, team.placed, env, editing, setlistAway]);
     // The Setlist left for a window of its own, or came back: the pane opens by
     // a click only.
-    useEffect(() => { if (setlistAway) setTeam((was) => (was.open ? { ...was, open: false, noting: false } : was)); else setReadAway(null); }, [setlistAway]);
+    useEffect(() => { if (setlistAway) setTeam((was) => (was.open ? { ...was, open: false, noting: false } : was)); else setReadAway((was) => ({ ...was, setlist: null })); }, [setlistAway]);
+    useEffect(() => { if (!toolsAway) setReadAway((was) => ({ ...was, abas: null })); }, [toolsAway]);
     const teamArea = teamOn ? areaOf(teamPlace === "reading" ? bibleFrame : dockFrame, teamPlace) : null;
     const teamBox = teamArea ? teamFit({ w: teamArea.w, h: teamArea.h, density, teamH: layout.teamH, teamW: layout.teamW }) : null;
-    // The host's box at rest: its list keeps what is on air in view when it
-    // changes, never at every frame of a splitter or of a fold.
-    const hostBox = useAtRest(teamBox ? `${teamBox.mode} ${teamBox.size}/${teamArea.h}` : "");
     const setBibleDock = (next) => setLayout({ ...layout, bibleDock: next });
     // Ver in the Bíblia: its own three pickers, in or out of its tray (the
     // same switches as the culto's, over the Bíblia's dock).
@@ -1688,7 +1688,7 @@ export default function Console() {
         <Panel title="Setlist" caption={setlistHead} className={`setlist-panel ${coverCls}`}
             actions={<><AutoplayTag on={Boolean(service?.autoplay)} />{coverTag}{setlistPicking && <SelectManyBtn on onToggle={setSetlistPicking} />}<IconBtn name="planner" title="Planejar o culto" small onClick={() => openPlanner(view.active ? serviceId : null)} /><IconBtn name="plus" title="Adicionar à setlist: buscar, seção, aviso, timer" small onClick={setlistMenu} /></>}>
             <Rundown onEditSong={openSong} songs={data.songs} coveredBy={coveredBy} service={service} items={items} media={data.media} askText={askText} onOpenMedia={openMedia} onEditMedia={openMediaEdit} loaded={rundownLoaded} airItemId={airItemId} airNow={airNow} prevItemId={prevItemId} onPrepare={prepareItem} onGo={goItem} onAddStage={addStageToSetlist} onPlan={view.active ? (it) => openPlanner(serviceId, it?.id || null) : null} onSay={c.say}
-                autoplay={{ on: Boolean(service?.autoplay), pending: autoplay.pending, cancel: autoplay.cancel, endsAlone }} picking={setlistPicking} setPicking={setSetlistPicking} boxKey={hostBox} />
+                autoplay={{ on: Boolean(service?.autoplay), pending: autoplay.pending, cancel: autoplay.cancel, endsAlone }} picking={setlistPicking} setPicking={setSetlistPicking} />
             <SetlistFooter count={setlistCount} autoplay={{ on: Boolean(service?.autoplay), onChange: setAutoplay, gap: { service, onChange: setAutoplayGap } }} prev={stepNb.prev} next={stepNb.next} onStep={stepSetlist} />
         </Panel>
     );
@@ -2100,8 +2100,8 @@ export default function Console() {
                 break;
             // A dock panel in a window of its own (Painéis em janela).
             case "layout.patch": setLayout(layoutPatched(layout, m.patch)); break;
-            // Pedidos e chat in the Setlist's window: the tab being read there.
-            case "team.reading": if (m.tab) teamAsked.current = null; setReadAway(m.tab); break;
+            // Pedidos e chat in a window of its own: the tab being read there.
+            case "team.reading": if (m.tab && m.module === "setlist") teamAsked.current = null; setReadAway((was) => ({ ...was, [m.module]: m.tab })); break;
             // A page there has changes not saved: its window comes forward to
             // ask, and the panel stays in it when the answer is Continuar.
             case "panel.keep":
@@ -2241,7 +2241,7 @@ export default function Console() {
                 {env === "biblia" && <PanelGuard name="a Bíblia" resetOn={drawnFrom} frame={(body) => <Panel title="Bíblia" style={{ flex: 1 }}>{body}</Panel>}><BibleEnv onQuickRef={() => setQuick("")} onAddRow={addRowAt} c={c} media={data.media} logoUrl={logoUrl} request={bibleRequest} stageRef={bibleStageRef} apiRef={bibleApiRef} serviceId={serviceId} itemsCount={items.length} ensureService={ensureService} onSend={(s) => sendStage(s)} onEnd={() => setOpen("encerrar")}
                     grid={layout.bibleGrid} setGrid={(v) => setLayout({ ...layout, bibleGrid: v })} onChaptersH={setChaptersFitH} onBooksH={setBooksFitH} onVersesH={setVersesFitH} booksRoom={booksRoom} steps={bibleSteps}
                     readSize={layout.bibleRead} setReadSize={(v) => setLayout({ ...layout, bibleRead: v })} onSettings={openSettings}
-                    team={{ fit: teamPlace === "reading" ? teamBox : null, pane: teamPane, onSize: teamSize, boxKey: hostBox }}
+                    team={{ fit: teamPlace === "reading" ? teamBox : null, pane: teamPane, onSize: teamSize }}
                     dockProps={{ shown: bibleShown, onShown: setBibleShown, frame: bibleFrame, dock: bibleDock, onDock: setBibleDock, editing, dnd: dockDrag, onChipMenu: moveMenu, onFold, onPickSplit: pickSplit, resetOn: drawnFrom }} /></PanelGuard>}
                 {env === "culto" && <DockView frame={dockFrame} dock={dock} dockOpts={dockOpts} onDock={setDock} render={renderModule} editing={editing} dnd={dockDrag} onChipMenu={moveMenu} playerDocked={playerDocked} onFold={onFold} onPickSplit={pickSplit} away={detachedNow ? detachedNow.split(",") : []}
                     onDetach={(id) => setLayout(detachModule(layout, id))} onAttach={(id) => setLayout(attachModule(layout, id))} shown={dockShown} onShown={setDockShown} resetOn={drawnFrom} />}

@@ -1,19 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { relaySend } from "@/lib/janelaRelay";
+import { relayListen, relaySend } from "@/lib/janelaRelay";
 import { teamFit, openingTab } from "@/lib/console/teamPane";
-import { useAtRest } from "./SetlistColumn";
 
 // Pedidos e chat in the Setlist's own window (owner 2026-12-26, request 6;
 // PanelPage.jsx): open or not, its tab and its Novo pedido form are this
 // window's. The console's balloon, Ver and its menus open it (team.open), only
-// the × closes it. `on`: this is the Setlist's window; `front`: nothing is over
-// the panel; `layout`/`patch`: the console's layout (useSharedLayout), which
+// the × closes it. `front`: nothing is over the panel; `tab`: the one in front
+// in Ferramentas; `layout`/`patch`: the console's layout (useSharedLayout), which
 // keeps the pane's height for every place.
 //
-// `reading`: the tab someone is at, told to the console (team.reading). On the
+// `reading`: the tab someone is at, here or in a Ferramentas in a window of its
+// own, told to the console (team.reading), and again when a console starts. On the
 // desktop a window covered by another still reads as visible, so a message
-// counts as read here only while the window has the focus or the pointer
-// (`attended`; the same for a Ferramentas in a window of its own).
+// counts as read here only while the window has the focus or the pointer.
 function useAttended() {
     const [on, setOn] = useState(() => document.hasFocus());
     useEffect(() => {
@@ -35,18 +34,29 @@ function useAttended() {
     return on;
 }
 
-export function useTeamWindow({ on, front, layout, patch }) {
+export function useTeamWindow({ module, front, tab, layout, patch }) {
+    const on = module === "setlist";
     const [team, setTeam] = useState({ open: false, tab: "pedidos", noting: false, ask: 0 });
     const attended = useAttended();
-    const reading = on && front && attended && team.open && !team.noting ? team.tab : null;
-    useEffect(() => { if (on) relaySend("janela", "team.reading", { tab: reading }); }, [on, reading]);
+    const shown = module === "abas" ? tab : on && team.open && !team.noting ? team.tab : null;
+    const reading = front && attended && (shown === "pedidos" || shown === "chat") ? shown : null;
+    useEffect(() => {
+        if (module !== "setlist" && module !== "abas") return undefined;
+        const tell = () => relaySend("janela", "team.reading", { module, tab: reading });
+        tell();
+        return relayListen("janela", (m) => { if (m.type === "console.panels") tell(); });
+    }, [module, reading]);
 
     // The panel's place in the window, without its margin.
     const [body, setBody] = useState(null);
     const [box, setBox] = useState(null);
     useEffect(() => {
         if (!on || !body) return undefined;
-        const ro = new ResizeObserver(([entry]) => setBox({ w: Math.floor(entry.contentRect.width), h: Math.floor(entry.contentRect.height) }));
+        const ro = new ResizeObserver(([entry]) => {
+            const { width, height } = entry.contentRect;
+            // Hidden by a page over it: it has the size it had.
+            if (width && height) setBox({ w: Math.floor(width), h: Math.floor(height) });
+        });
         ro.observe(body);
         return () => ro.disconnect();
     }, [on, body]);
@@ -62,11 +72,10 @@ export function useTeamWindow({ on, front, layout, patch }) {
         wait.current = setTimeout(() => { patch(next); setHeld({}); }, 200);
     };
     const fit = on && team.open && box ? teamFit({ ...box, density: "comfortable", teamH: layout.teamH, teamW: layout.teamW, ...held }) : null;
-    const boxKey = useAtRest(fit ? `${fit.mode} ${fit.size}/${box.h}` : "");
 
     const open = useCallback((ask, unread) => setTeam((was) => ({ open: true, tab: openingTab({ ask, last: was.tab, unread }), noting: false, ask: was.ask + 1 })), []);
     return {
-        team, attended, reading, open, fit, onSize, boxKey, bodyRef: setBody,
+        team, reading, open, fit, onSize, bodyRef: setBody,
         pick: (tab) => setTeam((was) => ({ ...was, tab, noting: false })),
         note: (noting) => setTeam((was) => ({ ...was, tab: noting ? "pedidos" : was.tab, noting })),
         close: () => setTeam((was) => ({ ...was, open: false, noting: false })),

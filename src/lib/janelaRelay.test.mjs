@@ -50,10 +50,13 @@ test("Pedidos e chat in the Setlist's own window: the console opens it there, th
     assert.ok(checkMessage({ type: "team.open", tab: "chat" }, "console"));
     assert.equal(checkMessage({ type: "team.open", tab: "avisos" }, "console"), null);
     assert.equal(checkMessage({ type: "team.open", tab: "chat" }, "janela"), null, "only the console asks");
-    assert.ok(checkMessage({ type: "team.reading", tab: "pedidos" }, "janela"));
-    assert.ok(checkMessage({ type: "team.reading", tab: null }, "janela"), "nobody reads there now");
-    for (const bad of [{ type: "team.reading" }, { type: "team.reading", tab: "" }, { type: "team.reading", tab: "timers" }]) assert.equal(checkMessage(bad, "janela"), null, JSON.stringify(bad));
-    assert.equal(checkMessage({ type: "team.reading", tab: "chat" }, "console"), null);
+    // Ferramentas may be in a window of its own at the same time: each says its own.
+    for (const module of ["setlist", "abas"]) {
+        assert.ok(checkMessage({ type: "team.reading", module, tab: "pedidos" }, "janela"));
+        assert.ok(checkMessage({ type: "team.reading", module, tab: null }, "janela"), "nobody reads there now");
+    }
+    for (const bad of [{ module: "setlist" }, { module: "setlist", tab: "" }, { module: "abas", tab: "timers" }, { tab: "chat" }, { module: "lib", tab: "chat" }].map((m) => ({ type: "team.reading", ...m }))) assert.equal(checkMessage(bad, "janela"), null, JSON.stringify(bad));
+    assert.equal(checkMessage({ type: "team.reading", module: "setlist", tab: "chat" }, "console"), null);
     // The height of the pane there goes to the console's layout.
     assert.ok(checkMessage({ type: "layout.patch", patch: { teamH: 300 } }, "janela"));
     assert.ok(checkMessage({ type: "layout.patch", patch: { teamW: null } }, "janela"));

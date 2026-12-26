@@ -100,11 +100,11 @@ export const JANELA_MESSAGES = {
     "panel.focus": { from: "console", ok: (m) => isModule(m.module) && (m.tab === undefined || isId(m.tab)) },
     // Pedidos e chat while the Setlist is in a window of its own (owner
     // 2026-12-26): the balloon, Ver and the menus open the pane there, on the
-    // tab asked for (none = the one with news); that window says which tab is
-    // being read (null: closed, or nobody at it), so the console neither
+    // tab asked for (none = the one with news); that window, and a Ferramentas
+    // in one, say which tab is being read (null: closed, or nobody at it), so the console neither
     // counts it nor says it.
     "team.open": { from: "console", ok: (m) => m.tab === undefined || isTeamTab(m.tab) },
-    "team.reading": { from: "janela", ok: (m) => m.tab === null || isTeamTab(m.tab) },
+    "team.reading": { from: "janela", ok: (m) => (m.module === "setlist" || m.module === "abas") && (m.tab === null || isTeamTab(m.tab)) },
     // The module went back to the console (Ver, Restaurar, Voltar ao
     // console): its window closes.
     "panel.close": { from: "console", ok: (m) => isModule(m.module) },

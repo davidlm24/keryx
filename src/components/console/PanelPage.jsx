@@ -196,8 +196,8 @@ export default function PanelPage({ module, h, escRef, active, onClose }) {
 
     // The Ferramentas panel's dots: a row read here clears it in the console too (useSeenTabs).
     const gerarChat = useGerarChat(messages);
-    const teamWin = useTeamWindow({ on: module === "setlist", front: active && !menu && !lyrics, layout, patch });
-    const unread = useSeenTabs({ messages, view: gerarChat.view, open: module === "abas" ? { pedidos: active && teamWin.attended && panelTabNow === "pedidos", chat: active && teamWin.attended && panelTabNow === "chat" } : { pedidos: teamWin.reading === "pedidos", chat: teamWin.reading === "chat" } });
+    const teamWin = useTeamWindow({ module, tab: panelTabNow, front: active && !menu && !lyrics, layout, patch });
+    const unread = useSeenTabs({ messages, view: gerarChat.view, open: { pedidos: teamWin.reading === "pedidos", chat: teamWin.reading === "chat" } });
     // The console's balloon (team.open): Pedidos e chat under the Setlist here; a
     // page over it leaves first, through its guard.
     askTeam.current = (tab) => { setMenu(null); setLyrics(null); h.leaveOver(() => teamWin.open(tab, unread)); };
@@ -244,7 +244,7 @@ export default function PanelPage({ module, h, escRef, active, onClose }) {
                 actions={<><AutoplayTag on={Boolean(service?.autoplay)} />{coverTag}{picking && <SelectManyBtn on onToggle={setPicking} />}<IconBtn name="planner" title="Planejar o culto" small onClick={() => openPlanner(view.active ? serviceId : null)} /><IconBtn name="plus" title="Adicionar à setlist: seção, aviso, timer" small onClick={addMenu} /></>}>
                 <Rundown onEditSong={openSong} songs={data.songs} coveredBy={coveredBy} service={service} items={items} media={data.media} askText={askText} onOpenMedia={openMedia} onEditMedia={openMediaEdit} loaded={loaded} airItemId={airItemId} airNow={airNow} prevItemId={prevItemId}
                     onPrepare={prepareItem} onGo={goItem} onAddStage={writes.addStageToSetlist} onPlan={view.active ? (it) => openPlanner(serviceId, it?.id || null) : null} onSay={say}
-                    autoplay={{ on, pending, cancel: () => toConsole("autoplay.cancel"), endsAlone }} picking={picking} setPicking={setPicking} boxKey={teamWin.boxKey} />
+                    autoplay={{ on, pending, cancel: () => toConsole("autoplay.cancel"), endsAlone }} picking={picking} setPicking={setPicking} />
                 <SetlistFooter count={setlistCountOf(plan(service, items))} autoplay={{ on, onChange: writes.setAutoplay, gap: { service, onChange: writes.setAutoplayGap } }} prev={nb.prev} next={nb.next} onStep={stepSetlist} />
             </Panel>
         );
