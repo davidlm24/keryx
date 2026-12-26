@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
-import { pushToast, nextToast, dropToast, dropAirUndo, toastMs, emptyToasts, TOAST_QUEUE, waitsToBeSeen, replaysWave, WAVE_MS, createAirUndo, createToastClock, toastPlace, noticeParts } from "./toastQueue.js";
+import { pushToast, nextToast, dropToast, dropAirUndo, toastMs, emptyToasts, TOAST_QUEUE, waitsToBeSeen, replaysWave, WAVE_MS, createAirUndo, createToastClock, toastPlace, noticeParts, countOf } from "./toastQueue.js";
 
 const undo = { label: "Desfazer", run: () => {} };
 
@@ -241,13 +241,20 @@ test("a pedido or a chat message shows in the bar; every other toast, and any wh
     assert.equal(toastPlace(null, true), "float");
 });
 
-test("in the bar a long name gives way before where to look", () => {
+test("in the bar the message gives way before its end (the culto, how many more)", () => {
     assert.deepEqual(noticeParts("Pedido de Ana: Romper"), ["Pedido de Ana: Romper", ""]);
-    assert.deepEqual(noticeParts("Pedido de Ana: Canção · Manhã · veja em Ver › Painel"), ["Pedido de Ana: Canção · Manhã", " · veja em Ver › Painel"]);
+    assert.deepEqual(noticeParts("Ana: 1 · 2 · 3 · Culto de Celebração · e mais 2", " · Culto de Celebração · e mais 2"), ["Ana: 1 · 2 · 3", " · Culto de Celebração · e mais 2"]);
+    // A message with the same signs in it is all message.
+    assert.deepEqual(noticeParts("Ana: Canção · e mais 2"), ["Ana: Canção · e mais 2", ""]);
+    assert.deepEqual(noticeParts("Ana: oi", " · e mais 1"), ["Ana: oi", ""], "a tail that is not there");
     // A name with a line break or a run of spaces in it is still one line.
-    assert.deepEqual(noticeParts("Pedido de Ana: Romper\n\n  de novo · veja em Ver › Painel"), ["Pedido de Ana: Romper de novo", " · veja em Ver › Painel"]);
-    // The words usePedidos says with the Painel in the tray.
-    assert.match(readFileSync(new URL("../../components/console/usePedidos.js", import.meta.url), "utf8"), /` · veja em Ver › Painel`|\} · veja em Ver › Painel`/);
+    assert.deepEqual(noticeParts("Pedido de Ana: Romper\n\n  de novo · Culto  da noite", " · Culto  da noite"), ["Pedido de Ana: Romper de novo", " · Culto da noite"]);
+});
+
+test("the notice's ending that is only the count says how many", () => {
+    assert.equal(countOf(" · e mais 1"), 1);
+    assert.equal(countOf(" · e mais 12"), 12);
+    for (const t of ["", undefined, " · Culto da noite · e mais 2", " · Culto da noite"]) assert.equal(countOf(t), 0, String(t));
 });
 
 // `undo` is Ctrl+Z's, and it takes the place of Esc's way back: the culto's and

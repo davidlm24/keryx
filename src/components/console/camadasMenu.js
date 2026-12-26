@@ -1,7 +1,7 @@
 // Camadas' + (owner 2026-10-14, "Frente 2 = A"): only what goes over the
 // projection and is in no theme, the text overlay and the logo. Clock,
 // stopwatch, timer, free text and Aviso rápido live in the tabs panel
-// (Ferramentas, Timers, Aviso rápido) and the Setlist's +. Shared by the
+// (Relógio, Timers, Aviso rápido) and the Setlist's +. Shared by the
 // console and Camadas in a window of its own (PanelPage.jsx).
 import { OVERLAY_LIMIT } from "@/lib/console/overlays";
 

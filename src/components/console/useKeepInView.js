@@ -1,5 +1,5 @@
-import { useEffect } from "react";
-import { keepInView, mayKeepInViewAfterPointer } from "@/lib/console/keepInView";
+import { useEffect, useRef } from "react";
+import { keepInView, mayKeepInViewAfterPointer, outermost, staysInView } from "@/lib/console/keepInView";
 
 // The box that actually scrolls: the list itself, else the nearest
 // ancestor that scrolls (the Setlist scrolls in its panel's body).
@@ -12,6 +12,27 @@ function scrollerOf(el) {
         if (y || x) return { box: n, horizontal: x && (!y || (st.display === "flex" && st.flexDirection === "row")) };
     }
     return null;
+}
+
+// Where the card(s) matching `selector` are along the list, and their
+// neighbours: { item, prev, next }, or null.
+function rowIn(root, selector, { box, horizontal }) {
+    const els = outermost([...root.querySelectorAll(selector)]);
+    if (!els.length) return null;
+    const first = els[0];
+    const last = els[els.length - 1];
+    const b = box.getBoundingClientRect();
+    const span = (n) => {
+        if (!n) return null;
+        const r = n.getBoundingClientRect();
+        return horizontal
+            ? { start: r.left - b.left + box.scrollLeft, end: r.right - b.left + box.scrollLeft }
+            : { start: r.top - b.top + box.scrollTop, end: r.bottom - b.top + box.scrollTop };
+    };
+    // A neighbour is the next card, never the list's drop tail, a drag's lit
+    // slot or a hidden row.
+    const sib = (n, dir) => { while (n && (n.hasAttribute?.("data-sort-tail") || n.classList?.contains("kx-sort-slot") || !n.getClientRects().length)) n = n[dir]; return n; };
+    return { item: { start: span(first).start, end: span(last).end }, prev: span(sib(first.previousElementSibling, "previousElementSibling")), next: span(sib(last.nextElementSibling, "nextElementSibling")) };
 }
 
 // Keep the card(s) matching `selector` inside `ref` in view with their
@@ -27,32 +48,52 @@ export default function useKeepInView(ref, selector, deps, { pointerAt = null, e
         if (pointerAt && !mayKeepInViewAfterPointer(pointerAt.current, performance.now())) return;
         const root = ref.current;
         if (!root) return;
-        const els = [...root.querySelectorAll(selector)];
-        if (!els.length) return;
-        const first = els[0];
-        const last = els[els.length - 1];
         const found = scrollerOf(root);
-        if (!found) return;
+        const row = found && rowIn(root, selector, found);
+        if (!row) return;
         const { box, horizontal } = found;
-        const b = box.getBoundingClientRect();
-        const span = (n) => {
-            if (!n) return null;
-            const r = n.getBoundingClientRect();
-            return horizontal
-                ? { start: r.left - b.left + box.scrollLeft, end: r.right - b.left + box.scrollLeft }
-                : { start: r.top - b.top + box.scrollTop, end: r.bottom - b.top + box.scrollTop };
-        };
-        // A neighbour is the next card, never the list's drop tail, a drag's lit
-        // slot or a hidden row.
-        const sib = (n, dir) => { while (n && (n.hasAttribute?.("data-sort-tail") || n.classList?.contains("kx-sort-slot") || !n.getClientRects().length)) n = n[dir]; return n; };
-        const item = { start: span(first).start, end: span(last).end };
-        const target = keepInView(
-            { scroll: horizontal ? box.scrollLeft : box.scrollTop, size: horizontal ? box.clientWidth : box.clientHeight },
-            item,
-            { next: span(sib(last.nextElementSibling, "nextElementSibling")), prev: span(sib(first.previousElementSibling, "previousElementSibling")) },
-        );
+        const target = keepInView({ scroll: horizontal ? box.scrollLeft : box.scrollTop, size: horizontal ? box.clientWidth : box.clientHeight }, row.item, row);
         if (target === null) return;
         if (horizontal) box.scrollLeft = target; else box.scrollTop = target;
+    }, deps); // eslint-disable-line react-hooks/exhaustive-deps
+}
+
+// The box of a list down a column changed its height, at rest: never at every
+// frame of a splitter or of a fold (staysInView; `selectors` from the most to
+// the least important). A list hidden meanwhile (a page of its window over it)
+// comes back as it was, but when what the first one matches changed under it:
+// useKeepInView had no box to scroll then, so the list goes to it now.
+export function useStaysInView(ref, selectors, deps = []) {
+    const wanted = useRef(selectors);
+    wanted.current = selectors;
+    useEffect(() => {
+        const root = ref.current;
+        let box = root;
+        while (box && !/(auto|scroll)/.test(getComputedStyle(box).overflowY)) box = box.parentElement;
+        if (!box) return undefined;
+        let size = 0; // the last height it had
+        let was = null; // the view before the change going on
+        let hidden = null; // what the first selector matched as it was hidden
+        let timer = 0;
+        const ro = new ResizeObserver(() => {
+            const h = box.clientHeight;
+            if (!h) { hidden = hidden || [size ? root.querySelector(wanted.current[0]) : undefined]; return; }
+            if (size && h !== size && !was) was = { scroll: box.scrollTop, size };
+            size = h;
+            if (!was && !hidden) return;
+            clearTimeout(timer);
+            timer = setTimeout(() => {
+                const view = { scroll: box.scrollTop, size: box.clientHeight };
+                const rows = wanted.current.map((s) => rowIn(root, s, { box }));
+                const moved = hidden && rows[0] && root.querySelector(wanted.current[0]) !== hidden[0];
+                const target = moved ? keepInView(view, rows[0].item, rows[0]) : was && staysInView(view, was, rows);
+                was = null;
+                hidden = null;
+                if (Number.isFinite(target)) box.scrollTop = target;
+            }, 250);
+        });
+        ro.observe(box);
+        return () => { ro.disconnect(); clearTimeout(timer); };
     }, deps); // eslint-disable-line react-hooks/exhaustive-deps
 }
 

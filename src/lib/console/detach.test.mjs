@@ -33,7 +33,7 @@ test("the window: its name, its URL, its title", () => {
     assert.equal(panelFromParams(new URLSearchParams(panelQuery("abas"))), "abas");
     assert.equal(panelFromParams(new URLSearchParams("page=panel&module=programa")), null);
     assert.equal(panelFromParams(new URLSearchParams("page=song&module=lib")), null);
-    assert.equal(panelTitle("abas"), "Painel");
+    assert.equal(panelTitle("abas"), "Ferramentas");
     assert.equal(panelTitle("lib"), "Biblioteca");
 });
 
@@ -46,7 +46,7 @@ test("a panel taken to the tray closes its window, by any way; what was already 
     assert.deepEqual(trayed(at("camadas", "temas", "lib"), wide, moveModules(wide, ["camadas", "temas"], { kind: "tray" })).detached, { lib: true });
     // Ver's switch, and a named arrangement whose tray holds it.
     assert.deepEqual(trayed(at("slides"), wide, applyTrayFlags(wide, { slides: true }, ["slides"])).detached, {});
-    // On a smaller window the Painel is in the tray by the console's own
+    // On a smaller window the Ferramentas panel is in the tray by the console's own
     // default: a splitter there leaves its window alone, on the other monitor.
     const medium = fromArrangement({}, { width: 1228, height: 736, tier: "medium" });
     assert.ok(medium.hidden.includes("abas"));

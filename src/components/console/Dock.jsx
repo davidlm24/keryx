@@ -54,7 +54,7 @@ export function dropBox(t) {
     const r = t.el.getBoundingClientRect();
     if (t.kind === "tray") return { left: r.left, top: r.top, width: r.width, height: r.height, ring: true };
     if (t.zone === "center") {
-        const h = t.el.querySelector(":scope > .dock-tabs, :scope > .kx-panel > .kx-panel-h");
+        const h = t.el.querySelector(":scope > .dock-tabs, :scope > .kx-panel > .kx-panel-h, :scope > .setlist-col > .kx-panel > .kx-panel-h");
         const hb = h ? h.getBoundingClientRect().bottom - r.top : PANEL_HEAD;
         return { left: r.left, top: r.top, width: r.width, height: clamp(hb, 24, r.height), ring: true };
     }

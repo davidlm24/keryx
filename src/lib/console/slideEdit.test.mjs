@@ -162,6 +162,26 @@ test("the song on air saved again keeps the same words on screen (audit 2026-11-
     assert.equal(slideOnAirAfterEdit(old, 0, []), 0);
 });
 
+test("a song saved with a slide with no words on air: no lyrics come back to the screens (owner 2026-12-26)", async () => {
+    const { slideOnAirAfterEdit } = await import("./slideEdit.js");
+    const blank = { text: "", label: "Instrumental" };
+    const [a, b, c, x] = ["a", "b", "c", "x"].map((text) => ({ text }));
+    const old = [a, b, blank, c, blank];
+    // A slide put before it: by its number the words of "b" went up.
+    assert.equal(slideOnAirAfterEdit(old, 2, [x, a, b, blank, c, blank]), 3);
+    assert.equal(slideOnAirAfterEdit(old, 4, [x, a, b, blank, c, blank]), 5);
+    // One taken out before it, or split.
+    assert.equal(slideOnAirAfterEdit(old, 4, [a, c, blank]), 2);
+    assert.equal(slideOnAirAfterEdit([{ text: "a\nb" }, blank, c], 1, [a, b, blank, c]), 2);
+    // Two in a row keep their order; another blank before the one on air.
+    assert.equal(slideOnAirAfterEdit([a, blank, { text: "", label: "Solo" }, b], 2, [x, a, blank, { text: "", label: "Solo" }, b]), 3);
+    assert.equal(slideOnAirAfterEdit(old, 4, [a, blank, b, blank, c, blank]), 5);
+    // The blank itself taken out: the words it came after, at their new place.
+    assert.equal(slideOnAirAfterEdit(old, 2, [x, a, b, c, blank]), 2);
+    // Nothing sung before it.
+    assert.equal(slideOnAirAfterEdit([blank, a], 0, [blank, x, a]), 0);
+});
+
 // The box's own question, "Há alterações neste slide", starts on Continuar
 // editando: Esc there threw the draft away, the one answer it must not give.
 test("Esc on the unsaved question keeps the draft, wherever the focus is (DEZ-018)", () => {

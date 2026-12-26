@@ -95,9 +95,16 @@ export const JANELA_MESSAGES = {
     // The Autoplay's countdown (useSetlistAutoplay's pending), to every
     // detached Setlist; null when none.
     "console.autoplay": { from: "console", ok: (m) => m.pending === null || (isObj(m.pending) && ["count", "paused", "held"].includes(m.pending.kind) && isId(m.pending.nextId)) },
-    // Ver › Painel from a pedido's toast while the Painel is in a window:
+    // Ver › Ferramentas from a pedido's toast while the Ferramentas panel is in a window:
     // that window comes forward on the tab.
     "panel.focus": { from: "console", ok: (m) => isModule(m.module) && (m.tab === undefined || isId(m.tab)) },
+    // Pedidos e chat while the Setlist is in a window of its own (owner
+    // 2026-12-26): the balloon, Ver and the menus open the pane there, on the
+    // tab asked for (none = the one with news); that window, and a Ferramentas
+    // in one, say which tab is being read (null: closed, or nobody at it), so the console neither
+    // counts it nor says it.
+    "team.open": { from: "console", ok: (m) => m.tab === undefined || isTeamTab(m.tab) },
+    "team.reading": { from: "janela", ok: (m) => (m.module === "setlist" || m.module === "abas") && (m.tab === null || isTeamTab(m.tab)) },
     // The module went back to the console (Ver, Restaurar, Voltar ao
     // console): its window closes.
     "panel.close": { from: "console", ok: (m) => isModule(m.module) },
@@ -123,7 +130,7 @@ export const JANELA_MESSAGES = {
 };
 
 // The layout keys a detached panel may change (layout.patch).
-export const LAYOUT_PATCH_KEYS = ["tabs", "libGroup", "libFoldersOpen", "libShowArtist", "libShowKey", "libShowLength", "temasThumb", "temasNames"];
+export const LAYOUT_PATCH_KEYS = ["tabs", "libGroup", "libFoldersOpen", "libShowArtist", "libShowKey", "libShowLength", "temasThumb", "temasNames", "teamH", "teamW"];
 
 // The most a message may weigh (a song's slides ride in a stage); main
 // relays nothing bigger either.
@@ -132,6 +139,7 @@ export const MAX_BYTES = 1024 * 1024;
 const isObj = (v) => Boolean(v) && typeof v === "object" && !Array.isArray(v);
 const isId = (v) => typeof v === "string" && v.length > 0 && v.length <= 200;
 const isModule = (v) => typeof v === "string" && canDetach(v);
+const isTeamTab = (v) => v === "pedidos" || v === "chat";
 const isRow = (v) => isObj(v) && isId(v.id);
 const isCount = (v) => Number.isInteger(v) && v >= 0 && v <= 100000;
 const isFailure = (v) => isObj(v) && typeof v.cause === "string" && typeof v.retryable === "boolean" && (v.terminal === undefined || typeof v.terminal === "string");

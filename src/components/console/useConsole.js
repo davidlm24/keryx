@@ -118,8 +118,9 @@ export function useToast() {
     // automática's countdown lasts its pause); { replace } a plain toast that
     // takes an action toast's place (its Cancelar answered another way);
     // { important } a new pedido or chat message: 6 s at least, a gold wave
-    // round it, and a plain toast never takes its place.
-    const say = useCallback((text, action = null, opts = null) => setToasts((s) => pushToast(s, { id: ++ids.current, text, action, ...(opts?.ms ? { ms: opts.ms } : {}), ...(opts?.replace ? { replace: true } : {}), ...(opts?.important ? { important: true } : {}) })), []);
+    // round it, and a plain toast never takes its place; { tail } its end that
+    // stays when the bar is short (noticeParts).
+    const say = useCallback((text, action = null, opts = null) => setToasts((s) => pushToast(s, { id: ++ids.current, text, action, ...(opts?.ms ? { ms: opts.ms } : {}), ...(opts?.replace ? { replace: true } : {}), ...(opts?.important ? { important: true } : {}), ...(opts?.tail ? { tail: opts.tail } : {}) })), []);
     const done = useCallback(() => setToasts(nextToast), []);
     const [clock] = useState(() => createToastClock(done));
     // The toast showing goes now, if it is this one (a countdown overtaken).
@@ -159,7 +160,7 @@ export function useToast() {
     }, [cur?.id]); // eslint-disable-line react-hooks/exhaustive-deps
     const holdToast = clock.hold;
     const toastAction = useMemo(() => (cur?.action ? { ...cur.action, run: () => { done(); cur.action.run(); } } : null), [cur, done]);
-    return { toast: cur?.text || null, toastId: cur?.id ?? 0, toastImportant: Boolean(cur?.important), toastWave: wave, toastAction, say, unsay, holdToast, forgetAirUndo };
+    return { toast: cur?.text || null, toastId: cur?.id ?? 0, toastImportant: Boolean(cur?.important), toastTail: cur?.tail || "", toastWave: wave, toastAction, say, unsay, holdToast, forgetAirUndo };
 }
 
 // The operations on what is on air that need nothing of the console's own
@@ -173,7 +174,7 @@ export function useLiveOps(live, say, bgPrefs, heard = null) {
     // The church's Transições (Rodada F2), for every window that sends.
     const prefs = usePrefs();
     // The Aviso rápido's look, the church's (owner 2026-11-09, A4 = A):
-    // stamped on every alert.show sent here (the Painel, the menu, the
+    // stamped on every alert.show sent here (the Ferramentas panel, the menu, the
     // controle remoto); before it was set, the Projeção's own (churchAlertLook).
     const { pref: projPref } = useOutputPref("/Projection");
     const alertLook = useMemo(() => sentAlertLook(churchAlertLook(prefs.alert_look, projPref?.options)), [prefs.alert_look, projPref]);
@@ -295,7 +296,7 @@ export function useConsole() {
         return () => window.removeEventListener("storage", on);
     }, []);
     const { stamp, bgPrefs, bgPrefsRead, bgPrefsAsked, fitFor } = useStamp(themeId);
-    const { toast, toastId, toastImportant, toastWave, toastAction, say, unsay, holdToast, forgetAirUndo: dropAirToast } = useToast();
+    const { toast, toastId, toastImportant, toastTail, toastWave, toastAction, say, unsay, holdToast, forgetAirUndo: dropAirToast } = useToast();
     // What the last Encerrar can put back (the phone and a panel in its own
     // window ask for it by undoAir; the toast's Desfazer is the same).
     const [airUndo] = useState(() => createAirUndo());
@@ -411,7 +412,8 @@ export function useConsole() {
         if (next) keryx.live.call("background.set", next).catch(() => {});
     }, [bgPrefs, bgPrefsRead, training]);
 
-    // back: clearing a stand-in (null) gives back the item behind it.
+    // back: clearing a stand-in (null) gives back the item behind it. -> what
+    // was put and what it said; nothing when the versions' question was left.
     // `library`: the songs and the Mídia as the lists have them (Console.jsx
     // fills it): a song brought back finds its sound there (songBack.js).
     const library = useRef({});
@@ -431,6 +433,7 @@ export function useConsole() {
         behind.current = kept;
         restored.current = null;
         putPrev(stage);
+        return { stage, said };
     }, [say, pending, putPrev]);
 
     // A "slide no ar" whose item left the air, or whose slide is on air now,
@@ -654,5 +657,5 @@ export function useConsole() {
             .catch(() => {});
     }, [liveOp, say]);
 
-    return { live, cur: live, bgPrefs, bgPrefsAsked, fitFor, themeId, setThemeId, projPref, locked, setLocked, training, startTraining, stopTraining, lostTraining, prev, setPrev, library, last: lastStays(last, live, handHeld) ? last : null, moveLast, send, ask, mayGo, inHand, moveSlide, goTo, jumpTo, toggleScreen, clearText, end, undoEnd, undoAir, callOp, liveOp, liveOps, stamp, toast, toastId, toastImportant, toastWave, toastAction, say, unsay, holdToast };
+    return { live, cur: live, bgPrefs, bgPrefsAsked, fitFor, themeId, setThemeId, projPref, locked, setLocked, training, startTraining, stopTraining, lostTraining, prev, setPrev, library, last: lastStays(last, live, handHeld) ? last : null, moveLast, send, ask, mayGo, inHand, moveSlide, goTo, jumpTo, toggleScreen, clearText, end, undoEnd, undoAir, callOp, liveOp, liveOps, stamp, toast, toastId, toastImportant, toastTail, toastWave, toastAction, say, unsay, holdToast };
 }

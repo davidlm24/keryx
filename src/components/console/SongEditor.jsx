@@ -654,8 +654,8 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
                         <Btn small kind="outline" onClick={() => addMarker("Estrofe")}>[Estrofe]</Btn>
                         <Btn small kind="outline" onClick={() => addMarker("Refrão")}>[Refrão]</Btn>
                         <Btn small kind="outline" onClick={() => addMarker("Ponte")}>[Ponte]</Btn>
-                        <Btn small kind="outline" onClick={() => addMarker("Instrumental", true)} title="Um slide sem letra: as telas mostram só o fundo">[Instrumental]</Btn>
-                        <Btn small kind="outline" onClick={() => addMarker("Ministração", true)} title="Um slide sem letra: as telas mostram só o fundo (uma ministração, um solo)">[Ministração]</Btn>
+                        <Btn small kind="outline" onClick={() => addMarker("Instrumental", true)} title="Um slide em branco: as telas mostram só o fundo">[Instrumental]</Btn>
+                        <Btn small kind="outline" onClick={() => addMarker("Ministração", true)} title="Um slide em branco: as telas mostram só o fundo (uma ministração, um solo)">[Ministração]</Btn>
                         <Btn small kind="outline" onClick={() => addMarker("Final")}>[Final]</Btn>
                         <span style={{ flex: 1 }} />
                         <span className="kx-meta">{slides.length} {slides.length === 1 ? "slide" : "slides"}</span>

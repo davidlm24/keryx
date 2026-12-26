@@ -77,13 +77,36 @@ test("Camadas and No ar are modules in Ver (the Setlist never hides); the right 
 });
 
 test("the tab rows are part of the layout; an old or broken save gets the defaults", () => {
-    assert.deepEqual(DEFAULT_LAYOUT.tabs, DEFAULT_TABS);
     const rows = ({ panel, lib }) => ({ panel, lib });
+    assert.deepEqual(rows(DEFAULT_LAYOUT.tabs), DEFAULT_TABS);
     assert.deepEqual(rows(withStore({ libW: 300 }, () => loadLayout("x")).tabs), DEFAULT_TABS);
-    // A list saved before Pedidos and Chat gets them once (normalizeTabs),
-    // and Avisos, which took the hidden Aviso rápido tab's place (2026-11-09).
+    // Avisos, which took the hidden Aviso rápido tab's place (2026-11-09), comes once.
     const mine = withStore({ tabs: { panel: ["historico", "notas", "zz"], lib: [] } }, () => loadLayout("x"));
-    assert.deepEqual(rows(mine.tabs), { panel: ["notas", "avisos", "pedidos", "chat", "historico"], lib: DEFAULT_TABS.lib });
+    assert.deepEqual(rows(mine.tabs), { panel: ["notas", "avisos", "historico"], lib: DEFAULT_TABS.lib });
+});
+
+test("Pedidos and Chat leave the saved list once, not while Ferramentas has its own window (2026-12-26)", () => {
+    const tabs = { panel: ["notas", "pedidos", "chat"], lib: ["letras"], seen: { panel: ["notas", "avisos", "timers", "pedidos", "chat"], lib: [] } };
+    assert.deepEqual(withStore({ tabs }, () => loadLayout("x")).tabs.panel, ["notas"]);
+    assert.deepEqual(withStore({ tabs, detached: { abas: true } }, () => loadLayout("x")).tabs.panel, ["notas", "pedidos", "chat"]);
+    // A new console that checks Chat keeps it.
+    const mine = { ...DEFAULT_LAYOUT, tabs: { ...DEFAULT_LAYOUT.tabs, panel: ["notas", "chat"] } };
+    assert.deepEqual(withStore({ ...mine, tabs: { ...mine.tabs, seen: tabs.seen } }, () => loadLayout("x")).tabs.panel, ["notas", "chat"]);
+    // The same through what that window sends (layoutPatched).
+    assert.deepEqual(layoutPatched({ ...DEFAULT_LAYOUT, detached: { abas: true } }, { tabs }).tabs.panel, ["notas", "pedidos", "chat"]);
+});
+
+test("the height of Pedidos e chat is this computer's; a broken one is the first size", () => {
+    assert.deepEqual([DEFAULT_LAYOUT.teamH, DEFAULT_LAYOUT.teamW], [null, null]);
+    const mine = withStore({ teamH: 296, teamW: 340 }, () => loadLayout("x"));
+    assert.deepEqual([mine.teamH, mine.teamW], [296, 340]);
+    const bad = withStore({ teamH: "296", teamW: -1 }, () => loadLayout("x"));
+    assert.deepEqual([bad.teamH, bad.teamW], [null, null]);
+    // The Setlist's own window writes it too (layout.patch).
+    const base = { ...DEFAULT_LAYOUT, teamH: 296 };
+    assert.equal(layoutPatched(base, { teamH: 340 }).teamH, 340);
+    assert.equal(layoutPatched(base, { teamW: 320 }).teamH, 296, "the other one stays");
+    for (const v of [null, "340", -1, 0]) assert.equal(layoutPatched(base, { teamH: v }).teamH, null, String(v));
 });
 
 test("the multiview is off by default; a saved one keeps its outputs, cleaned, and its count", () => {

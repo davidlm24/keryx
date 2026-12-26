@@ -1,7 +1,7 @@
 // node --test src/lib/console/gerarImport.test.mjs   (npm test)
 import test from "node:test";
 import assert from "node:assert/strict";
-import { freshMessages, hasUnread } from "./pedidos.js";
+import { freshMessages, unreadCount } from "./pedidos.js";
 import { gerarRequestRow, gerarMessageRow, gerarStatusPatch, gerarEvent, oneGerarCopy, gerarMediaType, gerarMediaRow, GERAR_CATEGORY } from "./gerarImport.js";
 
 const EV = { id: "ev-1", title: "Culto de domingo", date: "2026-11-23" };
@@ -122,7 +122,7 @@ for (const off of [180000, -180000]) {
         assert.deepEqual(freshMessages(rows, told, pc).map((r) => r.id), ["m", "p"]);
         told.add("p").add("m");
         assert.deepEqual(freshMessages(rows, told, pc), []);
-        for (const r of rows) assert.equal(hasUnread([r], seen), true);
+        for (const r of rows) assert.equal(unreadCount([r], seen), 1);
         const old = { id: "o", ...gerarRequestRow({ ...REQ, created_at: "2026-11-23T19:32:00Z" }, EV, -off) };
         assert.deepEqual(freshMessages([old], new Set(), pc), [], "one of 10 min ago, brought by a catch-up, stays silent");
     });

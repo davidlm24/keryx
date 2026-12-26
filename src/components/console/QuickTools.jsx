@@ -14,7 +14,7 @@ import { airedAt, toolTime } from "@shared/live-state.mjs";
 import { useLiveNow } from "@/hooks/useLiveState";
 
 // The quick controls that go to the screens without a library row: the
-// Aviso rápido, the ready timers and the Ferramentas. They live in the
+// Aviso rápido, the ready timers and the clocks (the tab Relógio). They live in the
 // panel beside the Prévia (its tabs, 2026-10-13) and, where that panel is
 // not on screen or does not show them, in the Biblioteca's Avisos tab.
 
@@ -32,7 +32,7 @@ function AlertSince({ since }) {
 // complete it, a double click shows it at once (dblSend.js: not when the
 // church has it only prepare); the star keeps what is in the field. The one
 // control that bypasses the Prévia. The ONE box of the Aviso rápido in the
-// console (2026-11-09, A3 = A): Painel › Avisos and the menu's popover
+// console (2026-11-09, A3 = A): Ferramentas › Avisos and the menu's popover
 // (Ferramentas › Aviso rápido…). 200 characters, as the phone and the
 // mensagens prontas.
 // alertLeft() -> the console's words for the open screens that leave the
@@ -150,7 +150,7 @@ export function ReadyTimers({ c, data, onPrepare, onGo, onPrepared }) {
     );
 }
 
-// Ferramentas: Relógio and Cronômetro go to the Prévia at once; Timer opens
+// The tab Relógio (id ferramentas): Relógio and Cronômetro go to the Prévia at once; Timer opens
 // the ready timers. There is no Texto livre any more (owner 2026-11-09): a
 // text for the screens is an aviso, made in the editor of avisos.
 export function ToolsPicker({ c, data, onPrepare, onGo }) {
