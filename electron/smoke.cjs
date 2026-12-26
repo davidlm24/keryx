@@ -2456,6 +2456,10 @@ async function checkConsole(webContents, { live, outputs, videoFile }) {
                     result.timelineBlank = sung && blank && Boolean(live.get().audio) && !live.get().audio.playback?.paused;
                     await press("Escape");
                 }
+                // It goes before the next step: a second lyric on this file makes
+                // the Setlist's item ask "Escolher letra", as it should.
+                await timelineDb("Song", "delete", [quiet.id]);
+                quiet = null;
                 step("timeline blank " + result.timelineBlank);
                 await click(".kx-tabs button", "Vídeos");
                 legacy = await timelineDb("ServiceItem", "create", [{ serviceId: svc.id, type: "VIDEO", title: clip.title, contentId: clip.id, order: 10, enabled: true }]);
