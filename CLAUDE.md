@@ -1855,7 +1855,8 @@ the warnings stay). **Menus
   operator hides afterwards stays hidden. **Pedidos and Chat left the defaults**
   (owner 2026-12-26: they open under the Setlist): once per computer
   (`layout.tabs.teamMoved`) they leave the saved list, except where
-  Ferramentas lives in a window of its own; checked again in the eye, they
+  Ferramentas lives in a window of its own (they leave as it comes back to
+  the console, `attachModule`); checked again in the eye, they
   stay, and no message ever changes the tabs. The panel's tabs reuse what
   exists, no projection logic of their own: **Notas** (the
   `ServiceItem.notes` of the item in the Prévia / on air, and the Escola
@@ -1978,7 +1979,7 @@ the warnings stay). **Menus
   licence, a step or a mark done, a progress bar are neutral (`stateColors.test.mjs`);
   marked (several) and Travado stay blue. **Gold has two jobs only**
   (owner 2026-11-30, mockup "Console ao vivo", quadro 5 = C): selecionado
-  and "algo novo" (the dots of Ver, the Ferramentas panel's tabs, the menu items); the
+  and "algo novo" (the balloon's number, the dots of the Pedidos and Chat tabs and of the menu items); the
   operator's chat bubble, the "anotado por você" card and quem canta are
   neutral with a `line-strong` ring, and **a warning is orange**
   (`warn` #f08a24, `warn-fg` #ff9f4d; it was an amber beside the gold) —
@@ -2965,8 +2966,9 @@ the warnings stay). **Menus
   Baixar para a Mídia for any link, saving it first (`useYouTubeRefused`). The toast is `usePedidos` (Console.jsx only, never
   /Janela): a row sent within 2 min (`FRESH_MS`) whose id this window has
   not said (sessionStorage, so a reload never repeats one) says "Pedido de
-  <nome>: <louvor>" / "<nome>: <the message>" with Ver, always there (it opens
-  the pane on that row's tab), never for what the operator wrote nor while
+  <nome>: <louvor>" / "<nome>: <the message>" with Ver (it opens
+  the pane on that row's tab; none for a message of a GERAR culto that is not
+  near: nowhere to open it), never for what the operator wrote nor while
   that tab is open on screen; nothing goes to the bell. **Pedidos e chat live under the
   Setlist** (owner 2026-12-26, "Pode construir", mockup page 3; it took the
   place of `showTab`, "veja em Ver", the gold dot on Ver and the bell's
@@ -2979,7 +2981,10 @@ the warnings stay). **Menus
   the Setlist never mounts again. `teamPane.js` (tested) decides: `teamFit`
   below, or beside a low and wide Setlist, or in its place where a dock the
   operator made leaves under ~296 px; `foldForTeam` folds Camadas, then Temas,
-  when the area is short (they stay folded); `layout.teamH`/`teamW`, this
+  when the area is short (they stay folded; never a fold that would leave the
+  pane over the list all the same, nor one that joins the Setlist to other
+  panels' tabs), and `openTeamLayout` brings the Setlist forward in the dock as
+  it is AFTER the folds; `layout.teamH`/`teamW`, this
   computer's, a double click restores. It opens by a click only, never by a
   message, and never takes the keyboard; editing the arrangement hides it;
   folding or detaching the Setlist closes it. **Esc knows nothing of it**: in

@@ -10,7 +10,7 @@ import { normalizeDock, onairSpanOf, canFoldModule, envModules, dockLocked, setD
 import { normalizePresets } from "./dockPresets.js";
 import { readStep } from "./bibleRead.js";
 import { normalizeLibGroup, normalizeFoldersOpen } from "./libraryFolders.js";
-import { normalizeDetached } from "./detach.js";
+import { normalizeDetached, attachModule } from "./detach.js";
 // Ver's module switches and the densities (layoutChoices.js: plain data the
 // church's preferences read without loading the dock).
 import { MODULES, DENSITIES } from "./layoutChoices.js";
@@ -163,11 +163,13 @@ const ENV_KEYS = {
 export function restoreEnv(layout, env) {
     const k = ENV_KEYS[env] || ENV_KEYS.culto;
     const mine = envModules(env === "biblia" ? "biblia" : "culto");
+    // Back from their windows as by their own Voltar ao console (attachModule).
+    const home = mine.reduce((l, id) => attachModule(l, id), layout);
     return {
-        ...layout,
+        ...home,
         ...Object.fromEntries(k.keys.map((key) => [key, DEFAULT_LAYOUT[key]])),
         folded: { ...Object.fromEntries(Object.entries(layout.folded || {}).filter(([id]) => !mine.includes(id))), ...Object.fromEntries(Object.entries(DEFAULT_LAYOUT.folded).filter(([id]) => mine.includes(id))) },
-        detached: Object.fromEntries(Object.entries(layout.detached || {}).filter(([id]) => !mine.includes(id))),
+        detached: home.detached || {},
         order: { ...layout.order, [k.order]: DEFAULT_LAYOUT.order[k.order] },
         stacks: { ...layout.stacks, ...Object.fromEntries(k.stacks.map((s) => [s, DEFAULT_LAYOUT.stacks[s]])) },
         ...(k.also || {}),

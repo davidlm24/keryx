@@ -12,6 +12,7 @@
 // and when one is detached; the window closing clears the flag
 // (`panel.closed`, janelaRelay.js). Pure: no DOM.
 import { MODULES } from "./dock.js";
+import { normalizeTabs } from "./panelTabs.js";
 
 // The panels that may leave. Never the Programa, the Prévia, the No ar strip
 // or the Player (they are the console itself), nor the Bíblia's (they share
@@ -41,11 +42,13 @@ export function detachModule(layout, id) {
     const { [id]: _folded, ...folded } = layout.folded || {};
     return { ...layout, detached: { ...(layout.detached || {}), [id]: true }, folded };
 }
-// Back in the console, where it was.
+// Back in the console, where it was. Ferramentas kept Pedidos and Chat while
+// it was away (normalizeTabs' teamStays): they leave it now, once, for they
+// have their place under the Setlist here.
 export function attachModule(layout, id) {
     if (!isDetached(layout, id)) return layout;
     const { [id]: _was, ...detached } = layout.detached;
-    return { ...layout, detached };
+    return { ...layout, detached, ...(id === "abas" && layout.tabs ? { tabs: normalizeTabs(layout.tabs) } : {}) };
 }
 
 // The dock changed (before → after): a panel this change took to the tray

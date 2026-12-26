@@ -90,8 +90,8 @@ export default function PanelPage({ module, h, escRef, active, onClose }) {
         return false;
     }, [say]);
 
-    // The console's answers: the Autoplay's countdown, Ver › Ferramentas from a
-    // pedido's toast, and the panel going back to the console (its window closes).
+    // The console's answers: the Autoplay's countdown, a menu that leads to
+    // a tab of Ferramentas (panel.focus), and the panel going back to the console (its window closes).
     const [pending, setPending] = useState(null);
     const [panelTab, setPanelTab] = useState("notas");
     // The modules the console has placed (null until it says): Camadas shows

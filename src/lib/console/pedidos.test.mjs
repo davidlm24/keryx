@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-    messagesInOrder, messageSay, freshMessages, hasUnread, newestAt, songOfPedido, FRESH_MS,
+    messagesInOrder, messageSay, freshMessages, newestAt, songOfPedido, FRESH_MS,
     isOperator, pedidosOf, chatOf, tabOf, chatHead, pedidoBy, operatorChat, operatorPedido, pedidoItem, singerOf, PEDIDO_MAX,
     pedidoMediaKind, pedidoMediaTag, pedidoMediaWarn, mediaOfPedido, pedidoThumb, pickRows, PICK_TABS, openPedidos, unreadCount, withPedido, pedidoYouTube,
 } from "./pedidos.js";
@@ -38,10 +38,10 @@ test("only a row sent in the last 2 minutes and never said is announced", () => 
 
 test("the tab's dot: a row newer than the last one seen", () => {
     const rows = [row("a", "2026-10-23T18:52:00.000Z"), row("b", "2026-10-23T19:05:00.000Z")];
-    assert.equal(hasUnread(rows, ""), true, "nothing seen yet");
-    assert.equal(hasUnread(rows, "2026-10-23T19:00:00.000Z"), true);
-    assert.equal(hasUnread(rows, newestAt(rows)), false);
-    assert.equal(hasUnread([], ""), false);
+    assert.equal(unreadCount(rows, ""), 2, "nothing seen yet");
+    assert.equal(unreadCount(rows, "2026-10-23T19:00:00.000Z"), 1);
+    assert.equal(unreadCount(rows, newestAt(rows)), 0);
+    assert.equal(unreadCount([], ""), 0);
     assert.equal(newestAt(rows), "2026-10-23T19:05:00.000Z");
 });
 
@@ -73,8 +73,8 @@ test("what the operator wrote is never announced nor a dot", () => {
     assert.equal(isOperator(team), false);
     assert.equal(isOperator(old), false, "a row of before (no side) is the Equipe's");
     assert.deepEqual(freshMessages([mine, team, old], new Set(), now).map((r) => r.id), ["team", "old"]);
-    assert.equal(hasUnread([mine], ""), false);
-    assert.equal(hasUnread([mine, team], mine.sentAt), true);
+    assert.equal(unreadCount([mine], ""), 0);
+    assert.equal(unreadCount([mine, team], mine.sentAt), 1);
 });
 
 test("a bubble's head and a pedido card's", () => {

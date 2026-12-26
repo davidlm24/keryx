@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { PANEL_TABS, DEFAULT_TABS, normalizeRow, normalizeTabs, toggleTab, showTab, tabsMenu, shownTabs, activeTab, libMediaKinds } from "./panelTabs.js";
+import { attachModule } from "./detach.js";
+import { DEFAULT_LAYOUT, restoreEnv } from "./layout.js";
 
 test("the panel beside the Prévia and the Biblioteca: what each offers and shows by default", () => {
     assert.deepEqual(PANEL_TABS.panel.map((t) => t.id), ["notas", "avisos", "timers", "pedidos", "chat", "ferramentas", "historico"]);
@@ -87,6 +89,15 @@ test("Pedidos and Chat leave a saved list once, for the balloon (2026-12-26)", (
     assert.deepEqual(own.panel, was.panel);
     assert.equal(own.teamMoved, undefined);
     assert.deepEqual(normalizeTabs(own).panel, ["notas", "avisos", "timers"]);
+    // Back in the console they leave at once, and checked again there they
+    // stay after the next start: the mark came with it.
+    const home = attachModule({ detached: { abas: true }, tabs: own }, "abas");
+    assert.deepEqual(home.tabs.panel, ["notas", "avisos", "timers"]);
+    const again = { ...home.tabs, panel: toggleTab("panel", home.tabs.panel, "pedidos") };
+    assert.deepEqual(normalizeTabs(again).panel, ["notas", "avisos", "timers", "pedidos"]);
+    assert.equal(attachModule({ detached: { setlist: true }, tabs: own }, "setlist").tabs, own, "another panel's return changes nothing");
+    const restored = restoreEnv({ ...DEFAULT_LAYOUT, detached: { abas: true }, tabs: own }, "culto");
+    assert.deepEqual([restored.detached, restored.tabs.panel], [{}, ["notas", "avisos", "timers"]], "Restaurar brings it back too");
     // Once marked, the window changes nothing.
     assert.equal(normalizeTabs(back, { teamStays: true }).teamMoved, true);
 });

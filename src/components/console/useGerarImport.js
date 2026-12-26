@@ -7,7 +7,7 @@ import { codecFields, rangeReader, readVideoCodec } from "@/lib/videoCodec";
 // What the GERAR sends (electron/gerarInbox.cjs; owner 2026-11-18, wave 2):
 // the console writes each request and chat message as a ServiceMessage of
 // the culto it shows (ensureService: the active culto, else the shared
-// Setlist), as the phones' are, so the Ferramentas panel, the toast, the bell and the
+// Setlist), as the phones' are, so Pedidos e chat, the notice in the bar and the
 // sync between the church's computers take them as they are. A row is found
 // by its GERAR id (external_id): one already here is not written again. A
 // changed request updates its row's state (gerarStatusPatch).

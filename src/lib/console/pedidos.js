@@ -85,10 +85,9 @@ export function freshMessages(rows = [], told = new Set(), now = Date.now()) {
     return messagesInOrder(rows).filter((r) => r?.id && !isOperator(r) && !told.has(r.id) && Math.abs(now - ms(r)) <= FRESH_MS);
 }
 
-// A tab's dot: a row of the Equipe sent after the last one the operator
-// saw (`seen`, an ISO time; none = everything is new).
+// A tab's dot and the balloon's number: the rows of the Equipe sent after the
+// last one the operator saw (`seen`, an ISO time; none = everything is new).
 export const unreadCount = (rows = [], seen = "") => rows.filter((r) => !isOperator(r) && at(r) > String(seen || "")).length;
-export const hasUnread = (rows, seen) => unreadCount(rows, seen) > 0;
 
 // The newest sentAt, what "seen" becomes while the tab is open.
 export const newestAt = (rows = []) => rows.reduce((m, r) => (at(r) > m ? at(r) : m), "");
