@@ -529,13 +529,12 @@ export function pulpitView(live, { stale = false, unknown = false } = {}) {
     if (s.has) {
         const label = String(content.slides[s.index]?.label || "").trim();
         const intro = Boolean(content.intro);
-        const blank = !intro && isBlank(content.slides[s.index]); // its name is in the title
         return {
             tone: covered ? "covered" : "air",
-            title: [content.title || "Texto", intro ? "Introdução" : label].filter(Boolean).join(" · "),
+            title: [content.title || "Texto", intro ? "Introdução" : isBlank(content.slides[s.index]) ? "" : label].filter(Boolean).join(" · "),
             pos: s.count > 1 ? `${s.index + 1}/${s.count}` : "",
-            text: intro || blank ? "" : s.now,
-            empty: intro ? "Introdução: a letra entra no próximo." : blank ? "Em branco" : "",
+            text: intro ? "" : s.now, // a blank slide's name too, so not in the title
+            empty: intro ? "Introdução: a letra entra no próximo." : "",
             next: s.reveal ? `Próximo: ${s.reveal[0]}` : intro ? `Próximo: ${oneLine(s.now)}` : s.next ? `Próximo: ${oneLine(s.next)}` : "Último slide",
             arrows: true, covered, banner,
         };

@@ -388,7 +388,9 @@ test("a blank slide on the phone: its name once and “em branco” (owner 2026-
     assert.equal(nowBarInfo(song({ slides })).next, "Próximo: Instrumental · em branco");
     assert.equal(nowBarInfo(song({ slides, index: 1 })).now, "Instrumental · em branco");
     const v = pulpitView(song({ slides, index: 1 }));
-    assert.deepEqual([v.title.split(" · ").at(-1), v.text, v.empty, v.next], ["Instrumental", "", "Em branco", "Próximo: C"]);
+    assert.deepEqual([v.text, v.empty, v.next], ["Instrumental · em branco", "", "Próximo: C"], "big on the Púlpito, where the words are");
+    assert.equal(v.title.includes("Instrumental"), false, "said once");
+    assert.match(pulpitView(song({ slides })).title, / · Refrão$/);
     // A PDF's page is a picture, never a blank.
     const page = song({ slides: [{ image_url: "p1.png", label: "Página 1" }] });
     assert.equal(presentRows(page.content)[0].text, "Página 1");

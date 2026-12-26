@@ -3056,6 +3056,9 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 .console .sync .sync-tip { position: absolute; top: 4px; margin-left: 30px; transform: translateX(-50%); padding: 1px 6px; border-radius: 4px; font-size: var(--fs-meta); white-space: nowrap; color: var(--fg-1); background: var(--bg-3); box-shadow: inset 0 0 0 1px var(--line-strong); pointer-events: none; z-index: var(--z-screen); }
 .console .sync .sync-lines { display: flex; flex-direction: column; gap: 1px; }
 .console .sync .sync-silent, .console .kx-ln-silent { color: var(--fg-3); font-style: italic; }
+/* On a wash, as the part's name beside it (AA, bundle.css). */
+.console :is(.kx-slide, .onair-card).is-air .kx-ln-silent { color: var(--fg-2); }
+.console :is(.kx-slide, .onair-card).is-prev .kx-ln-silent { color: var(--fg-1); }
 .console .sync .sync-lines > span:not(:first-of-type) { color: var(--fg-3); }
 .console .sync .sync-lab { font-size: var(--fs-meta); color: var(--fg-2); font-weight: 600; }
 .console .sync .sync-div { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-2) 2px; font-size: var(--fs-meta); color: var(--fg-3); font-variant-numeric: tabular-nums; }
