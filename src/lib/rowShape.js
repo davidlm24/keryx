@@ -8,7 +8,7 @@
 // Each entity's list and object fields; any other field is one value. An
 // object of `texts` (a font's family, weight, style, face) holds only values.
 export const SHAPES = {
-    Song: { objectLists: ["slides"], lists: ["line_starts"], objects: ["background", "part_themes"] },
+    Song: { objectLists: ["slides", "repeat_starts"], lists: ["line_starts"], objects: ["background", "part_themes"] },
     ProjectionTheme: { objectLists: ["elements"], objects: ["background", "background_generator"] },
     CommunicationVideo: { objectLists: ["files"] },
     Media: { objectLists: ["pages", "takes"], objects: ["font"], texts: ["font"] },

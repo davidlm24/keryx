@@ -522,6 +522,40 @@ test("each newer field is kept apart: a change with only some of them drops none
     church.close();
 });
 
+// Marcar os tempos (owner 2026-12-26): what Karaokê and a slide that repeats
+// keep on the song, against a computer still on 0.2.39 that saves the song.
+test("a computer without karaoke and repeat_starts never erases them, whatever it saves", () => {
+    const file = dbFile();
+    const home = fresh();
+    let church = createStore({ file, schema: without("Song", "karaoke", "repeat_starts"), ...quiet });
+    const REPEATS = [{ of: 131.04, again: [139.2, 147.1, null, 163.3] }];
+    const marks = (at) => ({ line_starts: [10, 13, at, 171], slides: [{ text: "a\nb", start: 10 }, { text: "c", start: at }, { text: "d", start: 171 }] });
+    const song = home.call("Song", "create", [{ title: "Hino", lyrics: "a\nb\n\nc\n//5x\n\nd", ...marks(131.04), karaoke: "1", repeat_starts: REPEATS }]);
+    church.applyRemote(home.outbox());
+    const kept = (s) => { const row = get(s, "Song", song.id); return [row.karaoke, row.repeat_starts]; };
+    // The lyrics corrected and every mark saved there, as its Salvar does (the whole song).
+    later();
+    const { karaoke, repeat_starts: repeats, ...there } = get(church, "Song", song.id);
+    assert.deepEqual([karaoke, repeats], [undefined, undefined], "it does not know them");
+    church.call("Song", "update", [song.id, { ...there, title: "Hino novo", ...marks(131.04), line_starts: [10, null, 131.04, 171] }]);
+    home.applyRemote(church.outbox());
+    assert.deepEqual([get(home, "Song", song.id).title, get(home, "Song", song.id).line_starts, ...kept(home)], ["Hino novo", [10, null, 131.04, 171], "1", REPEATS]);
+    // A change of the style here meets one of the lyrics there: both stay.
+    later();
+    home.call("Song", "update", [song.id, { karaoke: "2" }]);
+    later();
+    church.call("Song", "update", [song.id, { artist: "Coral" }]);
+    const [ours, theirs] = [home.outbox(), church.outbox()];
+    home.applyRemote(theirs);
+    church.applyRemote(ours);
+    assert.deepEqual([get(home, "Song", song.id).artist, ...kept(home)], ["Coral", "2", REPEATS]);
+    // And they are there when that computer updates.
+    church.close();
+    church = createStore({ file, schema, ...quiet });
+    assert.deepEqual([get(church, "Song", song.id).artist, ...kept(church)], ["Coral", "2", REPEATS]);
+    church.close();
+});
+
 test("a church preference this version did not know, filled in after the update, keeps its date", () => {
     const file = dbFile();
     const home = fresh();

@@ -880,6 +880,8 @@ function churchInABox(mediaDir) {
                 background: { kind: "video", value: file("Song.background", ".mp4") },
                 background_image: file("Song.background_image", ".jpg"),
                 slides: [{ text: "Grande é o Senhor", start: 3, image_url: file("Song.slides[].image_url", ".png") }],
+                // Karaokê and the times of a slide that repeats (2026-12-26).
+                karaoke: "1", repeat_starts: [{ of: 3, again: [7.5, null] }],
             },
             { title: "Com clipe", lyrics: "Aleluia", audio_url: file("Song.audio_url", ".mp4", "clipe") },
         ],
