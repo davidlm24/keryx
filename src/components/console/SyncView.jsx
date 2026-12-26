@@ -30,7 +30,7 @@ import AlignDialog from "./AlignDialog";
 import { runAlign, forgetDecoded } from "./marksAlignClient";
 import { hearable, fileName, changedMarks, firstOwner, usedOwner, marksBefore, marksOwner, sameRun, touchAligned, shiftAligned, alignedFrom, nextToCheck, saveWhy, alignBand, alignLine, offerWords, runWords, otherWhy } from "@/lib/console/marksAlign";
 import { draftOf, draftRows, draftGroups, draftShape, slideStarts, lineTimes, repeatStarts, withStarts, takeLines, innerTimes, placeInner, insertSlide, removeSlide, partNo, partAt, isBlank, afterSlide, cutDraft, undoneDraft, swapDraft, swapEntry, draftSaved, spreadStarts, cutWaiting } from "@/lib/console/slideDraft";
-import { PARTS, BLANK_HERE, blankAt, leaveWhy, blankSpans, afterWords, blankWords, recWords, recHelp, leftBand, bandOf } from "@/lib/console/blankSlide";
+import { PARTS, BLANK_HERE, blankAt, leaveWhy, blankSpans, afterWords, blankWords, recWords, recHelp, leftBand, endCuts, bandOf } from "@/lib/console/blankSlide";
 
 const isMark = (v) => Number.isFinite(v);
 const firstLine = (text) => String(text || "").split("\n").find((l) => l.trim()) || "";
@@ -275,6 +275,15 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
     const afterK = hasAfter ? afterSlide(draft) : -1;
     const afterLine = afterK >= 0 ? firsts[afterK] : n;
     const afterAt = afterK >= 0 ? slideOf[afterK].start : null;
+    // No such row any more (Por tempo): the gold and the recording leave it.
+    useEffect(() => {
+        if (hasAfter || !byLine || !n) return;
+        setSel((v) => (v >= n ? firsts.at(-1) : v));
+        setRec((v) => (v !== null && v >= n ? null : v));
+    }, [hasAfter, byLine, n]); // eslint-disable-line react-hooks/exhaustive-deps
+    // The Fim that still cuts the sound after the lyrics left here (endCuts).
+    const [keptEnd, setKeptEnd] = useState(false);
+    const [wasAt] = useState(() => opening.current[afterSlide(opening.current)]?.at ?? null);
     // Why no slide can be put in here ("" when one can).
     const blankWhy = !canInsert ? "Os slides desta música foram feitos à parte da letra: abra no Editor de música" : sug || aligned ? "Use ou desfaça as marcas tracejadas antes" : "";
     const afterWhy = afterK >= 0 ? "" : blankWhy;
@@ -463,13 +472,15 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
     const pointAt = (i) => { setSel(i); if (rec !== null) setRec(i); };
     const startRecording = () => { setSug(null); setDone(null); setFinished(false); setRec(sel); if (!playing) play(); };
 
+    // From the keyboard the focus goes to Tocar, not back to the button that
+    // started it: there the next Espaço would press it again, not pause.
+    const focusPlay = () => { if (lastInputWasKeyboard()) ctlRef.current?.querySelector(".sync-play")?.focus({ preventScroll: true }); };
+
     // Buscar marcas: a recording's marks, dashed until the first slide is set.
     // The list said that the marks of now leave (its foot): no question here.
     const takeRecording = (r) => {
         setFind(false);
-        // From the keyboard the focus goes to Tocar, not back to Buscar marcas:
-        // there the Espaço after the 1º slide would open its menu, not pause.
-        if (lastInputWasKeyboard()) ctlRef.current?.querySelector(".sync-play")?.focus({ preventScroll: true });
+        focusPlay();
         const taken = takeLines(draft, r.marks);
         const next = slideStarts(taken);
         changeTo(taken);
@@ -530,11 +541,12 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
         setSel(rec);
         // On to the next slide; none left: the end, said, and the music goes on.
         const to = after(next, rec);
-        if (to < 0) { setRec(null); setFinished(true); } else setRec(to);
+        if (to < 0) { focusPlay(); setRec(null); setFinished(true); } else setRec(to);
     };
     // The lyrics leave the screens at `at` for good: Depois da letra takes the
     // time (a slide with no words at the end, made when there is none).
     const takeOff = (at) => {
+        if (rec !== null) focusPlay();
         if (afterK >= 0) change(setMark(starts, afterLine, at)); else insertBlank(draft.length, PARTS[0], at);
         setSel(afterLine);
         setRec(null);
@@ -665,7 +677,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
         const next = nextToCheck(starts, aligned, t);
         if (!next) return;
         const k = rowOfLine(next.i);
-        if (k >= 0) pointAt(rows[k].i);
+        if (k >= 0) pointAt(allRows[k].i); // Depois da letra is one of them
         viewFollows.current = true;
         seek(next.at);
         play();
@@ -1020,10 +1032,12 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
     };
     // A slide with no words put in before slide `k` of the draft (insertSlide),
     // with a time or none; every other mark, second and line where it was (DEZ-166).
+    // With a time it is a mark made here, as Aqui's: the offer to adjust the
+    // old file's marks goes. -> what to add to the caller's sentence.
     const insertBlank = (k, label, at = null) => {
         const line = firsts[k] ?? n;
-        const running = align?.phase === "run";
-        if (running) cancelAlign();
+        const running = at === null && align?.phase === "run";
+        if (at !== null) marksTouched(); else if (running) cancelAlign();
         const put = (d) => insertSlide(d, k, { label });
         const next = put(draft);
         snapshot({ inserted: partNo(next, k) });
@@ -1056,7 +1070,11 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
     const clearAfter = () => { if (draft[afterK]?.part) takeBlank(afterK); else clearSlide(slideOf[afterK]); };
     // Its Aqui, and a time typed there.
     const leaveHere = () => { const at = now(); const why = leaveWhy(draft, at, afterK); if (why) say?.(why); else takeOff(at); };
-    const leaveAt = (v) => { if (v === null) { if (isMark(afterAt)) clearAfter(); } else takeOff(v); };
+    const leaveAt = (v) => {
+        if (v === null) { if (isMark(afterAt)) clearAfter(); return; }
+        const why = leaveWhy(draft, v, afterK);
+        if (why) say?.(why); else takeOff(v);
+    };
 
     // The page opens at the Início (C3 A): the media there, the window around it.
     const opened = useRef(false);
@@ -1201,7 +1219,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
     // One band at a time (blankSlide.js bandOf).
     const cutsWait = cutsOffer && !aligned && rec === null;
     const band = bandOf({ crop: Boolean(cropping), sug: Boolean(sug), aligned: Boolean(aligned), run: align?.phase === "run", cutsNow: Boolean(vc.reading || vc.error), swap: align?.phase === "offer",
-        oneSlide: longLines > 0, cuts: Boolean(vc.cuts) && cutsWait, left: finished, moved: Boolean(done), split: split > 0 });
+        oneSlide: longLines > 0, cuts: Boolean(vc.cuts) && cutsWait, endOff: !live && !keptEnd && rec === null && endCuts({ at: afterAt, end, was: { at: wasAt, end: endStart } }), left: finished, moved: Boolean(done), split: split > 0 });
     return (
         <>
             <WinBar title={host.title} sub={`${host.sub || title}${dirtyAll || split ? " · não salvo" : ""}`}
@@ -1296,12 +1314,13 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
                                 <Btn small onClick={() => splitBy(0)}>Desfazer</Btn>
                             </div>
                         )}
-                        {band === "left" && (() => {
+                        {(band === "left" || band === "endOff") && (() => {
                             const b = leftBand({ at: afterAt, end, live, all: markedNow === total });
                             return (
                                 <div className="sync-note is-ask" role="status">
                                     <span className="sync-note-t"><b>{b.title}</b><span>{b.text}</span></span>
-                                    {b.endOff && <Btn small kind="outline" onClick={() => changeEnd(null)} title="O som vai até o fim do arquivo">Tirar o Fim</Btn>}
+                                    {b.endOff && <Btn small kind="outline" onClick={() => { changeEnd(null); setFinished(true); }} title="O som vai até o fim do arquivo">Tirar o Fim</Btn>}
+                                    {band === "endOff" && <Btn small onClick={() => { setKeptEnd(true); setFinished(false); }} title="O som sai no Fim, como está">Manter o Fim</Btn>}
                                     <Btn small kind="brand" disabled={!canApply} title={saveTip} onClick={() => apply()}>{applyWord}</Btn>
                                 </div>
                             );

@@ -2,7 +2,7 @@
 // Slide em branco and Depois da letra in Marcar os tempos (owner 2026-12-26).
 import test from "node:test";
 import assert from "node:assert/strict";
-import { PARTS, blankAt, leaveWhy, blankSpans, afterWords, blankWords, recWords, recHelp, leftBand, bandOf } from "./blankSlide.js";
+import { PARTS, blankAt, leaveWhy, blankSpans, afterWords, blankWords, recWords, recHelp, leftBand, endCuts, bandOf } from "./blankSlide.js";
 import { isNoLyrics } from "../songParts.js";
 
 const slide = (text, at = null) => ({ text, label: text ? "" : "Instrumental", at, lines: [at === null ? null : 0], again: [], seconds: null });
@@ -71,4 +71,17 @@ test("one band at a time: the one that waits for an answer wins", () => {
     assert.equal(bandOf({ split: true, left: true }), "left");
     assert.equal(bandOf({ split: true }), "split");
     assert.equal(bandOf({}), null);
+    // The Fim that still cuts the sound waits for an answer; these two can wait for it.
+    assert.equal(bandOf({ cuts: true, oneSlide: true, endOff: true, left: true }), "endOff");
+    assert.equal(bandOf({ aligned: true, endOff: true }), "aligned");
+});
+
+test("a Fim that still cuts the sound is said until it is answered, not until the next touch", () => {
+    const was = { at: null, end: 194 };
+    assert.equal(endCuts({ at: 192.4, end: 194, was }), true);
+    assert.equal(endCuts({ at: 192.5, end: 194, was }), true, "its time corrected with +");
+    assert.equal(endCuts({ at: 192.4, end: 190, was: { at: 192.4, end: null } }), true, "the Fim marked after it");
+    assert.equal(endCuts({ at: 192.4, end: null, was }), false, "Tirar o Fim");
+    assert.equal(endCuts({ at: null, end: 194, was }), false);
+    assert.equal(endCuts({ at: 192.4, end: 194, was: { at: 192.4, end: 194 } }), false, "saved like that: not asked at every opening");
 });

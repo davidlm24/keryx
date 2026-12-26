@@ -78,7 +78,13 @@ export function leftBand({ at = null, end = null, live = false, all = true }) {
     return { title, text: `${out} e o som vai até o fim do arquivo.`, endOff: false };
 }
 
+// That Fim is said until it is answered (Tirar o Fim, Manter o Fim), whatever
+// mark is touched meanwhile: the page left the lyrics leaving at `at` and the
+// sound cut at `end`. `was`: the two as the page opened ({ at, end }); a song
+// saved with both is not asked about at every opening.
+export const endCuts = ({ at, end, was }) => isMark(at) && isMark(end) && (at !== was.at || end !== was.end);
+
 // One band over the timeline at a time (owner 2026-12-26): what waits for an
 // answer first, then what is being done, then what is only said. `on`: which there are.
-const BANDS = ["crop", "sug", "aligned", "run", "cutsNow", "swap", "oneSlide", "cuts", "left", "moved", "split"];
+const BANDS = ["crop", "sug", "aligned", "run", "cutsNow", "swap", "endOff", "oneSlide", "cuts", "left", "moved", "split"];
 export const bandOf = (on) => BANDS.find((id) => on[id]) || null;
