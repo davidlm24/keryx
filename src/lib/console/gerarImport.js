@@ -1,4 +1,4 @@
-// A request or a chat message of the GERAR -> the ServiceMessage the Painel
+// A request or a chat message of the GERAR -> the ServiceMessage the Ferramentas panel
 // shows (owner 2026-11-18, the GERAR's wave 2; the brief's "Campos e
 // limites": the GERAR cuts nothing, so neither does this). The console calls
 // it for what the main process brings (electron/gerarInbox.cjs). Pure,
@@ -100,7 +100,7 @@ export function gerarMessageRow(msg, ev = null, skew = 0) {
 }
 
 // Two rows of the same GERAR message or request (two computers brought it
-// before the sync joined them): the Painel shows the oldest one.
+// before the sync joined them): the Ferramentas panel shows the oldest one.
 export function oneGerarCopy(rows = []) {
     const seen = new Set();
     return rows.filter((r) => {

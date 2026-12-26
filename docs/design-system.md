@@ -195,7 +195,8 @@ compositions), it is given.
 - **Anatomy.** `kx-tabs` (28 px, a `line` rule under it) of buttons; the
   chosen one `fg-1` with a 1 px `fg-1` underline.
 - **Do** let a row that does not fit break into a second line (console.css
-  `.tabrow`); keys are `onTabsKey` + `tabStop` (roving tabindex).
+  `.tabrow`); keys are `onTabsKey` + `tabStop` (roving tabindex). A tab may
+  carry a `count` after its name (`.tabrow-n`, neutral) and the gold `dot`.
 
 ### Group
 
@@ -610,8 +611,9 @@ an entry in `MODULES` and in `modulePanels`.
 
 **The culto's default dock** by width tier (one arrangement kept per tier):
 - **Wide** (≥ 1400 px): Biblioteca | Slides | the centre — the Programa with
-  the player under it, then the Prévia (44 %) and the Painel (Notas, Aviso
-  rápido, Timers, Ferramentas, Esteve no ar) — | Camadas, Temas, Setlist;
+  the player under it, then the Prévia (44 %) and the Ferramentas panel (Notas,
+  Avisos, Timers; Pedidos, Chat, Relógio, Esteve no ar off at first) — | Camadas, Temas, Setlist
+  (Pedidos e chat open in the Setlist's lower part, `SetlistColumn`, from the top bar's balloon; in the Bíblia, under the Texto);
   No ar along the bottom beside the Setlist's column.
 - **Medium** (≥ 1100 px): no right column; Camadas a drawer from the pill,
   the Setlist beside the Prévia, No ar in the tray.

@@ -148,7 +148,7 @@ export default function NoticeEditor({ c, noticeId, logoUrl, media, onClose, onS
             const next = prevAfterNoticeSave(prev, row, { draft: isNew, was: had });
             if (next !== prev) c.setPrev(next);
             forget();
-            c.say(noticeOnAir(cur, had || "rascunho") ? "Aviso salvo. Nas telas continua o anterior: envie de novo para trocar." : "Aviso salvo em Painel › Avisos.");
+            c.say(noticeOnAir(cur, had || "rascunho") ? "Aviso salvo. Nas telas continua o anterior: envie de novo para trocar." : "Aviso salvo em Ferramentas › Avisos.");
             onSaved?.(row);
             saving.current = false;
             setBusy(false);
@@ -333,7 +333,7 @@ export default function NoticeEditor({ c, noticeId, logoUrl, media, onClose, onS
                         <div className="nv-screen"><ScreenRenderer state={preview} logoUrl={logoUrl} preview motion audio={false} /></div>
                     </div>
                     <div className="listhead nv-note">
-                        <span className="kx-meta">Salvar guarda o aviso em Painel › Avisos. Envie ao ar pelo console.</span>
+                        <span className="kx-meta">Salvar guarda o aviso em Ferramentas › Avisos. Envie ao ar pelo console.</span>
                         <span style={{ flex: 1 }} />
                         <Btn kind="outline" onClick={toPrev}>Pôr na prévia do console</Btn>
                     </div>

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { keepInView, openInView, mayKeepInViewAfterPointer, POINTER_SCROLL_GUARD_MS } from "./keepInView.js";
+import { keepInView, openInView, mayKeepInViewAfterPointer, POINTER_SCROLL_GUARD_MS, outermost, staysInView } from "./keepInView.js";
 
 // Cards 50 px tall, back to back: card k spans k*50 .. k*50+50.
 const card = (k) => ({ start: k * 50, end: k * 50 + 50 });
@@ -49,4 +49,33 @@ test("a row open to be changed: all of it in view, its buttons first when it is 
     assert.equal(openInView(view(100), { start: 100, end: 600 }, { caret: { start: 560 } }), 304);
     assert.equal(openInView(view(304), { start: 100, end: 600 }, { caret: { start: 120 } }), 116);
     assert.equal(openInView(view(9), null), null);
+});
+
+test("the tag inside a card is not a card: the row on air and the next one are measured", () => {
+    const node = (name, ...kids) => ({ name, contains(o) { return o === this || kids.some((k) => k.contains(o)); } });
+    const tag = node("tag");
+    const row = node("row", node("glyph"), tag);
+    const verse = node("verse");
+    assert.deepEqual(outermost([row, tag, verse]).map((n) => n.name), ["row", "verse"]);
+    assert.deepEqual(outermost([]), []);
+});
+
+test("a box that changed its size keeps what was in view, and never goes after what was not", () => {
+    const row = (k) => ({ item: card(k), prev: card(k - 1), next: card(k + 1) });
+    const stays = (scroll, was, size, ...rows) => staysInView({ scroll, size }, { scroll, size: was }, rows);
+    // 300 px over cards 20..25; Pedidos e chat leaves 150 of them.
+    // The operator scrolled away from card 3 (on air): the list stays.
+    assert.equal(stays(1000, 300, 150, row(3)), null);
+    assert.equal(stays(1000, 150, 300, row(3)), null, "closed again");
+    // The card chosen (24) was in view and is not any more: it comes back, whatever is on air far from it.
+    assert.equal(stays(1000, 300, 150, row(24), row(3)), 1154);
+    assert.equal(stays(1000, 300, 150, row(21), row(3)), null, "still in view with its next: nothing moves");
+    // The one after it was in view too, so it stays in view with it.
+    assert.equal(stays(1000, 300, 150, row(22)), 1054);
+    // Chosen but out of view: the one on air, if it was in view.
+    assert.equal(stays(1000, 300, 150, row(40), row(24)), 1154);
+    // A range taller than what was shown was never wholly in view.
+    assert.equal(stays(1000, 300, 150, { item: { start: 900, end: 1400 }, prev: null, next: null }), null);
+    assert.equal(stays(1000, 300, 150), null);
+    assert.equal(stays(1000, 300, 0, row(24)), null, "hidden");
 });

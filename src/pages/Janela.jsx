@@ -19,7 +19,7 @@ import { chooseSongVersion } from "@/components/console/chooseSongVersion";
 // page gets a light `c` (useJanelaConsole).
 //
 // A dock PANEL of the console comes here too (owner 2026-11-09, "Painéis em
-// janela": the Biblioteca, the Setlist or the Painel, ?page=panel&module=<id>,
+// janela": the Biblioteca, the Setlist or the Ferramentas panel, ?page=panel&module=<id>,
 // PanelPage.jsx), its own window per panel (keryx-janela-panel-<id>); the
 // console reopens it when it opens and takes the panel back when it closes.
 //
@@ -61,6 +61,7 @@ import { usePackageHost } from "@/components/console/PackageDialogs";
 import { PackageContext } from "@/components/console/packages";
 import { useFocusReturn } from "@/components/console/Menu";
 import { usePrefs } from "@/hooks/useUser";
+import "@/hooks/useMigratePrefs"; // before the profile's row is read, the preferences are as in the console
 import { blurSelectsAfterPick } from "@/lib/console/selectPick";
 import { setVideoFiles } from "@/lib/videoFiles";
 import { copyingNow } from "@/lib/mediaImport";
@@ -302,6 +303,8 @@ function DetachedPage() {
         // Every page of the window leaves, each through its guard (PanelPage's
         // panel.close); `stay` when one of them stays.
         stackNow: () => stackRef.current,
+        // The pages over the first one leave, each through its guard, then `run`.
+        leaveOver: (run) => winLeaving.start(stackRef.current.slice(1).map((e) => e.key), { run }),
         leaveAll: (asks) => winLeaving.start(stackRef.current.map((e) => e.key), asks),
     };
 

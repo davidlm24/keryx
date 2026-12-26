@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { menuStep, ACCESS_KEYS, accessParts, menuBarKey, altTap, focusAfterClose } from "./menuNav.js";
+import { menuStep, ACCESS_KEYS, accessParts, menuBarKey, altTap, focusAfterClose, leavesRow } from "./menuNav.js";
 import { MENU_IDS, buildMenus } from "./menuBar.js";
 
 const items = [{}, { disabled: true }, {}, {}, { disabled: true }];
@@ -102,4 +102,18 @@ test("right-click menus and the small pops give the focus back to what opened th
         assert.ok(pops < 0 || src.indexOf("useFocusReturn(Boolean(ctxMenu))") < pops, `${host}: order`);
     }
     for (const pop of ["components/console/ColorPop.jsx", "components/editor/TextBar.jsx"]) assert.ok(read(pop).includes("useFocusReturn(open)"), pop);
+});
+
+test("leavesRow: the pointer out of the window is not out of the row (it threw)", () => {
+    // As the browser's: contains() refuses what is not a node of the page.
+    const node = (...kids) => ({ nodeType: 1, contains(x) { if (!x?.nodeType) throw new TypeError("parameter 1 is not of type 'Node'."); return x === this || kids.includes(x); } });
+    const inner = node();
+    const row = node(inner);
+    const sub = node();
+    assert.equal(leavesRow({ location: {} }, row, sub), false, "the window itself");
+    assert.equal(leavesRow(null, row, sub), false);
+    assert.equal(leavesRow(inner, row, sub), false);
+    assert.equal(leavesRow(sub, row, sub), false);
+    assert.equal(leavesRow(node(), row, sub), true);
+    assert.equal(leavesRow(node(), row, null), true, "no submenu open");
 });

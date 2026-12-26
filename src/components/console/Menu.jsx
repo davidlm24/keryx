@@ -2,7 +2,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Icon from "./Icon";
 import { IconBtn, MenuItem } from "./kx";
 import { useOpenLayer } from "./useDialogFocus";
-import { menuStep, focusAfterClose, subAim } from "@/lib/console/menuNav";
+import { menuStep, focusAfterClose, subAim, leavesRow } from "@/lib/console/menuNav";
 import { placeBox, placeSub } from "@/lib/console/contextMenu";
 
 // The one menu of the console (audit C-15, 2026-10-16): the menu bar, the
@@ -241,7 +241,7 @@ export function MenuList({ items = [], label, className = "", style, autoFocus =
                 if (!it.sub) return button;
                 return (
                     <div key={`${it.label}${i}`} className="mb-row" ref={(el) => { rowRef(i).current = el; }}
-                        onPointerLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget) && !box.current?.contains(e.relatedTarget)) aim({ type: "leave" }); }}>
+                        onPointerLeave={(e) => { if (leavesRow(e.relatedTarget, e.currentTarget, box.current)) aim({ type: "leave" }); }}>
                         {button}
                         {open && (
                             <SubMenu rowRef={rowRef(i)} onAim={aim} className="kx-pop mb-sub" label={it.label} items={it.sub} autoFocus={sub.byKey} closeOnPick={closeOnPick} onClose={onClose} onPick={onPick}

@@ -14,7 +14,7 @@ import { pickedOf, selectionCount } from "@/lib/console/multiSelect";
 import { takeOutManyQuestion, takenOutSay } from "@/lib/console/bulkDelete";
 import { keyHint } from "@/lib/console/keys";
 import { useContextMenu } from "./ContextMenu";
-import useKeepInView from "./useKeepInView";
+import useKeepInView, { useStaysInView } from "./useKeepInView";
 import { useConfirm } from "./ConfirmDialog";
 import { takeOut, takeOutQuestion, takeOutMany } from "./setlistActions";
 import Icon from "./Icon";
@@ -178,7 +178,7 @@ export default function Rundown({ service, items, loaded = true, airItemId, airN
     // (ServiceItem.requested_by, the gold tag on the row; the Equipe's
     // Setlist shows it too), set from its right click — one row, or every
     // row marked at once; "Tirar quem canta" clears it. It replaced the
-    // Painel's Novo pedido: whoever is at the console already has the song.
+    // Ferramentas panel's Novo pedido: whoever is at the console already has the song.
     const writeSinger = async (rows, name) => {
         try {
             await Promise.all(rows.map((it) => keryx.entities.ServiceItem.update(it.id, { requested_by: name })));
@@ -233,11 +233,14 @@ export default function Rundown({ service, items, loaded = true, airItemId, airN
     // prepares a row never moves the list (audit 2026-11-28, HEUR-008): it
     // scrolled the on-air row back under the pointer, so the second click of
     // a double click landed on another row. With nothing on air the prepared
-    // row is the anchor, never within a press of the list.
+    // row is the anchor, never within a press of the list. When the box
+    // changes its size (Pedidos e chat opened under it), what was in view stays.
     const listRef = sort.listProps.ref;
     const listPointerAt = useRef(null);
-    useKeepInView(listRef, ".is-air, .is-last, .has-cd", [airItemId, airNow, autoplay?.pending?.nextId], { enabled: Boolean(airItemId) });
+    const follows = ".is-air, .is-last, .has-cd";
+    useKeepInView(listRef, follows, [airItemId, airNow, autoplay?.pending?.nextId], { enabled: Boolean(airItemId) });
     useKeepInView(listRef, ".is-prev", [airItemId, prevItemId], { enabled: !airItemId, pointerAt: listPointerAt });
+    useStaysInView(listRef, airItemId ? [follows, ".is-prev"] : [".is-prev"]);
     const step = useRowStep({ ids: items.map((it) => it.id), listRef, onMove: reorder, disabled: !canReorder });
     // Ao terminar (the item's end_action): Ir para o próximo · Repetir · Parar.
     const setEnd = async (it, action) => {

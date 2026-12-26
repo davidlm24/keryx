@@ -1,5 +1,5 @@
 // A dock panel in a window of its own (owner 2026-11-09, mockup "Painéis em
-// janela", D1–D5 = A): the Biblioteca, the Setlist, the Painel, Camadas,
+// janela", D1–D5 = A): the Biblioteca, the Setlist, the Ferramentas panel, Camadas,
 // Temas or the Slides as the console draws it, under the window's bar (D3 = A: the WinBar with the
 // module's name and ×, then the panel's own header with its +, eye and
 // Selecionar vários). /Janela?page=panel&module=<id> (nav.js, detach.js).
@@ -15,7 +15,8 @@
 // and with nothing to clear it ends what is on air through the console, as
 // the console's own Esc does, Desfazer in this window too (D4 = A); it never
 // closes the window (the × does, and the panel goes back to the console,
-// where it was: D5 = A).
+// where it was: D5 = A). The Setlist's window has Pedidos e chat under the list
+// too, opened by the console's balloon (useTeamWindow.js, owner 2026-12-26).
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { MEDIA_DOOR_TIP } from "@/lib/console/copy";
 import { Panel, PanelGuard, IconBtn, SelectManyBtn, WinBar } from "./kx";
@@ -37,6 +38,9 @@ import { useSetlistPlace } from "./useSetlistPlace";
 import { useBuildStage } from "./useBuildStage";
 import { useSharedLayout } from "./useSharedLayout";
 import { useSeenTabs } from "./usePedidos";
+import { useTeamWindow } from "./useTeamWindow";
+import SetlistColumn from "./SetlistColumn";
+import TeamPane from "./TeamPane";
 import { useGerarChat } from "@/hooks/useGerarChat";
 import { setlistHeadItems, setlistAddItems, setlistCountOf, SetlistTitle } from "./setlistMenus";
 import { usePrefs, getPrefs } from "@/hooks/useUser";
@@ -75,7 +79,7 @@ export default function PanelPage({ module, h, escRef, active, onClose }) {
     const serviceId = service?.id || null;
     const writes = useSetlistWrites({ say, serviceId, service, services, items, pickFromLibrary, afterId: c.prev?.args?.ref?.serviceItemId || null });
     const buildStage = useBuildStage({ serviceId, loaded: data.loaded, themes: data.themes, fitFor: c.fitFor, songs: data.songs, media: data.media, pieces: data.pieces, materialMedia: data.materialMedia });
-    const messages = useServiceMessages(module === "abas" ? serviceId : null);
+    const messages = useServiceMessages(module === "abas" || module === "setlist" ? serviceId : null);
 
     const airItemId = c.cur?.session?.itemId || null;
     const kept = useSetlistPlace(serviceId, items, c.cur?.session);
@@ -90,8 +94,8 @@ export default function PanelPage({ module, h, escRef, active, onClose }) {
         return false;
     }, [say]);
 
-    // The console's answers: the Autoplay's countdown, Ver › Painel from a
-    // pedido's toast, and the panel going back to the console (its window closes).
+    // The console's answers: the Autoplay's countdown, a menu that leads to
+    // a tab of Ferramentas (panel.focus), and the panel going back to the console (its window closes).
     const [pending, setPending] = useState(null);
     const [panelTab, setPanelTab] = useState("notas");
     // The modules the console has placed (null until it says): Camadas shows
@@ -100,12 +104,14 @@ export default function PanelPage({ module, h, escRef, active, onClose }) {
     const [placed, setPlaced] = useState(null);
     const hostRef = useRef(h);
     hostRef.current = h;
+    const askTeam = useRef(null);
     useEffect(() => relayListen("janela", (m) => {
         if (m.type === "console.autoplay") setPending(m.pending);
         else if (m.type === "console.panels") setPlaced(m.placed);
         // Esc from here ended the air (air.end): Desfazer here too.
         else if (m.type === "console.ended") say("Projeção encerrada.", m.undo ? { label: "Desfazer", undo: true, run: () => relaySend("janela", "air.undo") } : null);
         else if (m.type === "panel.focus" && m.module === module) { if (m.tab) setPanelTab(m.tab); try { window.focus(); } catch { /* the system decides */ } }
+        else if (m.type === "team.open" && module === "setlist") { try { window.focus(); } catch { /* the system decides */ } askTeam.current(m.tab || null); }
         else if (m.type === "panel.close" && m.module === module) {
             // A page open over the panel (a new aviso half written) leaves
             // through its guard first; Continuar keeps the panel here (DEZ-175).
@@ -188,9 +194,14 @@ export default function PanelPage({ module, h, escRef, active, onClose }) {
     const coveredBy = c.cur?.screen === "black" ? "Tela preta" : c.cur?.screen === "logo" ? "Logo" : "";
     const coverTag = coveredBy ? <span className="kx-covered" title={`As telas mostram ${coveredBy === "Logo" ? "o logo" : "a tela preta"}: o que está no ar fica coberto`}>coberto · {coveredBy}</span> : null;
 
-    // The Painel's dots: a row read here clears it in the console too (useSeenTabs).
+    // The Ferramentas panel's dots: a row read here clears it in the console too (useSeenTabs).
     const gerarChat = useGerarChat(messages);
-    const unread = useSeenTabs({ messages, view: gerarChat.view, open: module === "abas" ? { pedidos: active && panelTabNow === "pedidos", chat: active && panelTabNow === "chat" } : {} });
+    const teamWin = useTeamWindow({ module, tab: panelTabNow, front: active && !menu && !lyrics, layout, patch });
+    const unread = useSeenTabs({ messages, view: gerarChat.view, open: { pedidos: teamWin.reading === "pedidos", chat: teamWin.reading === "chat" } });
+    // The console's balloon (team.open): Pedidos e chat under the Setlist here; a
+    // page over it leaves first, through its guard.
+    askTeam.current = (tab) => { setMenu(null); setLyrics(null); h.leaveOver(() => teamWin.open(tab, unread)); };
+    const addMediaTo = (m, extra) => writes.addStageToSetlist(stageFromMedia(m, { songs: data.songs, themes: data.themes }), undefined, { extra });
 
     // Temas (in its own panel, or riding at the end of Camadas while its
     // module is in the tray, as in the console).
@@ -228,7 +239,7 @@ export default function PanelPage({ module, h, escRef, active, onClose }) {
         const headMenu = (e) => openMenu(e, { title: "Setlist", items: setlistHeadItems({ view, service, services, active: activeSvc, items, saveToCulto: writes.saveToCulto, onPlan: () => openPlanner(view.active ? serviceId : null) }) });
         const addMenu = (e) => openMenu(e, { title: "Adicionar à setlist", items: setlistAddItems({ e, openMenu, askText, addRow: (row) => writes.addRowToSetlist(row, prevItemId), timerPresets: data.timerPresets, pieces: data.pieces || [], onNewNotice: () => openNotice("new", "setlist") }) });
         const on = Boolean(service?.autoplay);
-        body = (
+        const list = (
             <Panel title="Setlist" caption={<SetlistTitle view={view} service={service} onClick={headMenu} />} className={`setlist-panel ${coveredBy ? "is-covered" : ""}`}
                 actions={<><AutoplayTag on={Boolean(service?.autoplay)} />{coverTag}{picking && <SelectManyBtn on onToggle={setPicking} />}<IconBtn name="planner" title="Planejar o culto" small onClick={() => openPlanner(view.active ? serviceId : null)} /><IconBtn name="plus" title="Adicionar à setlist: seção, aviso, timer" small onClick={addMenu} /></>}>
                 <Rundown onEditSong={openSong} songs={data.songs} coveredBy={coveredBy} service={service} items={items} media={data.media} askText={askText} onOpenMedia={openMedia} onEditMedia={openMediaEdit} loaded={loaded} airItemId={airItemId} airNow={airNow} prevItemId={prevItemId}
@@ -236,6 +247,13 @@ export default function PanelPage({ module, h, escRef, active, onClose }) {
                     autoplay={{ on, pending, cancel: () => toConsole("autoplay.cancel"), endsAlone }} picking={picking} setPicking={setPicking} />
                 <SetlistFooter count={setlistCountOf(plan(service, items))} autoplay={{ on, onChange: writes.setAutoplay, gap: { service, onChange: writes.setAutoplayGap } }} prev={nb.prev} next={nb.next} onStep={stepSetlist} />
             </Panel>
+        );
+        const { team } = teamWin;
+        body = (
+            <SetlistColumn panel={list} fit={teamWin.fit} onSize={teamWin.onSize}
+                pane={<TeamPane c={c} data={data} messages={messages} tab={team.tab} ask={team.ask} onTab={teamWin.pick} noting={team.noting} onNoting={teamWin.note} onClose={teamWin.close}
+                    unread={unread} resetOn={[messages, data.songs, data.media, items]} onWrite={writes.writeMessage} onPrepare={(s) => c.setPrev(s)} onAddSong={writes.addSong} onAddMedia={addMediaTo} onAddStage={(s) => writes.addStageToSetlist(s)}
+                    onLyricsSearch={(q) => setLyrics({ q })} onSettings={h.openSettings} />} />
         );
     } else if (module === "lib") {
         const folders = {
@@ -261,7 +279,7 @@ export default function PanelPage({ module, h, escRef, active, onClose }) {
         body = (
             <TabsPanel c={c} data={data} tabs={tabs} active={panelTabNow} setActive={setPanelTab} onMenu={() => setMenu(menu === "tabs:panel" ? null : "tabs:panel")} menuOpen={menu === "tabs:panel"}
                 items={items} prevItemId={prevItemId} airItemId={airNow ? airItemId : null} service={service} onSaveNotes={writes.saveOperatorNotes} onPrepare={(s) => c.setPrev(s)} onGo={(s) => h.sendNow(s)}
-                messages={messages} onAddSong={writes.addSong} onAddMedia={(m, extra) => writes.addStageToSetlist(stageFromMedia(m, { songs: data.songs, themes: data.themes }), undefined, { extra })} onAddStage={(s) => writes.addStageToSetlist(s)}
+                messages={messages} onAddSong={writes.addSong} onAddMedia={addMediaTo} onAddStage={(s) => writes.addStageToSetlist(s)}
                 onLyricsSearch={(q) => setLyrics({ q })} onWriteMessage={writes.writeMessage} onEditNotice={openNotice} chatNew={unread.cultos} onSettings={h.openSettings} />
         );
     }
@@ -269,7 +287,7 @@ export default function PanelPage({ module, h, escRef, active, onClose }) {
     return (
         <>
             <WinBar title={title} sub={module === "slides" ? handTitle(c) || undefined : undefined} />
-            <div className="win-body panel-page" data-panel-page={module}>
+            <div className="win-body panel-page" data-panel-page={module} ref={teamWin.bodyRef}>
                 <PanelGuard name={`o painel ${title}`} resetOn={[c.live, c.prev, data.songs, data.media, data.pieces, data.themes, items, messages]} frame={(failed) => <Panel title={title} noHead>{failed}</Panel>}>{body}</PanelGuard>
             </div>
             {menu && <div className="scrim" onClick={() => setMenu(null)} />}

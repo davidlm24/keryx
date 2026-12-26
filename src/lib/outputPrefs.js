@@ -109,7 +109,7 @@ export function ruleSummary(rule) {
 // is not in the list go (a song's playback track keeps playing when its words
 // do not), the Aviso rápido and the Logo follow "Por cima de tudo", and with
 // nothing from the list on air the screen is the Tela preta or the Logo if the
-// rule says so. The console's own Tela preta and Logo reach the screens that
+// rule says so (`ruled`: its own black, not the operator's). The console's own Tela preta and Logo reach the screens that
 // ever showed them (a screen of avisos only ignored both, a screen of videos
 // only the Logo: lyricView, videoView and noticeView before this rule). The
 // same object back when nothing changes.
@@ -136,7 +136,7 @@ export function applyRule(state, rule) {
     if (state.screen === "black" && only(["notice"])) patch.screen = "show";
     if (state.screen === "logo" && only(["video", "youtube", "notice"])) patch.screen = "show";
     const next = Object.keys(patch).length ? { ...state, ...patch } : state;
-    if (rule.empty !== "wall" && !next.video && mainLayer(next) === "none") return { ...next, screen: rule.empty };
+    if (rule.empty !== "wall" && !next.video && mainLayer(next) === "none") return { ...next, screen: rule.empty, ruled: true };
     return next;
 }
 

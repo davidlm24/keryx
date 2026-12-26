@@ -12,13 +12,14 @@
 // and when one is detached; the window closing clears the flag
 // (`panel.closed`, janelaRelay.js). Pure: no DOM.
 import { MODULES } from "./dock.js";
+import { normalizeTabs } from "./panelTabs.js";
 
 // The panels that may leave. Never the Programa, the Prévia, the No ar strip
 // or the Player (they are the console itself), nor the Bíblia's (they share
 // BibleEnv's state).
 export const DETACHABLE = ["lib", "slides", "abas", "setlist", "camadas", "temas"];
 // The ones PanelPage hosts: every one of them (the Biblioteca, the Setlist
-// and the Painel first; Camadas, Temas and the Slides since the second PR).
+// and the Ferramentas panel first; Camadas, Temas and the Slides since the second PR).
 export const HOSTED = DETACHABLE;
 export const canDetach = (id) => HOSTED.includes(id);
 
@@ -41,16 +42,18 @@ export function detachModule(layout, id) {
     const { [id]: _folded, ...folded } = layout.folded || {};
     return { ...layout, detached: { ...(layout.detached || {}), [id]: true }, folded };
 }
-// Back in the console, where it was.
+// Back in the console, where it was. Ferramentas kept Pedidos and Chat while
+// it was away (normalizeTabs' teamStays): they leave it now, once, for they
+// have their place under the Setlist here.
 export function attachModule(layout, id) {
     if (!isDetached(layout, id)) return layout;
     const { [id]: _was, ...detached } = layout.detached;
-    return { ...layout, detached };
+    return { ...layout, detached, ...(id === "abas" && layout.tabs ? { tabs: normalizeTabs(layout.tabs) } : {}) };
 }
 
 // The dock changed (before → after): a panel this change took to the tray
 // closes its window too, as Ver's switch always did. One already in the tray
-// keeps it: on a smaller window the default leaves the Painel, Camadas and
+// keeps it: on a smaller window the default leaves the Ferramentas panel, Camadas and
 // Temas there while they are used on another monitor (DEZ-370).
 export const trayed = (layout, before, after) => detachedList(layout)
     .filter((id) => after?.hidden?.includes(id) && !before?.hidden?.includes(id))

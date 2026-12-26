@@ -1,6 +1,6 @@
 import { chooseSongVersion } from "@/components/console/chooseSongVersion";
 // What changes the culto's list and its rows, for whichever window holds
-// the Setlist: the console (Console.jsx) and a Setlist, Painel or Biblioteca
+// the Setlist: the console (Console.jsx) and a Setlist, Ferramentas or Biblioteca
 // in a window of its own (PanelPage.jsx, "Painéis em janela", owner
 // 2026-11-09). Every write goes through the store, so every window sees it;
 // nothing here is the console's own state (its Prévia, its log, the
