@@ -171,12 +171,12 @@ test("Marcar os tempos: Buscar marcas is under the play controls, outside what f
     // Taking a recording asks nothing: the foot said it, and it is one undo step.
     const take = page.slice(page.indexOf("const takeRecording"), page.indexOf("const anchorAt"));
     assert.doesNotMatch(take, /ask\(/);
-    assert.equal(take.match(/change\(/g).length, 1);
+    assert.equal(take.match(/changeTo\(/g).length, 1);
     // Espaço marks the Fim only while "Todos os slides marcados" stands: a
     // recording taken after Gravar has its first Espaço for the 1º slide,
     // which is the page's even with the focus back on Buscar marcas.
     assert.match(page, /const endRec = endAsk && finished;/);
-    assert.match(page, /const change = [^\n]*setFinished\(false\)/);
+    assert.match(page, /const changeTo = [^\n]*setFinished\(false\)/);
     assert.match(page, /marking: rec !== null \|\| endRec \|\| Boolean\(sug\) \}/);
     // From the keyboard the focus goes to Tocar: Espaço pauses afterwards too.
     assert.match(take, /lastInputWasKeyboard\(\)\) ctlRef\.current\?\.querySelector\("\.sync-play"\)/);

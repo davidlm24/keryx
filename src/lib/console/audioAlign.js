@@ -319,7 +319,10 @@ export function mapFrame(fi, path, d, segs, gaps) {
 // `low` = "confira" (orange); `match` false = the two files do not match
 // (C1 = A: the page shows every mark orange with the warning); `held` = the
 // marks were left where they were, not carried (DEZ-123: the page says which).
-export function mapMarks(starts, { path, d, hop, nx, ny }) {
+// `inner`: times inside the slides (their lines, their repetitions), carried by
+// the same map -> `inner`, one per entry; they never count for the result nor
+// move a mark (owner 2026-12-26).
+export function mapMarks(starts, { path, d, hop, nx, ny }, inner = null) {
     const { segs, gaps } = segmentsOf(path);
     const count = path.length / 2;
     let sum = 0;
@@ -336,12 +339,13 @@ export function mapMarks(starts, { path, d, hop, nx, ny }) {
     const out = [];
     const low = [];
     const conf = [];
+    const inFile = (raw) => Math.min(playEnd, Math.max(0, Math.round(raw * 100) / 100));
     for (const v of starts || []) {
         if (!isMark(v)) { out.push(null); low.push(false); conf.push(null); continue; }
         if (none) { out.push(v); low.push(true); conf.push(0); continue; }
         const m = mapFrame(v / hop, path, d, segs, gaps);
         const raw = m.at * hop;
-        const t = Math.min(playEnd, Math.max(0, Math.round(raw * 100) / 100));
+        const t = inFile(raw);
         const bad = m.where !== "path" || m.d > LOW_D || m.slope < 0.5 || m.slope > 2 || raw < 0 || raw > playEnd;
         out.push(t);
         low.push(bad);
@@ -359,13 +363,14 @@ export function mapMarks(starts, { path, d, hop, nx, ny }) {
     const lows = low.filter(Boolean).length;
     const match = !none && meanD <= MISMATCH_D && cover >= MIN_COVER && (!marked || lows / marked < LOW_SHARE);
     const span = count ? { ref: [path[0] * hop, path[2 * (count - 1)] * hop], play: [path[1] * hop, path[2 * count - 1] * hop] } : null;
-    return { starts: out, low, conf, match, held: none, cover: Math.round(cover * 100) / 100, meanD: Math.round(meanD * 1000) / 1000, span };
+    return { starts: out, low, conf, match, held: none, cover: Math.round(cover * 100) / 100, meanD: Math.round(meanD * 1000) / 1000, span,
+        ...(inner ? { inner: inner.map((v) => (!isMark(v) ? null : none ? v : inFile(mapFrame(v / hop, path, d, segs, gaps).at * hop))) } : {}) };
 }
 
 // The whole thing, for the worker and scripts/align-check.mjs: two mono
 // signals at `sr` and the reference's marks. `onProgress(share, step)`:
 // step "ref" | "play" | "align".
-export function alignAudio(ref, play, starts, { sr = ALIGN_SR, onProgress = null } = {}) {
+export function alignAudio(ref, play, starts, { sr = ALIGN_SR, onProgress = null, inner = null } = {}) {
     const say = (step, a, b) => (x) => onProgress?.(a + (b - a) * x, step);
     const cr = chroma(ref, sr, { onProgress: say("ref", 0, 0.15) });
     const cp = chroma(play, sr, { onProgress: say("play", 0.15, 0.3) });
@@ -375,5 +380,5 @@ export function alignAudio(ref, play, starts, { sr = ALIGN_SR, onProgress = null
     const Y = features(cp, { pool });
     const hop = cr.hop * pool;
     const { path, d } = alignPath(X.data, X.n, Y.data, Y.n, { onProgress: say("align", 0.3, 1) });
-    return mapMarks(starts, { path, d, hop, nx: X.n, ny: Y.n });
+    return mapMarks(starts, { path, d, hop, nx: X.n, ny: Y.n }, inner);
 }

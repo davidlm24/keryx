@@ -1112,7 +1112,7 @@ test("a clock that went back does not put this computer's new edits behind its o
 test("a list column is read as a list whatever was written in it", () => {
     const s = fresh();
     const read = (entity, field, value) => { const row = s.call(entity, "create", [{ title: "A", name: "A", [field]: value }]); return s.call(entity, "get", [row.id])[field]; };
-    for (const [entity, field] of [["Song", "slides"], ["Song", "line_starts"], ["CommunicationVideo", "files"], ["BibleMaterial", "slides"], ["BibleMaterial", "quiz_questions"], ["BibleMaterial", "quiz_options"], ["Media", "takes"], ["Media", "pages"], ["BibleSchoolClass", "students"]]) {
+    for (const [entity, field] of [["Song", "slides"], ["Song", "line_starts"], ["Song", "repeat_starts"], ["CommunicationVideo", "files"], ["BibleMaterial", "slides"], ["BibleMaterial", "quiz_questions"], ["BibleMaterial", "quiz_options"], ["Media", "takes"], ["Media", "pages"], ["BibleSchoolClass", "students"]]) {
         for (const bad of ["texto", 5, true, { a: 1 }]) assert.equal(read(entity, field, bad), null, `${entity}.${field} ${JSON.stringify(bad)}`);
         assert.deepEqual(read(entity, field, []), []);
         assert.equal(read(entity, field, null), null);
@@ -1121,6 +1121,7 @@ test("a list column is read as a list whatever was written in it", () => {
     assert.deepEqual(read("Song", "slides", [null, "Linha um", { text: "a" }, 3, ["x"]]), [{ text: "a" }]);
     assert.deepEqual(read("Media", "takes", [null, { id: "a", file_url: "x.mp3" }]), [{ id: "a", file_url: "x.mp3" }]);
     assert.deepEqual(read("Song", "line_starts", [1.5, null, 3]), [1.5, null, 3]);
+    assert.deepEqual(read("Song", "repeat_starts", [{ of: 131.04, again: [139.2, null] }, null, { of: 5, again: "x" }]), [{ of: 131.04, again: [139.2, null] }, { of: 5 }]);
     assert.deepEqual(read("BibleMaterial", "quiz_options", ["a", "b"]), ["a", "b"]);
     assert.deepEqual(read("BibleMaterial", "quiz_options", ["a", { toString: 1 }, "c"]), ["a", null, "c"]);
 });

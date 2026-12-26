@@ -248,3 +248,27 @@ test("the lines' own times stay while they agree with the slides, a hundredth ro
     assert.deepEqual(lineMarksOf(now), lines);
     assert.deepEqual(lineMarksOf(song({ slides: [], line_starts: lines })), lines);
 });
+
+test("Karaokê and the repetitions' times are read and saved with the marks (owner 2026-12-26)", () => {
+    const repeats = [{ of: 21, again: [27.5, null, 33] }];
+    const s = marked({ line_starts: [12, null, 21, 24, 38, null], karaoke: "1", repeat_starts: repeats });
+    const input = syncInputFor(s);
+    assert.deepEqual([input.karaoke, input.repeats], ["1", repeats]);
+    assert.deepEqual([syncInputFor(song()).karaoke, syncInputFor(song({ karaoke: null, repeat_starts: "x" })).repeats], ["", []]);
+    // Another mark moved: nothing of them is lost, and a song with none writes none.
+    assert.deepEqual(marksPatch(s, [12, null, 21, 24, 40, null]).repeat_starts, repeats);
+    assert.equal("karaoke" in marksPatch(s, s.line_starts), false, "untouched: the row keeps its own");
+    assert.equal("repeat_starts" in marksPatch(marked({ line_starts: s.line_starts }), s.line_starts), false);
+    // The page gives them with the slide's new time; one with no slide goes.
+    const moved = marksPatch(s, [12, null, 23, 26, 38, null], { karaoke: "", repeat_starts: [{ of: 23, again: [29.5, null, 35] }, { of: 99, again: [100] }] });
+    assert.deepEqual([moved.karaoke, moved.repeat_starts], ["", [{ of: 23, again: [29.5, null, 35] }]]);
+    assert.deepEqual(marksPatch(s, [12, null, null, null, 38, null]).repeat_starts, []);
+    // Salvar por cima: over a stanza added on top elsewhere, by the slide's time still.
+    const now = { ...s, lyrics: `Nova um\n\n${s.lyrics}`, slides: [{ text: "Nova um" }, ...s.slides], line_starts: [null, ...s.line_starts], karaoke: "2" };
+    const at = marksOver(s, now, [12, null, 23, 26, 38, null], { repeat_starts: [{ of: 23, again: [29.5] }] });
+    const over = marksPatch(now, at.marks, at.extra, { byLine: at.byLine });
+    assert.deepEqual([over.line_starts, over.repeat_starts, "karaoke" in over], [[null, 12, null, 23, 26, 38, null], [{ of: 23, again: [29.5] }], false]);
+    // What changed of them elsewhere is worth the question.
+    for (const other of [{ karaoke: "2" }, { repeat_starts: [] }]) assert.notEqual(marksRevision(s), marksRevision({ ...s, ...other }));
+    assert.equal(marksRevision(song()), marksRevision(song({ karaoke: "", repeat_starts: null })));
+});
