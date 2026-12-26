@@ -1432,6 +1432,12 @@ async function checkConsole(webContents, { live, outputs, videoFile }) {
             const outputOrder = await readDelays(main.webContents, focusSelector);
             result.focusEffect = await waitFor(async () => await readDelays(webContents, `.prog ${focusSelector}`) === outputOrder, 3000);
         }
+        // Taken off, the last words leave as they came: the letters run the exit
+        // and the ghost fades only what is around them (owner 2026-12-26).
+        await sleep(900);
+        live.call("clear", { fade: 800 });
+        result.focusLeaves = Boolean(main) && await waitFor(() => main.webContents.executeJavaScript(`(() => { const g = document.querySelector(".ks-ghost"), l = g && g.querySelector(".ks-letter"); return Boolean(l && getComputedStyle(l).animationName === "ks-unfocus" && getComputedStyle(g).animationName === "none"); })()`).catch(() => false), 700)
+            && await waitFor(() => main.webContents.executeJavaScript("!document.querySelector('.ks-letter')").catch(() => false), 3000);
         live.call("content.show", { kind: "lyrics", title: "Teste de linhas", style: { transition: "lines", transition_ms: 600 }, slides: [{ text: "Primeira\nSegunda" }] });
         result.lineEffect = Boolean(main) && await waitFor(() => main.webContents.executeJavaScript("document.querySelectorAll('.ks-reveal-line').length === 2").catch(() => false), 3000);
         live.call("clear", {});
@@ -3557,7 +3563,7 @@ async function checkConsole(webContents, { live, outputs, videoFile }) {
         && result.sent && result.projected && result.projectorFont && result.systemFonts && result.churchFont && result.churchFontOutput && result.prevTitle12 && result.progTitle13 && result.progOneTitle && result.progPill && result.advanced && result.barFits && result.telasChip && result.splitterKeys && result.slidesMinW && result.targets24 && result.escEnded && result.escToast && result.escUndo
         && result.dblSent && result.autoOpened && result.autoFocusKept && result.projected2
         && result.closedBanner && result.closedCleared && result.onScreens
-        && result.outsPopover && result.outsAnchored && result.verify && result.verifyProjector && result.verifyClosed && result.outsLean === true && result.idleSet && result.idleBlack && result.idleWall && result.idleWallLoads && result.idleWallOff && result.slideAnimates && result.slideSettles && result.blankFades && result.blankLeaves && result.focusEffect && result.lineEffect && result.lookDefault && result.pillNoSince && result.titleHidden && result.bgPrefStamped && result.bgPrefDrawn && result.idlePrefStamped && result.idlePrefDrawn && result.idlePrefFollows && result.noticePrefStamped && result.noticePrefDrawn && result.chordStripped && result.chordProjector && result.stageWindow && result.chordStage && result.chordTranspose
+        && result.outsPopover && result.outsAnchored && result.verify && result.verifyProjector && result.verifyClosed && result.outsLean === true && result.idleSet && result.idleBlack && result.idleWall && result.idleWallLoads && result.idleWallOff && result.slideAnimates && result.slideSettles && result.blankFades && result.blankLeaves && result.focusEffect && result.focusLeaves && result.lineEffect && result.lookDefault && result.pillNoSince && result.titleHidden && result.bgPrefStamped && result.bgPrefDrawn && result.idlePrefStamped && result.idlePrefDrawn && result.idlePrefFollows && result.noticePrefStamped && result.noticePrefDrawn && result.chordStripped && result.chordProjector && result.stageWindow && result.chordStage && result.chordTranspose
         && result.bgSongStays && result.libOpen && result.libClosed && result.fundoLocked && result.fundoHeld
         && result.bibleThemeSent && result.songThemeGone && result.temasSlots && result.itemTitleHidden
         && result.deleteAsks && result.deleteSafeFocus && result.deleteKept && result.simulationOk && result.timelineOk && result.deleteDone && result.bgNotInMedia && result.temasCard && result.serviceThemeSent && result.bgPrefFollows

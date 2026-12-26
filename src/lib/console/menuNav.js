@@ -110,3 +110,11 @@ export function subAim(open, ev) {
     if (!open) return { later: null };
     return pending === null ? { keep: true } : { later: { ms: SUB_CLOSE_MS, open: null } };
 }
+
+// The pointer left a menu's row: did it go somewhere else in the page? `to` is
+// where it went (relatedTarget), `parts` what still counts as the row (the row
+// itself, its open submenu). Out of the window React gives the window itself,
+// which is no place in the page: the submenu stays as it is.
+export function leavesRow(to, ...parts) {
+    return Boolean(to?.nodeType) && !parts.some((el) => el?.contains(to));
+}

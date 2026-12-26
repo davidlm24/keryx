@@ -7,6 +7,7 @@ import { bgInForce } from "./backgroundPrefs.js";
 import { themeBackgroundArgs, defaultTheme } from "./themeCore.js";
 import { SIZE_PRESETS, sameSize, sizeCqw } from "../textSize.js";
 import { TRANSITIONS, NATURAL_MS } from "./look.js";
+import { transitionMs } from "../slideText.js";
 import { steppedSize } from "./songSize.js";
 import { textBudget } from "./textBudget.js";
 import { STYLE_KEYS, layerLocked, layerHidden } from "../../../shared/live-state.mjs";
@@ -336,6 +337,15 @@ export function fundoSummary(t, prefs = []) {
     const kind = { image: "Imagem", video: "Vídeo", generator: "Gerado", color: "Cor" }[bg.kind] || "Fundo";
     const dim = bg.kind === "color" ? null : Math.round(bgInForce(bg, prefs).dim * 100);
     return dim ? `${kind} · escurecer ${dim} %` : kind;
+}
+
+// "Ver de novo" on the Editor de temas' canvas (owner 2026-12-26): how long the
+// empty screen stays after a song's words leave, before the next slide comes in —
+// past 300 ms, or the next words count as rapid (slideChange). 0: nothing
+// leaves (Corte, another kind of example, `calm`: a computer on less motion).
+export function demoExitMs(theme, kind, calm) {
+    const ms = transitionMs(theme);
+    return ms && kind === "lyrics" && !calm ? Math.max(ms, 300) + 150 : 0;
 }
 
 export function transitionSummary(t) {

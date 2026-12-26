@@ -1,8 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { drawsText, lyricsEffect, cased, transitionMs, introTitle, wordsOut, wordsLeft, slideChange } from "./slideText.js";
+import { drawsText, lyricsEffect, cased, transitionMs, introTitle, wordsOut, wordsLeft, slideKey, slideChange, nothingAfter, leavesIn } from "./slideText.js";
 import { applyOp, currentSlide, emptyState } from "../../shared/live-state.mjs";
+import { applyRule } from "./outputPrefs.js";
 import { songSlidesFor } from "./songImport.js";
 
 const css = readFileSync(new URL("../components/screen/screen.css", import.meta.url), "utf8");
@@ -64,9 +65,13 @@ test("the split lyrics keep the theme's underline, and no mask once a line is in
     // An inline-block takes no decoration from its parent: passed down at every level.
     assert.match(css, /\.ks-lyrics-animated > span, \.ks-lyrics-animated :is\(\.ks-word, \.ks-letter, \.ks-reveal-line\) \{ text-decoration: inherit; \}/);
     // The mask clips the shadow and the outline to the line's box: only while it is revealed.
-    const [frames] = css.match(/@keyframes ks-reveal \{[\s\S]*?\n\}/) || [""];
-    assert.equal((frames.match(/mask-image:/g) || []).length, 2, "in both keyframes, or it flips half way");
-    assert.doesNotMatch(css.replace(frames, ""), /mask-/);
+    let rest = css;
+    for (const name of ["ks-reveal", "ks-unreveal"]) {
+        const [frames] = css.match(new RegExp(`@keyframes ${name} \\{[\\s\\S]*?\\n\\}`)) || [""];
+        assert.equal((frames.match(/mask-image:/g) || []).length, 2, "in both keyframes, or it flips half way");
+        rest = rest.replace(frames, "");
+    }
+    assert.doesNotMatch(rest, /mask-/);
     assert.match(css, /animation: ks-reveal [^;]*backwards;/, "nothing of it is left after the last frame");
     // A line with chords stays a line of its own (.ns-line is a block).
     assert.match(css, /\.ks-lyrics-animated > \.ks-reveal-line \{ display: inline-block;/);
@@ -153,6 +158,83 @@ test("the screen taken off while the last words leave: the ghost goes on from wh
     assert.equal(wordsLeft(out, to(a, 2).content, 1150), null, "the next words were on the screen");
     assert.equal(wordsLeft(out, { ...blank, startedAt: T0 + 9000 }, 1150), null, "another item");
     assert.equal(wordsLeft(null, blank, 1150), null);
+    // A ghost that leaves them alone: what is left of them fits in its time, from where they were.
+    const fast = wordsLeft(out, blank, 1200, 100);
+    assert.deepEqual([fast.ms, fast.gone, fast.ms - fast.gone], [200, 100, 100], "half way still, 100 ms to go");
+    assert.deepEqual([wordsLeft(out, blank, 1200, 900).ms, wordsLeft(out, blank, 1200, 900).gone], [400, 200], "never slower");
+});
+
+// The words that leave last leave with the theme's effect (owner 2026-12-26).
+test("no words after them: Esc, Limpar, the Fim, a song that begins blank; never a cover, a picture, a timer or other words", () => {
+    const a = sent();
+    const after = (op, args, from = a) => nothingAfter(from, applyOp(from, op, args, T0 + 5000));
+    assert.equal(after("clear", { fade: 300 }), true, "Esc, Encerrar and the Fim");
+    assert.equal(after("text.clear", { fade: 300 }), true, "Limpar texto");
+    assert.equal(after("content.clear", { fade: 300 }), true, "the text item taken off");
+    assert.equal(after("content.show", { kind: "lyrics", title: "Outra", slides: [PARTS[1], PARTS[0]] }), true, "a song that begins with [Instrumental]");
+    assert.equal(after("content.show", { kind: "lyrics", title: "Outra", slides: PARTS }), false, "words into words");
+    assert.equal(after("content.show", { kind: "bible", title: "João 3:16", slides: [{ text: "Porque Deus" }] }), false);
+    assert.equal(after("content.goTo", { index: 1 }), false, "its own blank slide: wordsOut's, on the element itself");
+    assert.equal(after("screen.set", { mode: "black", fade: 300 }), false, "Tela preta");
+    assert.equal(after("screen.set", { mode: "logo", fade: 300 }), false, "Logo");
+    assert.equal(after("media.show", { url: "/media/a.png", kind: "image" }), false, "a picture in their place");
+    assert.equal(after("tool.show", { mode: "timer", durationMs: 60000 }), false, "a timer in their place");
+    const clip = applyOp(a, "video.show", { url: "/media/a.mp4", kind: "video" }, T0 + 100);
+    assert.equal(nothingAfter(clip, applyOp(clip, "clear", {}, T0 + 5000)), false, "a clip covered them");
+});
+
+test("a screen whose Sem item da lista is the Tela preta: nothing comes after the words there either", () => {
+    const view = (empty) => (state) => applyRule(state, { kinds: ["lyrics", "bible", "text"], top: { alert: true, logo: false }, empty });
+    const a = sent();
+    const ends = (empty, now) => { const v = view(empty); return nothingAfter(v(a), v(now)); };
+    const esc = applyOp(a, "clear", { fade: 300 }, T0 + 5000);
+    assert.equal(ends("wall", esc), true);
+    assert.equal(ends("black", esc), true, "its own black, not the operator's");
+    assert.equal(ends("logo", esc), false, "a picture in their place");
+    assert.equal(ends("black", applyOp(a, "screen.set", { mode: "black", fade: 300 }, T0 + 5000)), false, "the operator's Tela preta");
+    assert.equal(ends("black", applyOp(esc, "screen.set", { mode: "black", fade: 300 }, T0 + 5050)), false, "and over a screen already empty");
+});
+
+test("an activity that did not load draws its text with no record of its own: the exit never asks for one", () => {
+    // Its fallback (ActivityView) has no `left`; an effect that read it took the screen down (black).
+    assert.match(renderer, /<Content content=\{content\} showTitle=\{false\} still \/>/);
+    const body = renderer.slice(renderer.indexOf("function Content("), renderer.indexOf("function Presentation("));
+    const uses = [...body.matchAll(/^.*left\.current.*$/gm)].map((m) => m[0]);
+    assert.ok(uses.length >= 2);
+    for (const line of uses) assert.match(line, /if \(left && |= out \?/, "guarded, or in an exit, which a screen without the record never has");
+});
+
+test("which effect they leave with: the one they came in with, once all of them were in", () => {
+    const song = { kind: "lyrics" };
+    const leave = (style, came, at = 9000) => leavesIn(lyricsEffect(song, style, false), { key: "s:0", at: 1000, rapid: false, ...came }, "s:0", style, at);
+    assert.equal(leave({ transition: "focus" }), "focus");
+    assert.equal(leave({ transition: "lines", transition_ms: 900 }), "lines");
+    for (const transition of ["fade", "slide", "cut", "", undefined]) assert.equal(leave({ transition }), "", `${transition}: the fade there was, or the cut`);
+    assert.equal(leave({ transition: "focus", text_color_2: "#ffee00" }), "", "degradê is never split");
+    assert.equal(leave({ transition: "focus" }, { rapid: true }), "", "a rapid change drew them whole");
+    assert.equal(leave({ transition: "focus", transition_ms: 900 }, {}, 1500), "", "still coming in: they would jump");
+    assert.equal(leave({ transition: "focus" }, { key: "s:1" }), "", "another slide's record");
+    assert.equal(leavesIn("focus", {}, "s:0", {}, 9000), "", "a screen that never drew them");
+    // The introduction is a change of its own, its index the first slide's.
+    const intro = { startedAt: 5, index: 0, intro: true };
+    assert.notEqual(slideKey(intro), slideKey({ ...intro, intro: false }));
+});
+
+test("the exit's pieces end with it, gone, and nothing on them fades twice", () => {
+    // delay + length never pass the exit's own time (--ks-delay is under 1).
+    for (const [name, len, wait] of [["ks-unfocus", ".65", ".35"], ["ks-unreveal", ".7", ".3"]]) {
+        const rule = css.match(new RegExp(`\\{\\s*animation: ${name} [^}]*\\}`))?.[0] || "";
+        assert.ok(rule.includes(`calc(var(--ks-out) * ${len}) ease-in forwards`) && rule.includes(`calc(var(--ks-out) * ${wait} * var(--ks-delay) - var(--ks-gone))`), name);
+        assert.ok(Number(len) + Number(wait) <= 1);
+        assert.match(css, new RegExp(`@keyframes ${name} \\{[\\s\\S]*?to \\{ opacity: 0;`), "a browser without the mask or the blur fades them whole");
+    }
+    // The ghost fades what is around the words, never the words again.
+    assert.match(css, /\.ks-ghost:has\(\.ks-own\) \{ animation: none; \}/);
+    // Whatever leaves lasts what the exit says (useWordsOut's `time`), its end told by one animation.
+    assert.match(css, /\.ks-goes, \.ks-leaves [^{]*\{ animation: ks-out var\(--ks-out\) linear calc\(-1 \* var\(--ks-gone\)\) forwards; \}/);
+    assert.match(css, /\.ks-leaves \{ animation: ks-leave var\(--ks-out\) /);
+    assert.match(css, /\.ks-ghost:has\(\.ks-own\) > :not\(:has\(\.ks-own\)\) \{ animation: ks-out linear forwards; animation-duration: inherit; \}/);
+    assert.match(renderer, /exit=\{ghost && \(nothingAfter\(state, under\) \? ghost\.ms : 0\)\}/);
 });
 
 test("a rapid change (under 300 ms) is timed by the slide on air, not by the words still leaving", () => {
@@ -167,12 +249,17 @@ test("a rapid change (under 300 ms) is timed by the slide on air, not by the wor
     const second = step(words, "s:1", 5000);
     assert.equal(step(second, "s:2", 5200, true).rapid, false);
     assert.equal(step(step(second, "s:2", 5100), "s:3", 5900, true).rapid, true);
-    assert.match(renderer, /slideChange\(change\.current, airKey, performance\.now\(\), leaving\)/);
+    // Nor by the introduction: it had no words to replace (a first mark at 0,2 s).
+    const song = { startedAt: 7, index: 0, intro: true };
+    const intro = step({}, slideKey(song), 0);
+    assert.equal(step(intro, slideKey({ ...song, intro: false }), 170).rapid, false);
+    assert.equal(step(step(intro, slideKey({ ...song, intro: false }), 170), "7:1", 300).rapid, true);
+    assert.match(renderer, /slideChange\(change\.current, slideKey\(now\), performance\.now\(\), out\)/);
 });
 
 test("every screen that draws the lyrics asks the same rule; the Palco's lyrics and the stills cut, the Pastor's monitor of the projection fades as it", () => {
     const read = (f) => readFileSync(new URL(`../${f}`, import.meta.url), "utf8");
-    assert.match(renderer, /useWordsOut\(now, fades, left\)/);
+    assert.match(renderer, /useWordsOut\(now, fades, left, exit\)/);
     // A still, a ghost and a monitor asked for less motion do not fade.
     assert.match(renderer, /fades=\{!still && !\(preview && calmComputer\(\)\)\}/);
     assert.match(read("pages/StreamView.jsx"), /useWordsOut\(/);

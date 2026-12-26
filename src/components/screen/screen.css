@@ -100,6 +100,30 @@
   from { opacity: .25; mask-image: linear-gradient(90deg, #000 47%, transparent 53%); mask-size: 250% 100%; mask-repeat: no-repeat; mask-position: 100% 0; }
   to { mask-image: linear-gradient(90deg, #000 47%, transparent 53%); mask-size: 250% 100%; mask-repeat: no-repeat; mask-position: 0 0; }
 }
+/* The last words leave (useWordsOut) within --ks-out, --ks-gone of it past
+   already: whole (.ks-goes), or as they came in (.ks-leaves; owner 2026-12-26,
+   leavesIn in slideText.js): each letter out of focus in the same scattered
+   order, each line closing back. The rest of the slide fades in that time: its
+   name, its picture, the Faixa or block behind the words and the spaces
+   between them (the theme's underline runs through). */
+.ks-goes, .ks-leaves :is(.ks-chorus, .ks-slide-img, .ks-blank) { animation: ks-out var(--ks-out) linear calc(-1 * var(--ks-gone)) forwards; }
+.ks-leaves .ks-text { animation: ks-unbox var(--ks-out) linear calc(-1 * var(--ks-gone)) forwards; }
+.ks-leaves .ks-lyrics-animated :is(.ks-letter, .ks-focus-line) {
+  animation: ks-unfocus calc(var(--ks-out) * .65) ease-in forwards;
+  animation-delay: calc(var(--ks-out) * .35 * var(--ks-delay) - var(--ks-gone));
+}
+.ks-leaves .ks-lyrics-animated .ks-reveal-line {
+  animation: ks-unreveal calc(var(--ks-out) * .7) ease-in forwards;
+  animation-delay: calc(var(--ks-out) * .3 * var(--ks-delay) - var(--ks-gone));
+}
+.ks-leaves { animation: ks-leave var(--ks-out) linear calc(-1 * var(--ks-gone)) forwards; }
+@keyframes ks-leave { to { --ks-left: 1; } } /* only its end counts: the words are gone */
+@keyframes ks-unbox { to { background-color: transparent; } }
+@keyframes ks-unfocus { to { opacity: 0; filter: blur(.18em); } }
+@keyframes ks-unreveal {
+  from { mask-image: linear-gradient(90deg, #000 47%, transparent 53%); mask-size: 250% 100%; mask-repeat: no-repeat; mask-position: 0 0; }
+  to { opacity: 0; mask-image: linear-gradient(90deg, #000 47%, transparent 53%); mask-size: 250% 100%; mask-repeat: no-repeat; mask-position: 100% 0; }
+}
 /* The console's monitors only (.kx), as below: the outputs always play it. */
 @media (prefers-reduced-motion: reduce) {
   .kx .ks-lyrics-animated :is(.ks-letter, .ks-focus-line, .ks-reveal-line) { animation: none; }
@@ -208,6 +232,12 @@
    monitors). .ks-fade-out is the same fade for a clip over a page. */
 .ks-ghost { position: absolute; inset: 0; z-index: 70; pointer-events: none; animation: ks-out linear forwards; }
 .ks-ghost > * { pointer-events: none; }
+/* The words in it leave by themselves (.ks-own): it fades only what is around
+   them. The Fundo in a straight line; what sits over it (the corner logo, an
+   overlay) near the end, or it would dim half way over the same one below. */
+.ks-ghost:has(.ks-own) { animation: none; }
+.ks-ghost:has(.ks-own) > :not(:has(.ks-own)) { animation: ks-out linear forwards; animation-duration: inherit; }
+.ks-ghost:has(.ks-own) > :not(:first-child) { animation-timing-function: cubic-bezier(.95, 0, 1, .5); }
 .ks-fade-out { animation: ks-out linear forwards; pointer-events: none; }
 @keyframes ks-out { to { opacity: 0; } }
 
