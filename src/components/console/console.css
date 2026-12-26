@@ -2933,14 +2933,13 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
    slide playing now (as on air), green = the next one Espaço marks. */
 /* 116 px at least: in a 960 × 600 window the controls take two lines, and the
    strip and the whole timeline still fit under them (2026-12-25). */
-.console .sync .sync-stage { position: relative; flex: 1 1 0; min-height: 116px; width: 100%; background: var(--screen-bg); border-radius: var(--radius-control); overflow: hidden; display: flex; align-items: center; justify-content: center; }
+.console .sync .sync-stage { position: relative; flex: 1 1 0; min-height: 116px; container-type: size; width: 100%; background: var(--screen-bg); border-radius: var(--radius-control); overflow: hidden; display: flex; align-items: center; justify-content: center; }
 .console .sync .sync-stage > video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
-.console .sync .sync-stage.is-side-by-side { container-type: size; }
 .console .sync .sync-stage.is-side-by-side > video { width: 50%; border-right: 1px solid var(--line); }
 .console .sync .sync-stage.is-side-by-side > .sync-lyric { font-size: clamp(13px, min(2.6cqw, 12cqh), 30px); max-height: 100%; overflow: auto; overflow-wrap: anywhere; }
 .console .sync .sync-stage.is-side-by-side > .sync-lyric, .console .sync .sync-stage.is-side-by-side > .sync-empty { width: 50%; max-width: 50%; margin: 0 0 0 50%; padding: 1rem; align-self: center; }
-.console .sync .sync-lyric { position: relative; z-index: var(--z-screen); max-width: 86%; display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center; color: var(--screen-fg); font-size: clamp(14px, 2.4vw, 28px); line-height: 1.25; font-weight: 600; text-shadow: var(--stage-text); }
-.console .sync .sync-stage.is-video:not(.is-side-by-side) .sync-lyric { align-self: flex-end; margin-bottom: 6%; }
+.console .sync .sync-lyric { position: relative; z-index: var(--z-screen); max-width: 86%; display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center; color: var(--screen-fg); font-size: clamp(12px, min(2.4vw, 14cqh), 28px); line-height: 1.25; font-weight: 600; text-shadow: var(--stage-text); }
+.console .sync .sync-stage.is-video:not(.is-side-by-side) .sync-lyric { align-self: flex-end; margin-bottom: min(6%, 8cqh); }
 .console .sync .sync-src { position: absolute; left: 8px; top: 8px; display: inline-flex; align-items: center; gap: 5px; font-size: var(--fs-meta); color: var(--fg-2); background: var(--stage-label); padding: 2px 8px; border-radius: 10px; }
 .console .sync .sync-now { position: absolute; right: 8px; top: 8px; z-index: var(--z-screen); font-size: var(--fs-meta); color: var(--live-fg); background: var(--stage-now); padding: 2px 8px; border-radius: 10px; }
 .console .sync .sync-ctl { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 2px; }
@@ -3131,6 +3130,7 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 .console .sync-marks .sm-row.is-prev { background: var(--prev-bg); box-shadow: var(--prev-ring); }
 .console .sync-marks .sm-row:disabled { cursor: default; opacity: var(--dim); }
 .console .sync-marks .sm-radio { width: 14px; height: 14px; margin-top: 2px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--fg-3); }
+.kx.console .sync-marks .sm-row.is-prev:focus-visible { outline-color: var(--fg-1); }
 .console .sync-marks .sm-row.is-prev .sm-radio { box-shadow: inset 0 0 0 4px var(--prev); }
 .console .sync-marks .sm-row:disabled .sm-radio { box-shadow: none; outline: 1px dashed var(--fg-3); outline-offset: -1px; }
 .console .sync-marks .sm-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
@@ -3289,7 +3289,7 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
   .console :is(.kx-prev-fix, .kx-out-recv, button.mx-rule) { border: 1px solid ButtonText; }
   /* Buscar marcas: the recording chosen is the Prévia's dashed ring, the
      note that asks for Espaço and the chips keep an edge. */
-  .console .sync-marks .sm-row.is-prev { outline: 2px dashed LinkText; outline-offset: -2px; }
+  .console .sync-marks .sm-row.is-prev:not(:focus-visible) { outline: 2px dashed LinkText; outline-offset: -2px; }
   .console .sync-marks .sm-row.is-prev .sm-radio { background: LinkText; }
   .console :is(.sync .sync-note, .sync-marks .sm-chip, .sync .sync-check) { outline: 1px solid CanvasText; outline-offset: -1px; }
   .console .align-dialog .sm-row.is-pick { outline: 2px solid Highlight; outline-offset: -2px; }
