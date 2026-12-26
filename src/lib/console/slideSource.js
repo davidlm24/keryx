@@ -7,8 +7,8 @@
 // — so the page can change a slide's words and write the lyrics back
 // (slideText.js) with nothing lost. Read through readBlocks, as every other
 // reader of the lyrics. Pure, tested (slideText.test.mjs). Console only.
-import { readBlocks, sungText, partRow, isNoLyrics } from "../songParts.js";
-import { isNoteLine, noteOf, stripNote } from "../chords.js";
+import { readBlocks, sungText, partRow, namedRow, isNoLyrics } from "../songParts.js";
+import { isNoteLine, noteOf, stripNote, isChordToken } from "../chords.js";
 import { lineKey } from "../songImport.js";
 
 const rowsOf = (text) => String(text ?? "").split("\n");
@@ -80,12 +80,26 @@ export function withoutCount(body) {
 
 // The name a slide's `head` gives it; null: none, it goes on with the one before.
 export const nameIn = (head) => readBlocks(head).findLast((b) => b.head)?.name ?? null;
-// The same head with `row` ("[Refrão]") as its name.
+// What a name's row has beside it ("[Final] G  D": "G  D").
+const besideName = (row) => row.trim().replace(/^\[[^\]]*\]\s*:?\s*/, "");
+// The same head with `row` ("[Refrão]") as its name; what was beside the name
+// before stays, unless the new one brings its own.
 export function withName(head, row) {
     const rows = rowsOf(head).filter((r, i, all) => r.trim() || (i && i < all.length - 1));
     const last = rows.findLastIndex((r) => partRow(r));
-    return last < 0 ? filled([...rows, row]).join("\n") : rows.map((r, i) => (i === last ? row : r)).join("\n");
+    return last < 0 ? filled([...rows, row]).join("\n") : rows.map((r, i) => (i === last ? [row, !besideName(row) && besideName(r)].filter(Boolean).join(" ") : r)).join("\n");
 }
+// Rows that go into the middle of a slide: with no empty one and no name in them,
+// which would start another. The chords beside a name go on as a row of chords,
+// how many times it said as a note that counts nothing.
+export const innerRows = (text) => rowsOf(text).filter((row) => row.trim()).flatMap((row) => {
+    if (!namedRow(row)) return [row];
+    const words = besideName(row).split(/\s+/).filter(Boolean);
+    const chord = (w) => [w.replace(/[()|[\]]/g, ""), w.replace(/[|[\]]/g, "")].find(isChordToken);
+    const chords = words.map(chord).filter(Boolean).map((c) => `[${c}]`).join("  ");
+    const times = words.filter((w) => !chord(w)).join(" ").replace(/[()[\]|:–-]/g, "").trim();
+    return chords || times ? [[chords, times && `// ${chords ? "" : "estrofe "}${times}`].filter(Boolean).join(" ")] : [];
+});
 
 // ---------- The slides over the lyrics ----------
 
