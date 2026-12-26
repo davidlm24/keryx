@@ -22,13 +22,14 @@ async function decodeMono(url, { signal } = {}) {
 
 const alignWorker = () => new Worker(new URL("../../lib/console/audioAlign.worker.js", import.meta.url), { type: "module" });
 
-// One run: the reference's marks carried to the playback.
+// One run: the reference's marks carried to the playback (`inner`: the times
+// inside its slides, along the same map).
 // -> { promise (audioAlign's mapMarks result), cancel }. A file that cannot
 // be read rejects with { unreadable: <its url>, long: it is too long };
 // `cancel` stops whatever it is at, the download too (DEZ-128), and rejects
 // with { cancelled: true } unless the worker was already at it (then it
 // answers nothing). `decode` and `makeWorker` are for the test.
-export function runAlign({ refUrl, playUrl, starts, onProgress, decode = decodeMono, makeWorker = alignWorker }) {
+export function runAlign({ refUrl, playUrl, starts, inner = null, onProgress, decode = decodeMono, makeWorker = alignWorker }) {
     let worker = null;
     const stop = new AbortController();
     const read = async (url) => {
@@ -58,7 +59,7 @@ export function runAlign({ refUrl, playUrl, starts, onProgress, decode = decodeM
             // Copies, so the decoded cache keeps its own.
             const a = ref.slice();
             const b = play.slice();
-            worker.postMessage({ ref: a, play: b, starts, sr: ALIGN_SR }, [a.buffer, b.buffer]);
+            worker.postMessage({ ref: a, play: b, starts, inner, sr: ALIGN_SR }, [a.buffer, b.buffer]);
         });
     })();
     const cancel = () => { stop.abort(); worker?.terminate(); };

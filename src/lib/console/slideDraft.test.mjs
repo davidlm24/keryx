@@ -4,11 +4,13 @@
 // (`TODAY` is what SyncView.jsx did with one time per slide on its first line).
 import test from "node:test";
 import assert from "node:assert/strict";
-import { onFirsts, setMark, nudge, recordMark, shiftMarks, distributeSlides, fitMarks, chunkGroups, spliceMarks, startsFromLines } from "./lyricSync.js";
+import { setMark, nudge, recordMark, shiftMarks, distributeSlides, fitMarks, chunkGroups, startsFromLines } from "./lyricSync.js";
 import { anchorMarks, anchorIndex } from "./lrcPick.js";
 import { cutsPlan } from "./videoCuts.js";
 import { mapMarks } from "./audioAlign.js";
 import { syncInputFor, marksPatch } from "./songMarks.js";
+import { alignedFrom, marksOwner } from "./marksAlign.js";
+import { draftOf, draftRows, draftGroups, draftShape, slideStarts, lineTimes, repeatStarts, withStarts, takeLines, innerTimes, placeInner, insertSlide, cutDraft, undoneDraft, swapDraft, swapEntry, draftSaved, espacoStops } from "./slideDraft.js";
 
 const _ = null;
 // Four slides: two lines, four lines, a part with no lyrics, three lines (its
@@ -19,15 +21,32 @@ const N = LINES.length;
 const FIRSTS = [0, 2, 6, 7];
 const slidesOf = (starts, firsts = FIRSTS) => firsts.map((f) => starts[f]);
 
-// The page as it was: one array, a slide's time on its first line.
+// The page as it was: one array, a slide's time — its first marked line's — on
+// its first line, the others cleared.
+const onFirsts = (marks, firsts, count) => {
+    const out = Array(count).fill(_);
+    firsts.forEach((f, k) => { out[f] = marks.slice(f, firsts[k + 1] ?? count).find(Number.isFinite) ?? _; });
+    return out;
+};
 const TODAY = {
     open: (marks) => onFirsts(marks, FIRSTS, N),
     act: (page, f) => f(page),
     take: (page, marks) => onFirsts(fitMarks(marks, N), FIRSTS, N),
-    insert: (page, k) => spliceMarks(page, FIRSTS[k + 1] ?? N, 0, 1),
+    insert: (page, k) => page.toSpliced(FIRSTS[k + 1] ?? N, 0, _),
     starts: (page) => page,
 };
-export const PAGES = { "as it was": TODAY };
+// The page now: the draft, whose slides show the same times.
+const GROUPS = [{ first: 0, label: "Estrofe 1" }, { first: 2, label: "Refrão" }, { first: 6, label: "Ministração" }, { first: 7, label: "Estrofe 2" }];
+const ROWS = ["a um", "a dois", "b um", "b dois", "b três", "b quatro", "", "c um", "c dois", "c três"].map((text, i) => ({ text, label: GROUPS.findLast((g) => g.first <= i).label }));
+const open = (starts = LINES, more = {}) => draftOf({ lines: ROWS, groups: GROUPS, starts, ...more });
+const DRAFT = {
+    open: (marks) => open(marks),
+    act: (page, f) => withStarts(page, f(slideStarts(page))),
+    take: (page, marks) => takeLines(page, marks),
+    insert: (page, k) => insertSlide(page, k + 1, { label: "Solo" }),
+    starts: slideStarts,
+};
+const PAGES = { "as it was": TODAY, "over the draft": DRAFT };
 
 // [the action, what it does to the slides' times, the times after it]
 const slide = (k) => FIRSTS[k];
@@ -77,6 +96,25 @@ test("another recording: the slides' times on this file", () => {
     const res = mapMarks(onFirsts(LINES, FIRSTS, N), later(100));
     assert.equal(res.match, true);
     assert.deepEqual(slidesOf(res.starts), [20, 30, 50, 62]);
+    // The lines inside go along, and never count for the result nor move it.
+    const page = open(LINES, { repeats: [{ of: 40, again: [44, _, 47] }] });
+    const all = mapMarks(slideStarts(page), later(100), innerTimes(page));
+    const { inner, ...same } = all;
+    assert.deepEqual(same, res);
+    const there = placeInner(page, all.starts, inner);
+    assert.deepEqual(lineTimes(there), [20, 23, 30, 34, 38, _, 50, 62, _, 65]);
+    assert.deepEqual(repeatStarts(there), [{ of: 50, again: [54, _, 57] }]);
+    // A recording of LRCLIB on the other file: only its lines are of that one.
+    const lrc = takeLines(page, LINES.map((v) => (v === _ ? _ : v + 1)));
+    const from = mapMarks(slideStarts(lrc), later(100), innerTimes(lrc, { again: false }));
+    const mine = placeInner(lrc, from.starts, from.inner, { again: false });
+    assert.deepEqual(lineTimes(mine), [21, 24, 31, 35, 39, _, 51, 63, _, 66]);
+    assert.deepEqual(repeatStarts(mine), [{ of: 51, again: [55, _, 58] }], "as far from the slide as they were");
+    // Two files that do not match leave every one where it was.
+    const held = mapMarks(slideStarts(page), { path: new Int32Array(0), d: new Float32Array(0), hop: 0.1, nx: 1000, ny: 1000 }, innerTimes(page));
+    assert.deepEqual(lineTimes(placeInner(page, held.starts, held.inner)), lineTimes(page));
+    // A worker that says nothing of the lines: they keep their distances.
+    assert.deepEqual(lineTimes(placeInner(page, res.starts)), [20, 23, 30, 34, 38, _, 50, 62, _, 65]);
 });
 
 test("a letter that is one slide, split in 2 and in 4 linhas", () => {
@@ -84,6 +122,15 @@ test("a letter that is one slide, split in 2 and in 4 linhas", () => {
     const one = onFirsts([10, _, _, _, _, _], [0], 6);
     assert.deepEqual(onFirsts(one, firsts(2), 6), [10, _, _, _, _, _]);
     assert.deepEqual(onFirsts(one, firsts(4), 6), [10, _, _, _, _, _]);
+    const rows = [..."abcdef"].map((text) => ({ text, label: "Coro" }));
+    const page = draftOf({ lines: rows, groups: [{ first: 0, label: "Coro" }], starts: one, seconds: [12] });
+    for (const n of [2, 4]) {
+        const cut = cutDraft(page, n);
+        assert.deepEqual(slideStarts(cut), one);
+        assert.deepEqual(draftGroups(cut), chunkGroups(6, n, "Coro"));
+        assert.deepEqual(cut.map((s) => s.seconds), [12, ...Array(cut.length - 1).fill(_)]);
+        assert.equal(draftShape(cutDraft(cut, 0)), draftShape(page), "Desfazer: one slide again");
+    }
 });
 
 const song = (extra) => {
@@ -98,4 +145,152 @@ test("open and save untouched: the same slides, the same lines", () => {
     assert.deepEqual(patch.line_starts, LINES);
     assert.deepEqual(patch.slides.map((s) => s.start), [10, 20, 40, 52]);
     assert.deepEqual(patch.slides.map((s) => s.duration), [10, 20, 12, 28]);
+});
+
+// ---------- The lines and the repetitions, now kept ----------
+
+test("the page opens with every line's time, the slide's on its first line", () => {
+    const page = open();
+    assert.deepEqual(page.map(({ at, lines }) => [at, lines]), [[10, [0, 3]], [20, [0, 4, 8, _]], [40, [0]], [52, [0, _, 3]]]);
+    assert.deepEqual(slideStarts(page), onFirsts(LINES, FIRSTS, N));
+    assert.deepEqual(lineTimes(page), [10, 13, 20, 24, 28, _, 40, 52, _, 55], "slide 4 comes in at its second line, as always");
+    assert.deepEqual([draftRows(page), draftGroups(page)], [ROWS, GROUPS]);
+    assert.deepEqual([draftOf(), draftOf({ lines: null, groups: null })], [[], []], "a file with no lyrics");
+});
+
+test("a slide moved takes its lines along; the others' stay to the thousandth", () => {
+    const raw = [10, 13, 131.1, 134.2, 138.456, _, 171, _, 180, 182.3];
+    const page = open(raw);
+    assert.deepEqual(lineTimes(page), [10, 13, 131.1, 134.2, 138.456, _, 171, 180, _, 182.3]);
+    const moved = DRAFT.act(page, (s) => nudge(s, 2, 0.1));
+    assert.deepEqual(lineTimes(moved), [10, 13, 131.2, 134.3, 138.556, _, 171, 180, _, 182.3]);
+    const both = DRAFT.act(page, (s) => shiftMarks(s, [2, 6], 2));
+    assert.deepEqual(lineTimes(both), [10, 13, 133.1, 136.2, 140.456, _, 173, 180, _, 182.3]);
+});
+
+test("the mark of slide 2 from 20 to 28: its own second line at 24 does not hold it, and goes along", () => {
+    assert.equal(setMark(LINES, 2, 28)[2], 23.9, "over every line's time it stopped there");
+    const moved = DRAFT.act(open(), typed(1, 28));
+    assert.deepEqual(lineTimes(moved), [10, 13, 28, 32, 36, _, 40, 52, _, 55]);
+});
+
+test("a line the next slide passes has no time, until the slide moves back", () => {
+    const far = DRAFT.act(open(), typed(1, 35));
+    assert.deepEqual(lineTimes(far), [10, 13, 35, 39, _, _, 40, 52, _, 55]);
+    assert.deepEqual(lineTimes(DRAFT.act(far, typed(1, 20))), lineTimes(open()));
+    // The slide before too: slide 2 dragged onto its lines.
+    const near = DRAFT.act(open(), typed(1, 12));
+    assert.deepEqual(lineTimes(near), [10, _, 12, 16, 20, _, 40, 52, _, 55]);
+});
+
+test("a slide that loses its mark loses its lines' and repetitions'; Desfazer brings all back", () => {
+    const page = open(LINES, { repeats: [{ of: 20, again: [31, 35] }] });
+    const cleared = DRAFT.act(page, typed(1, _));
+    assert.deepEqual(lineTimes(cleared), [10, 13, _, _, _, _, 40, 52, _, 55]);
+    assert.deepEqual(repeatStarts(cleared), []);
+    assert.equal(cleared[1].again.length, 2, "it still repeats as many times");
+    assert.deepEqual(lineTimes(DRAFT.act(cleared, typed(1, 22))), [10, 13, 22, _, _, _, 40, 52, _, 55], "marked again: only its own time");
+    const back = undoneDraft(page, cleared);
+    assert.deepEqual([lineTimes(back), repeatStarts(back)], [lineTimes(page), [{ of: 20, again: [31, 35] }]]);
+});
+
+test("Desfazer keeps the seconds of Por tempo, and takes an inserted slide's away", () => {
+    const page = open(LINES, { seconds: [8, _, _, 12] });
+    const typedNow = page.map((s, i) => (i === 1 ? { ...s, seconds: 20 } : s));
+    assert.deepEqual(undoneDraft(page, typedNow).map((s) => s.seconds), [8, 20, _, 12]);
+    const longer = insertSlide(typedNow, 2, { label: "Solo" });
+    assert.deepEqual(longer.map((s) => s.seconds), [8, 20, _, _, 12]);
+    assert.deepEqual(undoneDraft(page, longer, { inserted: 2 }).map((s) => s.seconds), [8, 20, _, 12]);
+    assert.deepEqual(draftRows(longer)[6], { text: "", label: "Solo", part: true });
+    assert.deepEqual(lineTimes(longer), [10, 13, 20, 24, 28, _, _, 40, 52, _, 55]);
+});
+
+test("a recording of LRCLIB brings every line's time", () => {
+    const got = takeLines(open(LINES, { repeats: [{ of: 10, again: [16] }] }), [_, 7, 11, 13, _, 19, _, 30, 32]);
+    assert.deepEqual(lineTimes(got), [7, _, 11, 13, _, 19, _, 30, 32, _]);
+    // Its repetitions stay as far from the slide as they were: past slide 2 now, no time.
+    assert.deepEqual(repeatStarts(got), []);
+    assert.deepEqual(got[0].again, [6]);
+});
+
+test("the lyrics split on the page: each new slide comes in at its own first line's time", () => {
+    const rows = [..."abcdef"].map((text) => ({ text, label: "" }));
+    const page = draftOf({ lines: rows, groups: [{ first: 0, label: "" }], starts: [10, 12, _, 16, 18, _], repeats: [{ of: 10, again: [30, 50] }] });
+    assert.deepEqual(slideStarts(page), [10, _, _, _, _, _]);
+    const two = cutDraft(page, 2);
+    assert.deepEqual(slideStarts(two), [10, _, 16, _, 18, _]);
+    assert.deepEqual(lineTimes(two), [10, 12, 16, _, 18, _]);
+    assert.deepEqual(two.map((s) => s.again), [[20, 40], [], []]);
+    const back = cutDraft(two, 0);
+    assert.deepEqual(back, draftOf({ lines: rows, groups: [{ first: 0, label: "" }], starts: [10, 12, 16, _, 18, _], repeats: [{ of: 10, again: [30, 50] }] }));
+    // Undo entries from before the split come back split, as the page is.
+    assert.deepEqual(slideStarts(undoneDraft(page, two, { recut: 2 })), slideStarts(two));
+    assert.deepEqual(undoneDraft(two, back, { recut: 0 }).length, 1);
+});
+
+test("repeat_starts: read by the slide's own time, moved with it, cleaned of what has no slide", () => {
+    const stored = [{ of: 20.005, again: [30.1, _, 36.3] }, { of: 99, again: [100] }, null, { of: "20", again: "x" }, { of: 52, again: [_, _] }];
+    const page = open(LINES, { repeats: stored });
+    assert.deepEqual(page.map((s) => s.again), [[], [10.1, _, 16.3], [], [_, _]]);
+    assert.deepEqual(repeatStarts(page), [{ of: 20, again: [30.1, _, 36.3] }]);
+    assert.deepEqual(repeatStarts(DRAFT.act(page, typed(1, 22))), [{ of: 22, again: [32.1, _, 38.3] }]);
+    // One the next slide passes is not kept; the lines come before the first repetition.
+    assert.deepEqual(repeatStarts(DRAFT.act(page, typed(1, 25))), [{ of: 25, again: [35.1, _, _] }]);
+    assert.deepEqual(lineTimes(open(LINES, { repeats: [{ of: 20, again: [26, 32] }] })), [10, 13, 20, 24, _, _, 40, 52, _, 55]);
+    for (const bad of [null, "x", {}, [{ of: 20 }], [{ of: 20, again: { 0: 3 } }]]) assert.deepEqual(repeatStarts(open(LINES, { repeats: bad })), []);
+});
+
+const [A, B, C] = ["cantada", "errado", "certo"].map((f) => `http://127.0.0.1:7700/media/${f}.mp3`);
+test("another file: the lines stay with their slides, and a result waiting gives the marks before it back", () => {
+    const page = { draft: open(), aligned: null, owner: { url: A, kept: [] } };
+    const b = swapDraft({ ...page, from: A, to: B });
+    assert.equal(b.offer, A);
+    assert.equal(b.draft, page.draft);
+    assert.equal(marksOwner(b.owner, { media: B, starts: slideStarts(b.draft) }), A);
+    const waiting = alignedFrom({ starts: slideStarts(open()), low: [], match: true }, { from: "cantada", door: "swap", before: page.draft, now: slideStarts(page.draft) });
+    const c = swapDraft({ draft: DRAFT.act(open(), typed(1, 28)), aligned: waiting, owner: b.owner, from: B, to: C });
+    assert.deepEqual([lineTimes(c.draft), c.offer, c.aligned], [lineTimes(page.draft), A, null]);
+});
+
+test("swapEntry: Ctrl+Z past a swap still knows whose marks they are (DEZ-121)", () => {
+    // A mark moved on A (its undo entry says "A's, none left from before"),
+    // then B comes in and that move is undone: the marks are A's, not B's.
+    const entry = { draft: open(), aligned: null, owner: { url: A, kept: [] }, end: 9 };
+    const onB = swapEntry(entry, { from: A, to: B });
+    assert.equal(marksOwner(onB.owner, { media: B, starts: slideStarts(onB.draft) }), A);
+    assert.equal(swapDraft({ ...onB, from: B, to: C }).offer, A);
+    assert.equal(onB.end, 9);
+    // An entry with a result waiting goes back to the marks before it.
+    const before = open([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    const aligned = alignedFrom({ starts: slideStarts(open()), low: [], match: true }, { from: "cantada", door: "swap", before, now: slideStarts(before) });
+    const waiting = swapEntry({ ...entry, aligned }, { from: A, to: B });
+    assert.deepEqual([lineTimes(waiting.draft), waiting.aligned], [[1, 2, 3, 4, 5, 6, 7, 8, 9, 10], null]);
+    // The Início and the Fim are the new file's: the old one's are not put on it.
+    const cut = { start: 2, end: 180, endFade: 3 };
+    assert.deepEqual((({ start, end, endFade }) => ({ start, end, endFade }))(swapEntry(entry, { from: A, to: B, cut })), cut);
+    // LRCLIB marks still to be placed are of no file, in an entry too.
+    assert.equal(swapEntry({ ...entry, sug: { from: "x", missing: [] } }, { from: A, to: B }).owner.url, B);
+});
+
+test("a draft kept by a KERYX from before still opens, split or not", () => {
+    const page = open(LINES, { repeats: [{ of: 20, again: [30] }], seconds: [_, 9, _, _] });
+    assert.deepEqual(draftSaved(JSON.parse(JSON.stringify({ draft: page }))), page);
+    const old = draftSaved({ starts: onFirsts(LINES, FIRSTS, N), lineRows: ROWS, groupRows: GROUPS, durations: [_, 9, _, _], split: 0 });
+    assert.deepEqual([slideStarts(old), old[1].seconds, draftShape(old)], [slideStarts(page), 9, draftShape(page)]);
+    const rows = [..."abcd"].map((text) => ({ text, label: "" }));
+    const split = draftSaved({ starts: [10, _, 14, _], lineRows: rows, groupRows: [{ first: 0, label: "" }], durations: null, split: 2 });
+    assert.deepEqual([split.length, slideStarts(split)], [2, [10, _, 14, _]]);
+    assert.deepEqual(draftSaved({ starts: [], lineRows: null, groupRows: null, split: 0 }), []);
+});
+
+test("the order of Espaço: the lines when asked, the repetitions, the next slide, Depois da letra", () => {
+    const five = { text: "1\n2\n3\n4\n5", label: "", at: _, lines: Array(5).fill(_), again: [_, _], seconds: _ };
+    const three = { ...five, text: "1\n2\n3", lines: Array(3).fill(_), again: [] };
+    const say = (stops) => stops.map((s) => (s.after ? "after" : s.again !== undefined ? `${s.slide + 1}:${s.again + 2}ª` : `${s.slide + 1}.${s.row + 1}`)).join(" ");
+    const page = [five, three];
+    for (const karaoke of [undefined, "", "all"]) assert.equal(say(espacoStops(page, { karaoke })), "1.1 1:2ª 1:3ª 2.1 after");
+    assert.equal(say(espacoStops(page, { karaoke: "1" })), "1.1 1.2 1.3 1.4 1.5 1:2ª 1:3ª 2.1 2.2 2.3 after");
+    assert.equal(say(espacoStops(page, { karaoke: "2" })), "1.1 1.3 1.5 1:2ª 1:3ª 2.1 2.3 after", "2 + 2 + 1, never a pair across two slides");
+    assert.equal(say(espacoStops(page, { repeats: false })), "1.1 2.1 after", "no file: no repetitions");
+    assert.deepEqual(espacoStops([]), []);
 });

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { snap, fmtTime, parseTime, marksOf, markedCount, indexAt, nextUnmarked, setMark, nudge, recordMark, distribute, fitMarks, sameMarks, followModeOf, slideSeconds, timedLength, followStarts, withFollowStarts, lineCount, slideFirstLines, startsFromLines, linesFromStarts, nextToMark, nextSlideStart, firstUnmarkedSlide, chunkGroups, distributeSlides, onFirsts, shiftMarks, pickRange, spliceMarks, clampEnd, remapMarks } from "./lyricSync.js";
+import { snap, fmtTime, parseTime, marksOf, markedCount, indexAt, nextUnmarked, setMark, nudge, recordMark, distribute, fitMarks, sameMarks, followModeOf, slideSeconds, timedLength, followStarts, withFollowStarts, lineCount, slideFirstLines, startsFromLines, linesFromStarts, nextToMark, nextSlideStart, firstUnmarkedSlide, chunkGroups, distributeSlides, shiftMarks, pickRange, editMarks, clampEnd, remapMarks } from "./lyricSync.js";
 import { sungLines, slidesFromLyrics } from "../songImport.js";
 import { applyOp, emptyState, followIndex } from "../../../shared/live-state.mjs";
 
@@ -160,15 +160,6 @@ test("one-slide lyrics split on the page, and Distribuir by slide", () => {
     assert.deepEqual(distributeSlides([0, 4, 6], 8, 30), [0, null, null, null, 10, null, 20, null]);
 });
 
-test("one time per slide (2026-11-11): marks fold onto each slide's first line", () => {
-    // Slides start at lines 0, 4 and 6 (8 lines).
-    const firsts = [0, 4, 6];
-    assert.deepEqual(onFirsts([10, 12, 14, 16, null, 22, null, null], firsts, 8), [10, null, null, null, 22, null, null, null], "an inner mark (line 6) moves to its slide's first line");
-    assert.deepEqual(onFirsts([null, null, null, null, null, null, null, null], firsts, 8), Array(8).fill(null), "a slide with no mark stays empty");
-    assert.deepEqual(onFirsts([5, null, null, null, 20, null, 30, 31], firsts, 8), [5, null, null, null, 20, null, 30, null]);
-    assert.deepEqual(startsFromLines(slidesFromLyrics("a\nb\nc\nd\ne\nf\ng\nh", { lines: 4 }), onFirsts([10, 12, 14, 16, 18, 20, 22, 24], [0, 4], 8)), [10, 18], "the slides' starts do not change");
-});
-
 test("several marks move together, never out of order (2026-11-11)", () => {
     const starts = [10, 20, 30, 40, 50];
     assert.deepEqual(shiftMarks(starts, [2, 3, 4], 2.4), [10, 20, 32.4, 42.4, 52.4], "from slide 3 to the end, +2,4 s");
@@ -180,21 +171,22 @@ test("several marks move together, never out of order (2026-11-11)", () => {
     assert.deepEqual(shiftMarks([10, 10.1, 30], [1], -1), [10, 10.1, 30], "no room: unchanged");
 });
 
-test("spliceMarks: an edited slide moves no other slide's marks (2026-11-12)", () => {
+test("editMarks: an edited slide moves no other slide's marks, and its lines keep theirs by their words (2026-11-12, 2026-12-26)", () => {
     // Slides of 2, 2 and 2 lines; the middle one (lines 2–3) edited.
     const marks = [1, 2, 3, 4, 5, 6];
-    // A line added: the range keeps its two marks, a new unmarked line, the rest shift.
-    assert.deepEqual(spliceMarks(marks, 2, 2, 3), [1, 2, 3, 4, null, 5, 6]);
-    // A line removed: the first mark of the range stays, the rest shift back.
-    assert.deepEqual(spliceMarks(marks, 2, 2, 1), [1, 2, 3, 5, 6]);
-    // Replaced, same count: nothing moves.
-    assert.deepEqual(spliceMarks(marks, 2, 2, 2), marks);
-    // The first and the last slide.
-    assert.deepEqual(spliceMarks(marks, 0, 2, 3), [1, 2, null, 3, 4, 5, 6]);
-    assert.deepEqual(spliceMarks(marks, 4, 2, 1), [1, 2, 3, 4, 5]);
+    assert.deepEqual(editMarks(marks, 2, ["c", "d"], ["c", "d", "x"]), [1, 2, 3, 4, null, 5, 6]);
+    assert.deepEqual(editMarks(marks, 2, ["c", "d"], ["x", "c", "d"]), [1, 2, 3, null, 4, 5, 6], "a line on top: the slide enters when it did");
+    assert.deepEqual(editMarks(marks, 2, ["c", "d"], ["c"]), [1, 2, 3, 5, 6]);
+    assert.deepEqual(editMarks(marks, 2, ["c", "d"], ["d"]), [1, 2, 3, 5, 6], "the slide's own time, never its second line's");
+    assert.deepEqual(editMarks(marks, 2, ["c", "d"], ["c", "e"]), marks, "a word corrected");
+    assert.deepEqual(editMarks(marks, 2, ["c", "d"], ["c", "d"]), marks);
+    assert.deepEqual(editMarks(marks, 0, ["a", "b"], ["a", "b", "x"]), [1, 2, null, 3, 4, 5, 6]);
+    assert.deepEqual(editMarks(marks, 4, ["e", "f"], ["e"]), [1, 2, 3, 4, 5]);
+    // Not a line changed: a slide that enters at its second line stays so.
+    assert.deepEqual(editMarks([1, 2, null, 4], 2, ["c", "d"], ["c", "d"]), [1, 2, null, 4]);
     // Short or empty marks are padded, never invented.
-    assert.deepEqual(spliceMarks([], 2, 2, 3), [null, null, null, null, null]);
-    assert.deepEqual(spliceMarks([1, null, "x"], 0, 1, 1), [1, null, null]);
+    assert.deepEqual(editMarks([], 2, ["c", "d"], ["c", "d", "x"]), [null, null, null, null, null]);
+    assert.deepEqual(editMarks([1, null, "x"], 0, ["a"], ["a"]), [1, null, null]);
 });
 
 test("clampEnd: after the last mark, inside the file, to a hundredth (2026-11-12)", () => {

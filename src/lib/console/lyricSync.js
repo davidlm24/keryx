@@ -18,6 +18,8 @@ export const SPEEDS = [0.5, 0.75, 1];
 const round = (t) => Math.round(t * 100) / 100;
 export const snap = (t, step = STEP) => round(Math.round(Math.max(0, t) / step) * step);
 const isMark = (v) => Number.isFinite(v);
+// Two times of one song that are the same one, rounded or not.
+export const sameTime = (a, b) => isMark(a) && isMark(b) && Math.abs(a - b) < 0.011;
 
 // "m:ss.cc" (1:01.80); "—" with no time.
 export function fmtTime(t) {
@@ -125,17 +127,23 @@ export function startsFromLines(slides, lineStarts) {
     });
 }
 
-// One slide edited in place (owner 2026-11-12, "Editar este slide…"): its
-// `oldRows` lines from `first` became `newRows`. The marks before it and
-// after it stay with their lines (the ones after shift by the difference);
-// the edited range keeps its first marks, one per line still there.
-export function spliceMarks(lineStarts, first, oldRows, newRows) {
+// One slide edited in place (owner 2026-11-12, "Editar este slide…"): the rows
+// `was` (sungKeys) from `first` on read `now`, the first `size` of them the
+// slide's own. The marks before and after stay with their lines; inside, each
+// line keeps its time by its words, never by its place (owner 2026-12-26: a
+// line put on top took the time of the one under it), and the slide's own
+// time — its first marked line's — stays on its first line, whatever it says.
+export function editMarks(lineStarts, first, was, now, size = was.length) {
     const marks = (lineStarts || []).map((v) => (isMark(v) ? v : null));
-    const before = marks.slice(0, first);
-    while (before.length < first) before.push(null);
-    const range = marks.slice(first, first + oldRows).slice(0, newRows);
-    while (range.length < newRows) range.push(null);
-    return [...before, ...range, ...marks.slice(first + oldRows)];
+    const before = fitMarks(marks, first);
+    const old = Array.from({ length: was.length }, (_, i) => marks[first + i] ?? null);
+    const rest = marks.slice(first + was.length);
+    if (was.length === now.length && was.every((k, i) => k === now[i])) return [...before, ...old, ...rest];
+    const own = old.slice(0, size).findIndex(isMark);
+    const top = new Set([0]);
+    const mine = lineOrigins(was, now, top, top).map((i) => (i === null || i === own ? null : old[i]));
+    if (own >= 0 && mine.length) mine[0] = old[own];
+    return [...before, ...mine, ...rest];
 }
 
 // The marks after the lyrics changed (owner 2026-11-14: "ao editar a
@@ -159,7 +167,10 @@ export function remapMarks(oldLyrics, newLyrics, marks, firsts = null) {
 }
 
 // What two sung lines are compared by.
-export const sungKeys = (lyrics) => sungLines(lyrics).map((l) => (l.text ? lineKey(l.text) : `§${l.label}`));
+const keyOf = (text, label) => (String(text || "").trim() ? lineKey(text) : `§${label || ""}`);
+export const sungKeys = (lyrics) => sungLines(lyrics).map((l) => keyOf(l.text, l.label));
+// The same for the rows of slides.
+export const rowKeys = (slides) => (slides || []).flatMap((s) => String(s?.text ?? "").split("\n").map((row) => keyOf(row, s?.label)));
 const stanzaFirsts = (lyrics) => new Set(slideFirstLines(slidesFromLyrics(lyrics)));
 
 // Each new line's old one (null: it was added); `a` and `b`: sungKeys.
@@ -243,7 +254,7 @@ export function savedMarks(slides, lineStarts) {
     const lines = Array.isArray(lineStarts) ? lineStarts.map((v) => (isMark(v) ? v : null)) : [];
     if (lines.length && !(slides || []).length) return lines;
     const starts = marksOf(slides);
-    const agree = startsFromLines(slides, lines).every((v, k) => (isMark(v) && isMark(starts[k]) ? Math.abs(v - starts[k]) < 0.011 : isMark(v) === isMark(starts[k])));
+    const agree = startsFromLines(slides, lines).every((v, k) => sameTime(v, starts[k]) || (!isMark(v) && !isMark(starts[k])));
     return lines.length && agree ? lines : linesFromStarts(slides, starts);
 }
 
@@ -281,20 +292,6 @@ export function chunkGroups(count, n, label = "") {
 export function distributeSlides(firsts, count, total, intro = 0) {
     const out = Array(Math.max(0, count)).fill(null);
     distribute((firsts || []).length, total, intro).forEach((t, k) => { if (firsts[k] < count) out[firsts[k]] = t; });
-    return out;
-}
-
-// One time per slide, on its first line (owner 2026-11-11: "se marco por
-// slide, por que posso marcar as outras linhas?"): each slide's time — its
-// first marked line — moves to its first line and its inner lines are
-// cleared (marks made line by line, LRCLIB's per-line matches).
-export function onFirsts(lineStarts, firsts, count) {
-    const out = Array(Math.max(0, count)).fill(null);
-    const fs = firsts || [];
-    fs.forEach((f, k) => {
-        const end = k + 1 < fs.length ? fs[k + 1] : count;
-        for (let i = f; i < end; i++) if (isMark(lineStarts?.[i])) { out[f] = lineStarts[i]; break; }
-    });
     return out;
 }
 
