@@ -5,3 +5,5 @@
 - **O Palco conta quantas faltam:** "5x", "4x", "3x", "2x" e **"última vez"**, enquanto o vídeo ou o playback leva a letra. Sem nenhum tempo marcado, fica "5x" parado, como antes.
 - **Passando à mão**, a seta **→** vai para o próximo slide, sem contar as vezes. Com o playback tocando, a seta leva a música junto.
 - **Buscar marcas** e **De outra gravação** já trazem os tempos das repetições.
+
+![Marcar os tempos: o refrão com 5x e o tempo de cada vez](img/repete-tempos.png)
