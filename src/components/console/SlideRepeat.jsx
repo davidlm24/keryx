@@ -30,9 +30,8 @@ function RepeatChip({ chip: { i, at, guess, cls }, onPlay, onTime, onBad }) {
 
 // `word`: "5x", the same menu as the bar's. `note`: why nothing counts.
 export function RepeatChips({ k, word, why = "", onMenu, chips = [], note = "", onPlay, onTime, onBad }) {
-    const own = (e) => e.stopPropagation();
     return (
-        <div className="sync-again" role="group" aria-label={`Repetições do slide ${k + 1}`} onClick={own} onDoubleClick={own}>
+        <div className="sync-again" role="group" aria-label={`Repetições do slide ${k + 1}`} onClick={(e) => e.stopPropagation()}>
             <button type="button" className="sync-chip-n" disabled={Boolean(why)} title={why || "Mudar quantas vezes"} aria-haspopup="menu" onClick={(e) => onMenu(e.currentTarget)}>{word}</button>
             {chips.map((chip) => <RepeatChip key={chip.i} chip={chip} onPlay={onPlay} onTime={onTime} onBad={onBad} />)}
             {note && <span className="sync-again-note">{note}</span>}

@@ -1419,7 +1419,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
                                 const rowEl = (
                                     <div key={last ? "after" : k} data-k={k} role="listitem" className={`sync-row ${last ? "is-last" : ""} ${onAir ? "is-air" : ""} ${(sug ? inside(anchor) : k === goldRow) ? "is-prev" : ""} ${inside(sel) ? "is-sel" : ""} ${picked.has(k) ? "is-marked" : ""} ${sug || dashed ? "is-sug" : ""} ${!last && timesOf(k) > 1 ? "has-again" : ""}`}
                                         onClick={(e) => { if ((e.ctrlKey || e.metaKey || e.shiftKey) && i < n) { pickRow(k, e); return; } goToRow(row); }}
-                                        onDoubleClick={(e) => { if (g && !last && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.target.closest(".sync-time, .sync-acts")) editSlideAt(k); }}
+                                        onDoubleClick={(e) => { if (g && !last && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.target.closest(".sync-time, .sync-acts, .sync-again")) editSlideAt(k); }}
                                         onContextMenu={(e) => rowMenu(e, row)} title={last ? undefined : text}>
                                         {/* The slide itself is the button (its click is the row's); the field and the actions stand beside it, not inside. */}
                                         <button type="button" className="sync-slide" tabIndex={k === Math.max(0, goldRow) ? 0 : -1} aria-pressed={k === goldRow} aria-current={onAir ? "true" : undefined}>
