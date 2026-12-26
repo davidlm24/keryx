@@ -61,6 +61,8 @@ function countRow(body) {
     if (isNoteLine(rows[i])) return timesIn(rows[i]) ? i : -1;
     return sungGroups(rows).length === 1 && timesIn(rows[i]) ? i : -1;
 }
+// How many times a row of its own says ("//5x"), else 0.
+export const countInRow = (row) => (isNoteLine(row) ? timesIn(row) : 0);
 export const countOf = (body) => { const i = countRow(body); return i < 0 ? 0 : timesIn(rowsOf(body)[i]); };
 // Cut in pieces, or joined to another, the slide is not the one that repeats:
 // the count becomes a note that says so and counts nothing, "// estrofe 5x".

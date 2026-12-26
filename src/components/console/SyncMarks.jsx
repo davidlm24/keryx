@@ -14,7 +14,7 @@ import { rankRecordings, firstPick, lengthChip, linesChip, missingChip, sungWord
 // What goes wrong has its own face: LRCLIB busy or offline (Tentar de novo),
 // nothing with times (search again), the lyrics of another song (Usar mesmo
 // assim, Voltar à lista). Windows order: the action, then Cancelar.
-export default function SyncMarks({ title = "", artist = "", duration = null, slides = [], firsts = null, marked = 0, onUse, onClose }) {
+export default function SyncMarks({ title = "", artist = "", duration = null, slides = [], firsts = null, repeats = null, marked = 0, onUse, onClose }) {
     const bridge = useRef(window.keryxDesktop?.lyrics || null);
     const [q, setQ] = useState(() => (artist ? `${title} – ${artist}` : title));
     const [state, setState] = useState({ loading: true });
@@ -31,7 +31,7 @@ export default function SyncMarks({ title = "", artist = "", duration = null, sl
             if (!bridge.current) throw Object.assign(new Error("A busca na internet funciona no KERYX do computador."), { status: 400 });
             const res = await bridge.current.call("recordings", query.trim());
             if (res?.error) throw Object.assign(new Error(res.error.message), { status: res.error.status });
-            const ranked = rankRecordings(res.data.results, { slides, firsts, duration });
+            const ranked = rankRecordings(res.data.results, { slides, firsts, repeats, duration });
             setPick(firstPick(ranked)?.id ?? null);
             setState({ ranked, query: query.trim() });
         } catch (err) {

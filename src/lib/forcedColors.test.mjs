@@ -81,6 +81,14 @@ test("Marcar os tempos › Dividir draws one cut line, not one over each row", (
     assert.match(ruleFor(console, /\.sync-cutter > \.is-cut$/), /border-top-color:\s*Highlight\b/);
 });
 
+test("Marcar os tempos › Repete: rings and chips keep an edge and their states", () => {
+    const [console] = forcedBlocks(read(CONSOLE));
+    assert.match(ruleFor(console, /:is\(\.sync-ring, \.sync-chip\)$/), /outline:\s*1px solid CanvasText/);
+    assert.match(ruleFor(console, /\.sync-ring\.is-air$/), /background:\s*Highlight/);
+    assert.match(ruleFor(console, /\.sync-chip\)\.is-sel$/), /outline:\s*2px solid Highlight/);
+    assert.match(ruleFor(console, /\.sync-chip\):is\(\.is-next, \.is-sug\)$/), /outline:\s*2px dashed LinkText/);
+});
+
 test("the controls that are fills or shadows get system-colour boundaries", () => {
     const [bundle] = forcedBlocks(read(BUNDLE));
     const [console] = forcedBlocks(read(CONSOLE));

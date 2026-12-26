@@ -128,18 +128,26 @@ export function changedMarks(a, b) {
 }
 
 // Whether the page is still the one an adjustment was started for ({ starts,
-// lineRows, media }, lineRows what the lines are, draftShape; DEZ-122): its result is one time per line of then, so
-// with a part inserted, a mark undone or another file it is not put there.
-export const sameRun = (run, now) => run.media === now.media && run.lineRows === now.lineRows && !changedMarks(run.starts, now.starts).length;
+// lineRows, repeats, media }, lineRows what the lines are, draftShape, repeats the
+// repetitions' times, repeatStarts; DEZ-122): its result is one time per line of then, so
+// with a part inserted, a mark or a repetition undone or another file it is not put there.
+export const sameRun = (run, now) => run.media === now.media && run.lineRows === now.lineRows && !changedMarks(run.starts, now.starts).length
+    && JSON.stringify(run.repeats) === JSON.stringify(now.repeats);
 
 // A mark the operator touched leaves the dashed (and the orange); with none
-// dashed any more the result is ordinary marks (null).
-export function touchAligned(aligned, lines) {
-    if (!aligned || !lines?.length) return aligned;
+// dashed any more the result is ordinary marks (null). The repetitions of a
+// slide (`reps`, [its first line, i]; owner 2026-12-26) wait on their own: a slide
+// touched leaves them dashed, one touched (`reps` here) or gone leaves.
+const sameRep = (a, b) => a[0] === b[0] && a[1] === b[1];
+export const hasRep = (list, line, i) => (list || []).some((r) => sameRep(r, [line, i]));
+export function touchAligned(aligned, lines, touched = []) {
+    if (!aligned || !(lines?.length || touched.length)) return aligned;
     const out = new Set(lines);
     const dashed = aligned.dashed.filter((i) => !out.has(i));
-    if (!dashed.length) return null;
-    return { ...aligned, dashed, low: aligned.low.filter((i) => !out.has(i)) };
+    const stay = (list) => (list || []).filter((r) => !touched.some((x) => sameRep(x, r)));
+    const reps = stay(aligned.reps);
+    if (!dashed.length && !reps.length) return null;
+    return { ...aligned, dashed, low: aligned.low.filter((i) => !out.has(i)), ...(aligned.reps ? { reps, repsLow: stay(aligned.repsLow) } : {}) };
 }
 
 // The waiting result after a part with no lyrics went in at line `at`:
@@ -148,16 +156,19 @@ export function touchAligned(aligned, lines) {
 export function shiftAligned(aligned, at, by = 1) {
     if (!aligned) return aligned;
     const move = (i) => (i >= at ? i + by : i);
-    return { ...aligned, dashed: aligned.dashed.map(move), low: aligned.low.map(move) };
+    const reps = (list) => list.map(([line, i]) => [move(line), i]);
+    return { ...aligned, dashed: aligned.dashed.map(move), low: aligned.low.map(move), ...(aligned.reps ? { reps: reps(aligned.reps), repsLow: reps(aligned.repsLow) } : {}) };
 }
 
 // The result of audioAlign's mapMarks as it waits on the page (`url`: the
 // recording the marks came from; `stayed`: they are the ones the page had,
 // `now`). When the two files do not match (C1 = A) every mark is orange.
-export function alignedFrom(res, { from, url = "", door, before, now = before }) {
+// `keys`: innerKeys (slideDraft.js), which of `res.inner` are repetitions.
+export function alignedFrom(res, { from, url = "", door, before, now = before, keys = null }) {
     const dashed = (res.starts || []).flatMap((v, i) => (isMark(v) ? [i] : []));
     const low = res.match ? dashed.filter((i) => res.low[i]) : dashed.slice();
-    return { from, url, door, dashed, low, match: Boolean(res.match), held: Boolean(res.held), stayed: !changedMarks(res.starts, now).length, before: (before || []).slice() };
+    const reps = (keys || []).flatMap((key, x) => (key && isMark(res.inner?.[x]) ? [{ key, low: !res.match || res.innerLow?.[x] }] : []));
+    return { from, url, door, dashed, low, ...(reps.length ? { reps: reps.map((r) => r.key), repsLow: reps.filter((r) => r.low).map((r) => r.key) } : {}), match: Boolean(res.match), held: Boolean(res.held), stayed: !changedMarks(res.starts, now).length, before: (before || []).slice() };
 }
 
 // Why the page cannot save yet ("" when it can): the marks brought in are
@@ -174,14 +185,15 @@ export function saveWhy({ sug = null, aligned = null, align = null, blocked = ""
 
 // "Conferir a próxima": the next orange mark still dashed after `t` (from
 // the first again after the last), and where to play from: 3 s before it.
-// -> { i, at } | null
-export function nextToCheck(starts, aligned, t = 0) {
+// `repAt(line, i)`: when a slide's repetition comes. -> { i, rep?, at } | null
+export function nextToCheck(starts, aligned, t = 0, repAt = () => null) {
     if (!aligned) return null;
     const low = new Set(aligned.low);
-    const list = aligned.dashed.filter((i) => low.has(i) && isMark(starts[i])).sort((a, b) => starts[a] - starts[b]);
+    const list = [...aligned.dashed.filter((i) => low.has(i)).map((i) => ({ i, v: starts[i] })), ...(aligned.repsLow || []).map(([i, rep]) => ({ i, rep, v: repAt(i, rep) }))]
+        .filter((x) => isMark(x.v)).sort((a, b) => a.v - b.v);
     if (!list.length) return null;
-    const i = list.find((k) => starts[k] > t + 3.05) ?? list[0];
-    return { i, at: Math.max(0, Math.round((starts[i] - 3) * 100) / 100) };
+    const { v, ...next } = list.find((x) => x.v > t + 3.05) ?? list[0];
+    return { ...next, at: Math.max(0, Math.round((v - 3) * 100) / 100) };
 }
 
 const q = (s) => `“${s}”`;
@@ -189,8 +201,9 @@ const q = (s) => `“${s}”`;
 // -> { tone: "ask" | "warn", title, text }
 export function alignBand(aligned, { play = "" } = {}) {
     if (!aligned) return null;
-    const n = aligned.dashed.length;
-    const check = aligned.low.length;
+    // The slides are what is counted; their repetitions only when they alone wait.
+    const n = aligned.dashed.length || aligned.reps?.length || 0;
+    const check = aligned.low.length + (aligned.repsLow?.length || 0);
     if (!aligned.match) {
         return { tone: "warn", title: "As duas gravações não batem",
             text: `Quase nada se parece entre ${q(aligned.from)}${play ? ` e ${q(play)}` : " e o playback"}: a ordem das partes pode ser outra, ou a gravação é de outra música. Confira tudo, ou desfaça.` };
@@ -209,7 +222,7 @@ export function alignBand(aligned, { play = "" } = {}) {
 // (LRCLIB's) and held are in its times, not where the page's were.
 export function alignLine(aligned) {
     if (!aligned) return "";
-    const check = aligned.low.length ? " Laranja: confira." : "";
+    const check = aligned.low.length || aligned.repsLow?.length ? " Laranja: confira." : "";
     if (aligned.door === "cuts") return `Tracejadas: as marcas dos cortes do vídeo.${check}`;
     if (aligned.match) return `Tracejadas: as marcas de ${q(aligned.from)} já levadas a este arquivo.${check}`;
     if (aligned.held && !aligned.stayed) return "Laranja: as duas gravações não batem; as marcas trazidas estão nos tempos da outra gravação. Confira cada uma, ou Desfazer volta às de antes.";

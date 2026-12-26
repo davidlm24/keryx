@@ -1,23 +1,60 @@
-import React, { useEffect, useLayoutEffect, useRef } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Icon from "./Icon";
 import { Btn } from "./kx";
 import { EMPTY_WORDS, becomes, countSlides } from "@/lib/console/slideText";
 import { openInView } from "@/lib/console/keepInView";
+import { fmtTime, parseTime } from "@/lib/console/lyricSync";
+
+const isMark = (v) => Number.isFinite(v);
+
+// A time typed in the slide's row (m:ss.cc); Enter or leaving the field
+// keeps it, Esc puts back what was there, empty clears the mark; one that is
+// not a time is told (onBad) and what was there comes back (DEZ-223).
+// `autoFocus`: open only while it is written (a repetition's, SlideRepeat.jsx).
+// `guess`: where a slide with no time comes in on air ("≈ 0:31.4", grey).
+export function TimeField({ value, guess = "", onCommit, onBad, sug = false, low = false, disabled = false, label = "Tempo do slide", autoFocus = false }) {
+    const [text, setText] = useState(null);
+    const cancelled = useRef(false);
+    const field = useRef(null);
+    useLayoutEffect(() => { if (autoFocus) { field.current?.focus({ preventScroll: true }); field.current?.select(); } }, []); // eslint-disable-line react-hooks/exhaustive-deps
+    const shown = text ?? (isMark(value) ? fmtTime(value) : "");
+    const commit = () => {
+        if (cancelled.current) { cancelled.current = false; setText(null); return; }
+        if (text === null) return;
+        const v = parseTime(text);
+        setText(null);
+        if (v !== undefined) onCommit(v);
+        else onBad?.();
+    };
+    const bad = text !== null && parseTime(text) === undefined;
+    return (
+        <input ref={field} disabled={disabled} aria-invalid={bad || undefined} className={`sync-time ${bad ? "is-bad" : ""} ${sug && isMark(value) ? "is-sug" : ""} ${low && isMark(value) ? "is-low" : ""}`} value={shown} placeholder={guess || "—"} title={guess && !isMark(value) ? "Entra por estimativa · Aqui marca" : undefined} aria-label={`${label} (m:ss.cc)`} spellCheck={false}
+            onClick={(e) => e.stopPropagation()} onChange={(e) => setText(e.target.value)} onBlur={commit}
+            onKeyDown={(e) => {
+                if (e.key !== "Enter" && e.key !== "Escape") return;
+                e.preventDefault();
+                e.stopPropagation();
+                cancelled.current = e.key === "Escape";
+                e.currentTarget.blur();
+            }} />
+    );
+}
 
 // Marcar os tempos › the slides changed in the list (owner 2026-12-26, request
 // 1; slideText.js has the rules, SyncView.jsx the page): the bar over the list
 // and what a row becomes while its slide is edited or cut in two.
 
 // The bar: the gold slide's name and its actions, [{ label, icon, title, run, short? }]
-// (`why`: off, with the reason in the tooltip). In a narrow column the name
+// (`why`: off, with the reason in the tooltip; `menu`: it opens one, `on`: it has
+// something set). In a narrow column the name
 // goes first, then the words of the `short` ones; the glyph and the tooltip stay.
 export function SlideBar({ name, acts }) {
     return (
         <div className="sync-lbar" role="toolbar" aria-label={`Letra · ${name}`}>
             <div className="sync-lbar-in">
                 <b className="sync-lbar-n">{name}</b>
-                {acts.map(({ label, icon, title, why, run, short }) => (
-                    <Btn key={label} small className={short ? "is-short" : ""} disabled={Boolean(why)} title={why || title} onClick={run}>
+                {acts.map(({ label, icon, title, why, run, short, menu, on }) => (
+                    <Btn key={icon} small className={short ? "is-short" : on ? "is-on" : ""} aria-haspopup={menu ? "menu" : undefined} disabled={Boolean(why)} title={why || title} onClick={run}>
                         <Icon name={icon} size={14} /><span>{label}</span>
                     </Btn>
                 ))}
