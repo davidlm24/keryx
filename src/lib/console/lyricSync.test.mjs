@@ -117,6 +117,34 @@ test("on air: a last slide with no time shown by hand stays, and never comes by 
     assert.equal(followIndex(s, 59 * S), 1);
 });
 
+test("on air: a last slide with no time shown by hand gives way when the music goes back", () => {
+    const S = 1000;
+    const url = "/media/a.mp3";
+    const slides = [{ text: "a", start: 5 }, { text: "b", start: 20 }, { text: "c", start: 40 }, { text: "", label: "Instrumental" }];
+    const at = (t) => {
+        let s = applyOp(emptyState(0), "audio.show", { url }, 0);
+        s = applyOp(s, "content.show", { title: "x", slides, follow: { source: "audio", url } }, 0);
+        return applyOp(s, "content.goTo", { index: 3 }, t * S);
+    };
+    // After the last words: it stays to the end; sung again from the start, the lyrics come back.
+    let s = at(45);
+    assert.equal(followIndex(s, 59 * S), null);
+    s = applyOp(s, "transport", { layer: "audio", action: "seek", time: 0 }, 60 * S);
+    assert.equal(followIndex(s, 61 * S), -1, "the introduction");
+    assert.equal(followIndex(s, 66 * S), 0);
+    assert.equal(followIndex(s, 81 * S), 1);
+    // Shown in the middle of the song it holds from there on, and only there.
+    s = at(25);
+    assert.equal(followIndex(s, 26 * S), null, "not put back at once");
+    assert.equal(followIndex(s, 45 * S), null);
+    s = applyOp(s, "transport", { layer: "audio", action: "seek", time: 6 }, 50 * S);
+    assert.equal(followIndex(s, 51 * S), 0);
+    // Put on air already there (Voltar), it has no second of its own: the last words' on.
+    const back = applyOp(applyOp(emptyState(0), "audio.show", { url }, 0), "content.show", { title: "x", index: 3, slides, follow: { source: "audio", url } }, 0);
+    assert.equal(followIndex(back, 6 * S), 0);
+    assert.equal(followIndex(back, 41 * S), null);
+});
+
 test("on air: the follow walks the unmarked slides and starts from one without going back (Rodada P7 bugs)", () => {
     const S = 1000;
     const slides = withFollowStarts([{ text: "a", start: 0 }, { text: "b" }, { text: "c" }, { text: "d", start: 30 }], { source: "clock" });
