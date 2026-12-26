@@ -4,8 +4,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { repeatTimes, withRepeats } from "./repeatTimes.js";
+import { withFollowStarts } from "./lyricSync.js";
 import { songContent } from "./content.js";
 import { songStage } from "./songStage.js";
+import { dropCount, notesOnly, dropNotes } from "../chords.js";
 import { restoreArgs } from "./restore.js";
 import { emptyState, applyOp, restoreState, timesLeft, timesWord, slideProgress, followIndex } from "../../../shared/live-state.mjs";
 
@@ -41,6 +43,9 @@ test("repeatTimes: a gap between two marks is shared, after the last one the mar
     // They would not fit before the next slide: squeezed.
     assert.deepEqual(repeatTimes({ of: 100, again: [110], count: 5, end: 130 }), [110, 115, 120, 125]);
     assert.deepEqual(repeatTimes({ of: 100, again: [110], count: 4 }), [110, 120, 130], "no end known");
+    // The song's Fim squeezes the estimates only, and never takes a mark away.
+    assert.deepEqual(repeatTimes({ of: 100, again: [110], count: 5, stop: 130 }), [110, 115, 120, 125]);
+    assert.deepEqual(repeatTimes({ of: 100, again: [110, 120], count: 5, stop: 115 }), [110, 120, 130, 140]);
 });
 
 test("repeatTimes: what is out of place is no mark, and none marked counts nothing", () => {
@@ -52,18 +57,28 @@ test("repeatTimes: what is out of place is no mark, and none marked counts nothi
     assert.deepEqual(repeatTimes({ of: 100, again: ["110", 120], count: 3, end: 200 }), [110, 120], "a text is no time");
 });
 
-test("songContent: the slide that repeats carries its times and loses the note, the others nothing", () => {
+test("songContent: the slide that repeats carries its times, the others nothing", () => {
     const c = songContent(SONG);
     assert.deepEqual(c.slides.map((s) => s.again), [undefined, [139.2, 147.1, 155.2, 163.3], undefined]);
-    assert.deepEqual(c.stage.chordedSlides, ["Quero ver tua glória", "[G]Tu és tudo para mim", "Última estrofe"]);
+    assert.deepEqual(c.stage.chordedSlides, songContent({ ...SONG, repeat_starts: [] }).stage.chordedSlides, "the musicians' text is whole");
     assert.deepEqual(c.slides.map((s) => s.start), [10, 131, 171]);
     // A saved second a little off the slide's own (rounded apart) still finds it.
     assert.equal(songContent({ ...SONG, repeat_starts: [{ of: 131.008, again: [139] }] }).slides[1].again.length, 4);
+});
+
+test("the count leaves the musicians' text only where the number is drawn", () => {
+    const twin = (lyrics) => songContent({ ...SONG, lyrics }).stage.chordedSlides[1];
+    assert.equal(twin(SONG.lyrics), "[G]Tu és tudo para mim\n//5x", "the Pastor's monitor, a screen with Anotações: as it was");
+    assert.equal(dropCount(twin(SONG.lyrics)), "[G]Tu és tudo para mim");
+    assert.equal(dropCount(notesOnly(twin(SONG.lyrics))), "Tu és tudo para mim", "without the Cifra");
+    assert.equal(dropCount(dropNotes(twin(SONG.lyrics))), "[G]Tu és tudo para mim", "with Anotações off it is gone already");
     // The count after the one line, and with a note above it.
-    const one = songContent({ ...SONG, lyrics: SONG.lyrics.replace("mim\n//5x", "mim // 5x") });
-    assert.deepEqual([one.slides[1].again.length, one.stage.chordedSlides[1]], [4, "[G]Tu és tudo para mim"]);
-    const soft = songContent({ ...SONG, lyrics: SONG.lyrics.replace("//5x", "// suave\n//5x") });
-    assert.equal(soft.stage.chordedSlides[1], "[G]Tu és tudo para mim\n// suave", "the other notes stay");
+    const one = SONG.lyrics.replace("mim\n//5x", "mim // 5x");
+    assert.deepEqual([songContent({ ...SONG, lyrics: one }).slides[1].again.length, dropCount(twin(one))], [4, "[G]Tu és tudo para mim"]);
+    assert.equal(dropCount(twin(SONG.lyrics.replace("//5x", "// suave\n//5x"))), "[G]Tu és tudo para mim\n// suave", "the other notes stay");
+    const src = (p) => readFileSync(new URL(`../../components/${p}`, import.meta.url), "utf8");
+    assert.match(src("screen/LayoutRenderer.jsx"), /counted: times/);
+    assert.doesNotMatch(src("screen/ScreenRenderer.jsx"), /counted/);
 });
 
 test("songContent: nothing counts by hand, by time, on the live clock, with no mark or with the slide moved", () => {
@@ -88,14 +103,47 @@ test("songContent: nothing counts by hand, by time, on the live clock, with no m
     assert.equal(songStage(SONG).args.slides[1].again.length, 4);
 });
 
-test("the last slide counts up to the Fim, else to the file's length", () => {
-    const last = { ...SONG, slides: SONG.slides.slice(0, 2), line_starts: [10, 131], lyrics: SONG.lyrics.split("\n\n[Final]")[0], repeat_starts: [{ of: 131, again: [146] }] };
-    assert.deepEqual(songContent(last).slides[1].again, [146, 159.5, 173, 186.5]);
+const LAST = { ...SONG, slides: SONG.slides.slice(0, 2), line_starts: [10, 131], lyrics: SONG.lyrics.split("\n\n[Final]")[0] };
+
+test("the last slide counts at the marked pace, up to the Fim", () => {
+    const last = { ...LAST, repeat_starts: [{ of: 131, again: [146] }] };
+    assert.deepEqual(songContent(last).slides[1].again, [146, 161, 176, 191]);
     assert.deepEqual(songContent({ ...last, end_at: 166 }).slides[1].again, [146, 151, 156, 161]);
-    assert.deepEqual(songContent({ ...last, duration: null }).slides[1].again, [146, 161, 176, 191]);
-    // Over a slide with no time of its own the squeeze looks at the next mark.
-    const between = { ...SONG, slides: [SONG.slides[0], SONG.slides[1], { text: "Meio", label: "" }, SONG.slides[2]], lyrics: SONG.lyrics.replace("[Final]", "Meio\n\n[Final]"), line_starts: [10, 131, _, 171] };
-    assert.deepEqual(songContent(between).slides[1].again, [139.2, 147.1, 155.2, 163.3]);
+});
+
+// Song.duration may be another recording's (the one LRCLIB timed) or typed.
+test("the song's length never takes a repetition away, nor squeezes one", () => {
+    const last = { ...LAST, repeat_starts: [{ of: 131, again: [139, 147, 155, 163] }] };
+    for (const duration of [240, 150, 135, null]) {
+        const c = songContent({ ...last, duration });
+        assert.deepEqual(c.slides[1].again, [139, 147, 155, 163], `${duration}`);
+        assert.equal(at(show({ ...last, duration }), 156), "2x", `${duration}`);
+        assert.deepEqual(songContent({ ...last, duration, repeat_starts: [{ of: 131, again: [139, 147] }] }).slides[1].again, [139, 147, 155, 163], `${duration}, two estimated`);
+    }
+    assert.deepEqual(songContent({ ...last, end_at: 150 }).slides[1].again, [139, 147, 155, 163], "nor the Fim a mark");
+});
+
+test("a slide with no time after the one that repeats waits for its last repetition", () => {
+    const again = [139.2, 147.1, 155.2, 163.3];
+    const between = { ...SONG, repeat_starts: [{ of: 131, again }], slides: [SONG.slides[0], SONG.slides[1], { text: "", label: "Instrumental" }, SONG.slides[2]], lyrics: SONG.lyrics.replace("[Final]", "[Instrumental]\n\n[Final]"), line_starts: [10, 131, _, 171] };
+    const c = songContent(between);
+    assert.deepEqual(c.slides[1].again, again);
+    assert.equal(c.slides[2].start, 167.15);
+    // As it is lived: every time is said before the slide leaves.
+    const said = [];
+    for (let t = 131; t < 172; t += 0.5) {
+        const s = show(between);
+        const live = { ...s, audio: { ...s.audio, playback: { ...s.audio.playback, position: t, at: T0, paused: false } } };
+        const index = followIndex(live, T0);
+        const word = at({ ...live, content: { ...live.content, index } }, t) || `slide ${index + 1}`;
+        if (said.at(-1) !== word) said.push(word);
+    }
+    assert.deepEqual(said, ["5x", "4x", "3x", "2x", "última vez", "slide 3", "slide 4"]);
+    // Nothing marked after it: the length, unless it is a wrong one.
+    const open = { ...SONG, repeat_starts: [{ of: 131, again }], slides: [...SONG.slides.slice(0, 2), { text: "Última estrofe", label: "Final" }], line_starts: [10, 131, _] };
+    assert.equal(songContent(open).slides[2].start, 181.65);
+    assert.equal(songContent({ ...open, duration: 150 }).slides[2].start, 171.4, "one more at the last repetition's pace");
+    assert.deepEqual(withFollowStarts([{ start: 100, again: [110] }, {}, { start: 130 }], { url: "a" }).map((s) => s.start), [100, 120, 130]);
 });
 
 test("timesLeft: 5x, 4x, 3x, 2x, última vez, by the playback, wherever it is taken", () => {
@@ -150,13 +198,13 @@ test("Desfazer, Voltar ao anterior, a restart and a song saved on air keep the t
 
 test("withRepeats: a song with no notes, or no slide with a time, is as it was", () => {
     const slides = [{ text: "a", start: 1 }];
-    assert.deepEqual(withRepeats({ slides, chordedSlides: null }, [{ of: 1, again: [2] }]), { slides, chordedSlides: null });
-    assert.deepEqual(withRepeats({ slides: [{ text: "a" }], chordedSlides: ["a\n//2x"] }, [{ again: [2] }]).slides, [{ text: "a" }]);
+    assert.deepEqual(withRepeats({ slides, chordedSlides: null }, [{ of: 1, again: [2] }]), slides);
+    assert.deepEqual(withRepeats({ slides: [{ text: "a" }], chordedSlides: ["a\n//2x"] }, [{ again: [2] }]), [{ text: "a" }]);
 });
 
 test("no public screen draws the number: only a musicians' drawing (teacher), and the console's cards", () => {
     const src = (p) => readFileSync(new URL(`../../${p}`, import.meta.url), "utf8");
-    assert.match(src("components/screen/LayoutRenderer.jsx"), /const rep = ctx\.teacher && timesLeft\(/);
+    assert.match(src("components/screen/LayoutRenderer.jsx"), /const times = Boolean\(ctx\.teacher && timesLeft\(/);
     const files = ["components/screen", "components/network", "pages"].flatMap((d) => readdirSync(new URL(`../../${d}/`, import.meta.url)).filter((f) => /\.jsx?$/.test(f)).map((f) => `${d}/${f}`));
     assert.deepEqual(files.filter((f) => /timesLeft|timesWord/.test(src(f))), ["components/screen/LayoutRenderer.jsx"]);
 });

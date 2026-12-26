@@ -171,23 +171,22 @@ function Times({ live }) {
 // introduction its name, and an Escola question's answer under it.
 function CurrentBody({ el, ctx, song, embed, transpose, setTranspose, cut = "" }) {
     const intro = Boolean(ctx.current?.intro);
+    // How many times still (//5x), in the note's place: never on a public screen.
+    // Standing still it is the note as it was written, and goes with the Anotações.
+    const times = Boolean(ctx.teacher && timesLeft(ctx.live, ctx.now)?.counts);
     // The musicians' notes ("// suave") show unless the element says no (an
     // old design never named them: the Letra atual is the musicians').
-    const chorded = !intro ? twinFor(song, ctx.index, ctx.current.text, { chords: el.props.chords, annotations: el.props.annotations !== false }) : null;
+    const chorded = !intro ? twinFor(song, ctx.index, ctx.current.text, { chords: el.props.chords, annotations: el.props.annotations !== false, counted: times }) : null;
     const answer = intro ? [] : stageLines(ctx.current?.activity, ctx.step);
     const ref = useRef(null);
     // A song's line stays one line, as on the projection (a passage wraps).
     // Chords ride over the syllables and may wrap; a twin with notes only keeps the rule.
     const withChords = Boolean(chorded) && hasInlineChords(chorded);
     const oneLine = !intro && !withChords && (ctx.content?.kind ?? "lyrics") === "lyrics";
-    // How many times still (//5x): never on a public screen. Standing still it
-    // is the musicians' note it was written as, and goes with the Anotações.
-    const rep = ctx.teacher && timesLeft(ctx.live, ctx.now);
-    const times = rep && (rep.counts || el.props.annotations !== false);
-    useBoxFit(ref, `${ctx.current.text || ""}:${ctx.index}:${intro}:${Boolean(chorded)}:${transpose}:${el.size}:${el.w}:${el.h}:${el.font}:${cut}:${ctx.scale}:${answer}:${Boolean(times)}`, true, oneLine);
+    useBoxFit(ref, `${ctx.current.text || ""}:${ctx.index}:${intro}:${Boolean(chorded)}:${transpose}:${el.size}:${el.w}:${el.h}:${el.font}:${cut}:${ctx.scale}:${answer}:${times}`, true, oneLine);
     return (
         <>
-            <div className="kl-v" ref={ref}>{chorded ? <ChordedLines chorded={chorded} transpose={transpose} songKey={song.song_key} /> : (ctx.current.text || (ctx.current.label ? <span className="ns-part">{ctx.current.label}</span> : ""))}{times && (rep.counts ? <Times live={ctx.live} /> : <span className="ns-line ns-note">{timesWord(rep.n)}</span>)}{answer.length > 0 && <span className="ns-answer">{answer.map((l) => <span key={l} className={l.startsWith("✓") || l.startsWith("Resposta") ? "is-right" : ""}>{l}</span>)}</span>}</div>
+            <div className="kl-v" ref={ref}>{chorded ? <ChordedLines chorded={chorded} transpose={transpose} songKey={song.song_key} /> : (ctx.current.text || (ctx.current.label ? <span className="ns-part">{ctx.current.label}</span> : ""))}{times && <Times live={ctx.live} />}{answer.length > 0 && <span className="ns-answer">{answer.map((l) => <span key={l} className={l.startsWith("✓") || l.startsWith("Resposta") ? "is-right" : ""}>{l}</span>)}</span>}</div>
             {withChords && !embed && <aside className="kl-trans ns-trans" aria-label="Transposição"><Transpose value={transpose} onChange={setTranspose} /></aside>}
         </>
     );

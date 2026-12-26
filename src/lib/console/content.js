@@ -96,10 +96,10 @@ export function songFollow(song, slides) {
 // synced, carried by the .keryx package) and are not read here. `themes`
 // is kept in the signature for the callers.
 export function songContent(song, ref = {}, _themes = []) {
-    let built = songSlidesFor(readSaved(song));
+    const built = songSlidesFor(readSaved(song));
     const follow = songFollow(song, built.slides);
     // The repetitions count only with a file leading (owner 2026-12-26).
-    if (follow?.url) built = withRepeats(built, song.repeat_starts, songEnd(song)?.at ?? (song.duration > 0 ? song.duration : undefined));
+    if (follow?.url) built.slides = withRepeats(built, song.repeat_starts, songEnd(song)?.at);
     const start = songStart(song, built.slides);
     const slides = withFollowStarts(built.slides, follow, start?.at || 0);
     // An Início that leaves under half a second before the first slide has
