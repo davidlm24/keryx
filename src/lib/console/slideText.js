@@ -7,7 +7,7 @@
 // is SyncView.jsx. Console only.
 import { editMarks, rowKeys, followStarts, fmtTime } from "./lyricSync.js";
 import { isBlank, lineTimes } from "./slideDraft.js";
-import { sized } from "./slideCount.js";
+import { sized, timesSung, countKept } from "./slideCount.js";
 import { againRead } from "./slideRepeat.js";
 import { readStanzas, sungGroups, wordsOf, slideSources, countOf, countAsNote, withoutCount, nameIn, withName, innerRows } from "./slideSource.js";
 
@@ -100,7 +100,7 @@ export function editText(draft, k, text) {
     const s = draft[k];
     const next = unCR(text).replace(/^(\s*\n)+/, "").trimEnd();
     if (next === s.body.trimEnd()) return {};
-    const pieces = piecesOf(next, s.label);
+    const pieces = piecesOf(next, s.label).map((p) => (isBlank(p) ? p : { ...p, body: countKept(p.body, s.body) }));
     if (!pieces.length) return { refused: "empty" };
     const [first] = pieces;
     // Its own name and what stands above it stay, unless another was typed.
@@ -117,7 +117,8 @@ export function editText(draft, k, text) {
         ...timedAt(p, times.slice(row, (row += p.lines.length))),
         ...(count && i === last ? { body: countAsNote(p.body) } : {}),
         seconds: i ? null : s.seconds,
-        again: i || cut || isBlank(p) ? [] : s.again,
+        // Cut, the times stay only with a first piece that still says the count.
+        again: i || isBlank(p) || (cut && !timesSung(p)) ? [] : s.again,
     }));
     return changed(draft, k, 1, out, count);
 }

@@ -126,6 +126,40 @@ test("the slide's words changed: the count typed, cut, joined, copied", () => {
     assert.deepEqual(cutDraft(one, 2).map((s) => [s.again, s.body.split("\n").at(-1)]), [[[], "b"], [[], "// estrofe 5x"]]);
 });
 
+test("Editar: a line typed under the count goes above it, and the count and its times stay", () => {
+    const four = [139.2, 147.1, _, 163.3];
+    const edit = (lyrics, text) => editText(open(songOf(lyrics, undefined, MARKED)), 1, text);
+    const said = ({ draft }) => [draft[1].body, againTimes(draft)[1], draft.length];
+    const line = "[G]Tu és tudo para mim";
+    // The field opens with the caret after "//5x": Enter, the line, Pronto.
+    const added = edit(LYRICS, `${line}\n//5x\ne mais`);
+    assert.deepEqual([...said(added), added.turned], [`${line}\ne mais\n//5x`, four, 3, 0]);
+    assert.deepEqual(repeatStarts(added.draft), MARKED.repeat_starts);
+    assert.match(lyricsOf(added.draft), /mim\ne mais\n\/\/5x\n\n\[Final\]/);
+    assert.deepEqual(said(edit(LYRICS, `${line}\n//5x\n// suave`)), [`${line}\n// suave\n//5x`, four, 3], "a note typed there too");
+    assert.deepEqual(said(edit(LYRICS, `${line}\n//5x\ne mais // 2x`)), [`${line}\ne mais // 2x\n//5x`, four, 3], "a line's own 2x is not the slide's");
+    assert.deepEqual(said(edit(LYRICS, `${line}\n//3x\ne mais`)), [`${line}\ne mais\n//3x`, four.slice(0, 2), 3], "changed as well");
+    // At the end of a one-line slide, it was the whole slide's.
+    const inline = LYRICS.replace("\n//5x", " // 5x");
+    assert.deepEqual(said(edit(inline, `${line} // 5x\ne mais`)), [`${line}\ne mais\n//5x`, four, 3]);
+    // Taken out by the operator, or put on one line of the slide: gone.
+    assert.deepEqual(said(edit(LYRICS, `${line}\ne mais`)), [`${line}\ne mais`, [], 3]);
+    assert.deepEqual(said(edit(LYRICS, `${line} // 5x\ne mais`)), [`${line} // 5x\ne mais`, [], 3]);
+    const own = `${line} // 5x\ne mais`;
+    assert.deepEqual(said(edit(LYRICS.replace(line, own), own)), [own, [], 3], "the line's own 5x stays the line's");
+    // An empty row under the count: another slide, and this one repeats as before.
+    const next = edit(LYRICS, `${line}\n//5x\n\ne mais`);
+    assert.deepEqual([...said(next), next.draft[2].body, next.turned], [`${line}\n//5x`, four, 4, "e mais", 0]);
+    assert.deepEqual(said(edit(LYRICS, `${line}\n//5x\ne mais\n\noutra`)), [`${line}\ne mais\n//5x`, four, 4]);
+    // Cut above it, the count no longer the slide's: said, wherever the line went.
+    const cut = edit(LYRICS, `Tu és\n\ntudo para mim\n//5x\ne mais`);
+    assert.deepEqual([cut.turned, cut.draft[2].body], [5, "tudo para mim\ne mais\n// estrofe 5x"]);
+    // What stands apart at the end of the song.
+    const end = open(songOf("a\n//3x\n\n[Intro] G  D", [10], { repeat_starts: [{ of: 10, again: [20, 30] }] }));
+    const last = editText(end, 0, "a\n//3x\nb\n\n[Intro] G  D").draft;
+    assert.deepEqual([last[0].body, againTimes(last)[0]], ["a\nb\n//3x\n\n[Intro] G  D", [20, 30]]);
+});
+
 test("the estimate is the one the screens count with, and nothing with none marked", () => {
     const five = open(songOf(LYRICS, undefined, MARKED));
     assert.deepEqual(againRead(five), [_, [139.2, 147.1, 155.2, 163.3], _]);

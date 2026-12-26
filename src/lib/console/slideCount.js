@@ -3,7 +3,7 @@
 // the lyrics as "//5x" (read by countOf, slideSource.js), and how it is written
 // there. Its `again` always has one place per time after the 1st.
 // Pure, tested (slideRepeat.test.mjs). Console only.
-import { countOf, withoutCount, sungGroups } from "./slideSource.js";
+import { countOf, countInRow, withoutCount, sungGroups } from "./slideSource.js";
 import { namedRow, sungText } from "../songParts.js";
 
 const isMark = (v) => Number.isFinite(v);
@@ -32,6 +32,25 @@ export function withCount(body, n) {
     if (!(n > 1)) return bare + apart;
     const inline = atEnd && !kept.slice(last + 1).some((row) => row.trim());
     return `${bare}${inline ? " " : "\n"}//${n}x${apart}`;
+}
+
+// The body typed over `was`, whose count was the whole slide's: a row typed under
+// "//5x" (the field opens with the caret there) leaves it in the middle, where it
+// counts nothing, so it goes back under the last row. Taken out by the operator, gone.
+export function countKept(body, was) {
+    const n = countOf(ownRows(was)[0]);
+    const [own, apart] = ownRows(body);
+    if (!n || countOf(own)) return body;
+    const rows = own.split("\n");
+    const before = ownRows(was)[0].split("\n");
+    // On a row of its own, or at the end of the slide's only line: a row of the
+    // same kind still there, whatever number it says now.
+    const alone = countInRow(before.findLast((row) => row.trim())) > 0;
+    const says = (row) => (alone ? countInRow(row) > 0 : !countInRow(row) && countOf(row) === n);
+    const at = alone ? rows.findLastIndex(says) : rows.findIndex(says);
+    if (at < 0 || rows.filter(says).length < before.filter(says).length) return body;
+    const bare = rows.flatMap((row, i) => (i !== at ? [row] : alone ? [] : [withoutCount(row)])).join("\n");
+    return withCount(bare, countOf(rows[at])) + apart;
 }
 
 // The slide with as many repetitions as its rows say, the times it had kept in
