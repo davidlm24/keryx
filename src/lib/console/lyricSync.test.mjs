@@ -89,6 +89,34 @@ test("followStarts: an unmarked slide takes its share of the gap it sits in", ()
     assert.deepEqual(followStarts([{}, {}]), [null, null], "no marks: none");
 });
 
+test("followStarts: a last slide with no words and no time waits for the end of the sound (owner 2026-12-26)", () => {
+    const sung = (start) => ({ text: "a", start });
+    const blank = { text: "", label: "Instrumental" };
+    // By estimate it took the lyrics off while they were still sung.
+    assert.deepEqual(followStarts([sung(0), sung(10), blank], { length: 40 }), [0, 10, null]);
+    // The slides before it share what is left as if it were not there.
+    assert.deepEqual(followStarts([sung(0), sung(10), sung(), sung(), blank], { length: 40 }), [0, 10, 20, 30, null]);
+    assert.deepEqual(followStarts([sung(0), sung(10), sung(), blank, blank]), [0, 10, 20, null, null]);
+    // With a time, or in the middle, or Por tempo, it is a slide like the others.
+    assert.deepEqual(followStarts([sung(0), sung(), { ...blank, start: 30 }]), [0, 15, 30]);
+    assert.deepEqual(followStarts([sung(0), blank, sung(20)]), [0, 10, 20]);
+    assert.deepEqual(followStarts([sung(), blank], { each: 8 }), [0, 8]);
+    assert.deepEqual(followStarts([blank, { ...blank, start: 4 }]), [0, 4], "nothing but parts: as before");
+});
+
+test("on air: a last slide with no time shown by hand stays, and never comes by itself (owner 2026-12-26)", () => {
+    const S = 1000;
+    const slides = withFollowStarts([{ text: "a", start: 0 }, { text: "b", start: 10 }, { text: "", label: "Instrumental" }], { source: "clock", length: 60 });
+    let s = applyOp(emptyState(0), "content.show", { title: "x", slides, follow: { source: "clock" } }, 0);
+    s = applyOp(s, "content.follow", { action: "start" }, 0);
+    assert.equal(followIndex(s, 55 * S), 1, "the last words stay to the end");
+    s = applyOp(s, "content.goTo", { index: 2 }, 56 * S);
+    assert.equal(s.content.index, 2);
+    assert.equal(followIndex(s, 57 * S), null, "the letra automática does not put the words back");
+    s = applyOp(s, "content.goTo", { index: 1 }, 58 * S);
+    assert.equal(followIndex(s, 59 * S), 1);
+});
+
 test("on air: the follow walks the unmarked slides and starts from one without going back (Rodada P7 bugs)", () => {
     const S = 1000;
     const slides = withFollowStarts([{ text: "a", start: 0 }, { text: "b" }, { text: "c" }, { text: "d", start: 30 }], { source: "clock" });

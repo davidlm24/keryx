@@ -10,7 +10,7 @@ import { cutsPlan } from "./videoCuts.js";
 import { mapMarks } from "./audioAlign.js";
 import { syncInputFor, marksPatch } from "./songMarks.js";
 import { alignedFrom, marksOwner } from "./marksAlign.js";
-import { draftOf, draftRows, draftGroups, draftShape, slideStarts, lineTimes, repeatStarts, withStarts, takeLines, innerTimes, placeInner, insertSlide, cutDraft, undoneDraft, swapDraft, swapEntry, draftSaved, spreadStarts, cutWaiting, espacoStops } from "./slideDraft.js";
+import { draftOf, draftRows, draftGroups, draftShape, slideStarts, lineTimes, repeatStarts, withStarts, takeLines, innerTimes, placeInner, insertSlide, cutDraft, undoneDraft, swapDraft, swapEntry, draftSaved, spreadStarts, cutWaiting, espacoStops, afterSlide, partAt, partNo, removeSlide } from "./slideDraft.js";
 
 const _ = null;
 // Four slides: two lines, four lines, a part with no lyrics, three lines (its
@@ -299,6 +299,41 @@ test("Distribuir: the lines inside enter by estimate, the repetitions lose their
     const out = spreadStarts(page, distributeSlides(FIRSTS, N, 296));
     assert.deepEqual(lineTimes(out), [0, _, 74, _, _, _, 148, 222, _, _], "no distance of the old recording");
     assert.deepEqual([repeatStarts(out), out[1].again, out[1].seconds], [[], [_, _], 6]);
+});
+
+test("slides with no words are walls: the lyrics on each side are cut apart (owner 2026-12-26)", () => {
+    const rows = [..."abcdef"].map((text) => ({ text, label: "Coro" }));
+    const one = draftOf({ lines: rows, groups: [{ first: 0, label: "Coro" }], starts: [5, 7, 9, 11, 13, 15], seconds: [12] });
+    const cut = cutDraft(one, 2);
+    const page = insertSlide(insertSlide(cut, 2, { label: "Solo" }), 4, { label: "Instrumental" }).map((s) => (s.label === "Instrumental" ? { ...s, at: 20, lines: [0] } : s));
+    const texts = (d) => d.map((s) => s.text.replaceAll("\n", "") || `[${s.label}]`).join(" ");
+    assert.equal(texts(page), "ab cd [Solo] ef [Instrumental]");
+    // Desfazer of the split: each stretch one slide, the blanks where they were.
+    const back = cutDraft(page, 0);
+    assert.equal(texts(back), "abcd [Solo] ef [Instrumental]");
+    assert.deepEqual(slideStarts(back).filter(Number.isFinite), [5, 13, 20]);
+    assert.deepEqual(back.map((s) => Boolean(s.part)), [false, true, false, true]);
+    assert.equal(back[0].seconds, 12);
+    assert.equal(texts(cutDraft(back, 2)), "ab cd [Solo] ef [Instrumental]");
+    // Numbers of the slides inserted, which a split in between does not move.
+    assert.deepEqual([partNo(page, 4), partAt(back, 1), partAt(back, 5)], [1, 3, null]);
+});
+
+test("a slide put in and taken out again: Desfazer gives each its own seconds", () => {
+    const page = open(LINES, { seconds: [8, 9, _, 12] });
+    const longer = insertSlide(page, 1, { label: "Solo" }).map((s) => (s.part ? { ...s, seconds: 4 } : s));
+    const without = removeSlide(longer, 1);
+    assert.deepEqual(without.map((s) => s.seconds), [8, 9, _, 12]);
+    assert.deepEqual(undoneDraft(longer, without, { removed: 1 }).map((s) => s.seconds), [8, 4, 9, _, 12]);
+});
+
+test("Depois da letra is the last slide with no words, after some that has", () => {
+    const slide = (text) => ({ text, label: "", at: _, lines: text.split("\n").map(() => _), again: [] });
+    assert.equal(afterSlide([slide("a"), slide("")]), 1);
+    assert.equal(afterSlide([slide("a"), slide(""), slide("b")]), -1);
+    assert.equal(afterSlide([slide("")]), -1, "a song of parts alone has no lyrics to leave");
+    assert.equal(afterSlide([slide(""), slide(" ")]), -1);
+    assert.equal(afterSlide([]), -1);
 });
 
 test("the lyrics split with a Desfazer waiting: the marks it goes back to are split too", () => {

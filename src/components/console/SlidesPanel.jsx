@@ -166,12 +166,12 @@ export function SlideText({ slide, stopped = false }) {
             </span>
         );
     }
-    // A part with no lyrics (2026-11-11): its name and "sem letra".
+    // A part with no lyrics (2026-11-11): its name and "em branco" (owner 2026-12-26).
     if (!slide.text && label) {
         return (
             <span className="kx-slide-body is-silent">
                 <span className="kx-slide-lab">{label}{stop && " · "}{stop}</span>
-                <span className="kx-ln kx-ln-silent">sem letra</span>
+                <span className="kx-ln kx-ln-silent">em branco</span>
             </span>
         );
     }

@@ -138,11 +138,29 @@ export function placeInner(draft, starts, inner = null, { again = true } = {}) {
 export const insertSlide = (draft, k, { text = "", label = "", part = true } = {}) => [
     ...draft.slice(0, k), { text, label, at: null, lines: none(text.split("\n")), again: [], seconds: null, ...(part ? { part: true } : {}) }, ...draft.slice(k)];
 
+// Slide `k` taken out: only one put in on the page (`part`).
+export const removeSlide = (draft, k) => draft.filter((_, i) => i !== k);
+// Which of the slides put in on the page is slide `k`, and back (null: none):
+// a number that splitting the lyrics does not move, for the undo entries.
+export const partNo = (draft, k) => draft.slice(0, k).filter((s) => s.part).length;
+export const partAt = (draft, no) => draft.flatMap((s, i) => (s.part ? [i] : []))[no] ?? null;
+
+// A slide with no words ("slide em branco": [Instrumental] alone in the lyrics).
+export const isBlank = (s) => !String(s?.text ?? "").trim();
+// "Depois da letra" (owner 2026-12-26): the last slide with no words after
+// some that has them, where the lyrics leave the screens. -1: none.
+export const afterSlide = (draft) => (draft.length && isBlank(draft.at(-1)) && !draft.every(isBlank) ? draft.length - 1 : -1);
+
 // The rows cut again in slides of `n` lines, 0 = one slide (the lyrics that
 // are one slide, split on the page): each row keeps its time, so a slide
-// comes in at its own first row's; the first keeps the seconds and the repetitions.
+// comes in at its own first row's; the first keeps the seconds and the
+// repetitions. A slide with no words stays as it is, and no slide crosses it.
 export function cutDraft(draft, n) {
-    if (!draft.length) return draft;
+    const runs = [];
+    draft.forEach((s, i) => { if (isBlank(s)) runs.push(s); else if (i && Array.isArray(runs.at(-1))) runs.at(-1).push(s); else runs.push([s]); });
+    return runs.flatMap((r) => (Array.isArray(r) ? cutRun(r, n) : [r]));
+}
+function cutRun(draft, n) {
     const rows = draft.flatMap(rowsOf);
     const times = draft.flatMap((s) => s.lines.map((d) => (isMark(s.at) && isMark(d) ? exact(s.at + d) : null)));
     const { label, seconds, again, at } = draft[0];
@@ -161,10 +179,12 @@ export const cutWaiting = (waiting, n) => (waiting && n !== null ? { ...waiting,
 
 // Desfazer: the slides as an undo entry had them. The seconds are no mark, so
 // they stay as they are now, without the slide inserted since (`inserted`, its
-// number); `recut`: the split of the page now, when it is not the entry's.
-export function undoneDraft(before, now, { recut = null, inserted = null } = {}) {
+// number now) and with the one taken out (`removed`, its number before);
+// `recut`: the split of the page now, when it is not the entry's.
+export function undoneDraft(before, now, { recut = null, inserted = null, removed = null } = {}) {
     const back = recut === null ? before : cutDraft(before, recut);
     const seconds = now.map((s) => s.seconds).filter((_, i) => i !== inserted);
+    if (removed !== null) seconds.splice(removed, 0, back[removed]?.seconds ?? null);
     return back.map((s, i) => ({ ...s, seconds: seconds[i] ?? null }));
 }
 

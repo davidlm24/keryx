@@ -396,6 +396,9 @@ export const timedLength = (slides, each) => round((slides || []).reduce((t, s) 
 // one went back to the first.
 // `from` is the song's Início (songStart): slides with no mark before the
 // first marked one count from it, not from the file's 0.
+// The slides with no words at the end have no share: with no mark they never
+// come by themselves, so the last words stay to the end of the sound (owner
+// 2026-12-26, "Depois da letra").
 export function followStarts(slides, { each = null, length = null, from = 0 } = {}) {
     const list = slides || [];
     if (each > 0) {
@@ -414,10 +417,12 @@ export function followStarts(slides, { each = null, length = null, from = 0 } = 
         out[0] = t0; spread(0, first, t0, t1);
     }
     marked.forEach((i, n) => { if (n) spread(marked[n - 1], i, out[marked[n - 1]], out[i]); });
-    if (last < list.length - 1) {
+    let to = list.length;
+    while (to - 1 > last && list[to - 1]?.text?.trim() === "") to--;
+    if (last < to - 1) {
         const pace = last > first ? (out[last] - out[first]) / (last - first) : null;
-        const end = length > out[last] ? length : pace ? out[last] + pace * (list.length - last) : null;
-        if (end !== null) spread(last, list.length, out[last], end);
+        const end = length > out[last] ? length : pace ? out[last] + pace * (to - last) : null;
+        if (end !== null) spread(last, to, out[last], end);
     }
     return out;
 }
