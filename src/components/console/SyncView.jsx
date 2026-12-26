@@ -101,7 +101,7 @@ function TimeField({ value, onCommit, onBad, sug = false, low = false, disabled 
 // its fade; nothing of lyrics, marks or the playback picker. Salvar gives
 // back { start_at, end_at, end_fade } (the host saves the Media row). A
 // song with media and no slides gets the Início and Fim rows too.
-export default function SyncView({ host, mediaOnly = false, title = "", artist = "", slides: slideRows = [], lines = null, groups = null, media: mediaIn = "", duration: songDuration = null, starts: initial = [], end: endIn = null, endFade: endFadeIn = null, start: startIn = null, introMode: introIn = "", karaoke: karaokeIn = "", repeats: repeatsIn = null, canInsert = false, onApply, onClose, escRef, active = true, say }) {
+export default function SyncView({ host, mediaOnly = false, title = "", artist = "", slides: slideRows = [], lines = null, groups = null, media: mediaIn = "", duration: songDuration = null, starts: initial = [], end: endIn = null, cameEnd: cameEndIn = undefined, endFade: endFadeIn = null, start: startIn = null, introMode: introIn = "", karaoke: karaokeIn = "", repeats: repeatsIn = null, canInsert = false, onApply, onClose, escRef, active = true, say }) {
     const [sideBySide, setSideBySide] = useState(() => { try { return localStorage.getItem("keryx.sync.sideBySide") === "1"; } catch { return false; } });
     const [showDetails, setShowDetails] = useState(true);
     const col = useWinCol("mediaedit.side", { name: "Edição", def: 440, min: 340, max: 760, sign: -1 });
@@ -149,6 +149,9 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
     const endStart = Number.isFinite(Number(endIn)) && endIn !== null && endIn !== "" ? Number(endIn) : null;
     const fadeStart = Number.isFinite(Number(endFadeIn)) && endFadeIn !== null && endFadeIn !== "" ? Number(endFadeIn) : 3;
     const [end, setEnd] = useState(endStart);
+    // The Fim that came with the page or its file, not one set here; null once
+    // Manter o Fim answered it (endCuts, blankSlide.js).
+    const [cameEnd, setCameEnd] = useState(cameEndIn === undefined ? endStart : cameEndIn);
     const [endFade, setEndFade] = useState(fadeStart);
     const [intro, setIntro] = useState(introIn || "");
     // The song's Estilo ("" Slides; Song.karaoke), saved and undone with the marks.
@@ -226,8 +229,8 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
     // The marks of the lyric alone (not the cut): what a swap of the lyric would lose.
     const marksDirty = optionsDirty || !sameTimes || intro !== (introIn || "") || partsIn > 0 || split > 0;
     const checkpoint = React.useMemo(() => ({
-        draft, start, end, endFade, intro, karaoke, options, split, media, owner, info: host?.infoDraft,
-    }), [draft, start, end, endFade, intro, karaoke, options, split, media, owner, host?.infoDraft]);
+        draft, start, end, cameEnd, endFade, intro, karaoke, options, split, media, owner, info: host?.infoDraft,
+    }), [draft, start, end, cameEnd, endFade, intro, karaoke, options, split, media, owner, host?.infoDraft]);
     const recovery = useDraftRecovery(host?.recoveryId, host?.stamp, dirtyAll, checkpoint, (d) => {
         if (d.media && d.media !== media) {
             const row = libMedia.find((m) => m.file_url === d.media);
@@ -241,6 +244,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
         setMediaDur(null);
         setStart(d.start);
         setEnd(d.end);
+        if (d.cameEnd !== undefined) setCameEnd(d.cameEnd);
         setEndFade(d.endFade);
         setIntro(d.intro);
         setKaraoke(d.karaoke || "");
@@ -253,7 +257,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
         setAligned(null); setSug(null); setDone(null); setFinished(false); setUndo([]);
         if (d.info) host.restoreInfo?.(d.info);
     }, { hold: Boolean(sug || aligned) });
-    if (host?.peek) host.peek.current = () => ({ start, end, endFade, dirty, marksDirty, clearDraft: recovery.clear });
+    if (host?.peek) host.peek.current = () => ({ start, end, endFade, cameEnd, dirty, marksDirty, clearDraft: recovery.clear });
     // Detached (/Janela), unsaved changes hold the window: closing it asks.
     useUnloadGuard(dirtyAll);
     const playingIdx = indexAt(starts, t);
@@ -281,8 +285,6 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
         setSel((v) => (v >= n ? firsts.at(-1) : v));
         setRec((v) => (v !== null && v >= n ? null : v));
     }, [hasAfter, byLine, n]); // eslint-disable-line react-hooks/exhaustive-deps
-    // The Fim that still cuts the sound after the lyrics left here (endCuts).
-    const [keptEnd, setKeptEnd] = useState(false);
     const [wasAt] = useState(() => opening.current[afterSlide(opening.current)]?.at ?? null);
     // Why no slide can be put in here ("" when one can).
     const blankWhy = !canInsert ? "Os slides desta música foram feitos à parte da letra: abra no Editor de música" : sug || aligned ? "Use ou desfaça as marcas tracejadas antes" : "";
@@ -616,6 +618,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
         const kept = leaveFile(row.file_url, cut);
         setStart(cut.start);
         setEnd(cut.end);
+        setCameEnd(cut.end);
         setEndFade(cut.endFade);
         setMedia(row.file_url);
         setCutsOffer(false);
@@ -1219,7 +1222,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
     // One band at a time (blankSlide.js bandOf).
     const cutsWait = cutsOffer && !aligned && rec === null;
     const band = bandOf({ crop: Boolean(cropping), sug: Boolean(sug), aligned: Boolean(aligned), run: align?.phase === "run", cutsNow: Boolean(vc.reading || vc.error), swap: align?.phase === "offer",
-        oneSlide: longLines > 0, cuts: Boolean(vc.cuts) && cutsWait, endOff: !live && !keptEnd && rec === null && endCuts({ at: afterAt, end, was: { at: wasAt, end: endStart } }), left: finished, moved: Boolean(done), split: split > 0 });
+        oneSlide: longLines > 0, cuts: Boolean(vc.cuts) && cutsWait, endOff: !live && rec === null && endCuts({ at: afterAt, end, was: { at: wasAt, end: cameEnd } }), left: finished, moved: Boolean(done), split: split > 0 });
     return (
         <>
             <WinBar title={host.title} sub={`${host.sub || title}${dirtyAll || split ? " · não salvo" : ""}`}
@@ -1315,12 +1318,12 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
                             </div>
                         )}
                         {(band === "left" || band === "endOff") && (() => {
-                            const b = leftBand({ at: afterAt, end, live, all: markedNow === total });
+                            const b = leftBand({ at: afterAt, end, live, all: markedNow === total, cuts: band === "endOff" });
                             return (
                                 <div className="sync-note is-ask" role="status">
                                     <span className="sync-note-t"><b>{b.title}</b><span>{b.text}</span></span>
                                     {b.endOff && <Btn small kind="outline" onClick={() => { changeEnd(null); setFinished(true); }} title="O som vai até o fim do arquivo">Tirar o Fim</Btn>}
-                                    {band === "endOff" && <Btn small onClick={() => { setKeptEnd(true); setFinished(false); }} title="O som sai no Fim, como está">Manter o Fim</Btn>}
+                                    {band === "endOff" && <Btn small onClick={() => { setCameEnd(null); setFinished(false); }} title="O som sai no Fim, como está">Manter o Fim</Btn>}
                                     <Btn small kind="brand" disabled={!canApply} title={saveTip} onClick={() => apply()}>{applyWord}</Btn>
                                 </div>
                             );

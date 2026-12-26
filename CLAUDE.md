@@ -4039,7 +4039,8 @@ count; no time = "A letra fica até o som acabar" (`followStarts` never
 estimates it), marked = "A letra sai em 3:12"; not in Por tempo. While recording, Espaço
 after the last slide marks it and the music goes on; the band says so and,
 when a Fim still cuts the sound, asks "Tirar o Fim" or "Manter o Fim" until it is
-answered, whatever mark is touched meanwhile (`endCuts`; not for a song saved with both). The Fim is the sound's,
+answered, whatever mark is touched meanwhile (`endCuts`: only the Fim that came with
+the page or its file, never one set here, nor a song saved with both). The Fim is the sound's,
 only in the Corte group. ↑ ↓ while recording move the gold, never the music. One band of messages at a
 time (`bandOf`: the one waiting for an answer first). Off with the reason while dashed marks wait and when
 the editor's slides do not read the lyrics line for line (`canInsert`);
