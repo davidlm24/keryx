@@ -5,8 +5,8 @@
 //     database (a restored backup, another computer) always wins.
 //   - The old keys are never deleted, so an older KERYX keeps working.
 //   - prefs_version marks the row as done; the caller writes it with the
-//     patch (useMigratePrefs, the console window only). 2 also moves the
-//     church's old Aparência transition into the default theme
+//     patch (src/hooks/useMigratePrefs.js, the console window only). 2 also
+//     moves the church's old Aparência transition into the default theme
 //     (migrateTransition below): the transition is the theme's alone since
 //     the audit 2026-10-14 (achado nº 4). 3 moves the church's "Título do
 //     item nas telas" into every theme (migrateItemTitle below): the title
@@ -60,6 +60,11 @@ export const needsMigration = (user) => !(Number(user?.prefs_version) >= PREFS_V
 // Which steps a row still needs: a church already at 2 only takes 3's move,
 // so re-running never re-applies a transition the church has since changed.
 export const migrationFrom = (user) => Number(user?.prefs_version) || 0;
+
+// What the console reads until the moves are written (useMigratePrefs.js): this
+// computer's old values under the row. The database gives every column, null
+// when empty, so they show only while there is no row yet.
+export const withLocalPrefs = (user, storage) => (needsMigration(user) ? { ...migrateLocalPrefs(user, storage), ...(user || {}) } : user);
 
 // Version 2: the church's old default transition (Configurações › Aparência,
 // User.transition_type/transition_ms — nobody reads them any more) becomes

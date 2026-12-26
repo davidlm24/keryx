@@ -8,7 +8,8 @@
 //     moving on): { ms, at } with `at` the change's updatedAt;
 //   - live.leaving, the sound a new sound stopped: { layer, item, at, until }.
 // Moving the slide never fades here (content.goTo keeps the item): that is
-// the theme's transition. A YouTube player leaving always cuts: drawn again
+// the theme's transition, and the last words fading out into a blank slide is
+// the lyrics' own drawing (wordsOut in slideText.js). A YouTube player leaving always cuts: drawn again
 // in the ghost it would come back cold (a black iframe, loading).
 // Pure (tested): ScreenRenderer, the video channel players (ghostTrack).
 import { mainLayer } from "../../shared/live-state.mjs";
