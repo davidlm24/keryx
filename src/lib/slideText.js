@@ -1,6 +1,8 @@
 // What a slide's text needs before it is drawn (ScreenRenderer): whether
 // there is any, which of the two lyric transitions may split it into pieces,
-// and its capitals once it is split. Pure and tiny: every output loads it.
+// its capitals once it is split, and how the last words leave when the slide
+// after them has none. Pure and tiny: every output loads it.
+import { currentSlide } from "../../shared/live-state.mjs";
 
 // Whether a slide has words to draw. The introduction and a part with no
 // lyrics ([Ministração], a solo) have none, so no text element either: a
@@ -25,3 +27,30 @@ export const lyricsEffect = (content, style, still) =>
 // whole, with no lookbehind: an older tablet or TV on the network has none.
 export const cased = (text, how) => (how === "upper" ? text.toUpperCase()
     : how === "capitalize" ? text.replace(/[\p{L}\p{N}](?:['’]?[\p{L}\p{M}\p{N}])*/gu, (w) => w[0].toUpperCase() + w.slice(1)) : text);
+
+// What each transition lasts when the theme chose no length (screen.css).
+export const NATURAL_MS = { fade: 400, slide: 350, focus: 360, lines: 300, cut: 0 };
+// The theme's transition in ms, 0 for Corte ("none": an old theme's).
+export const transitionMs = (style) => (["cut", "none"].includes(style?.transition) ? 0 : Number(style?.transition_ms) || NATURAL_MS[style?.transition] || 400);
+
+// The song's beginning drawn as its title (introMode "title").
+export const introTitle = (content) => Boolean(content.intro && content.introMode === "title" && content.title);
+
+// A song with only the background on screen: a slide with no words and no
+// picture ([Instrumental]), or the introduction.
+const blank = (content) => {
+    const slide = currentSlide(content);
+    return content.kind === "lyrics" && !introTitle(content) && !slide?.text && !slide?.image_url;
+};
+
+// The last words fade out into a blank slide, in the theme's own time (owner
+// 2026-12-26; the one exception to "moving the slide never fades", exitFade.js):
+// `was` is what the screen drew before `now`, `out` what is fading already.
+// -> { from: the content whose words leave, ms } or null (nothing leaves: a cut,
+// another item, words that come in, a screen that opened on the blank).
+export function wordsOut(was, now, out) {
+    if (!was || !now || was.startedAt !== now.startedAt || !blank(now)) return null;
+    if (blank(was)) return out;
+    const ms = transitionMs({ ...was.style, ...currentSlide(was)?.style });
+    return ms ? { from: was, ms } : null;
+}

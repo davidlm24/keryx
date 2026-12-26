@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { drawsText, lyricsEffect, cased } from "./slideText.js";
-import { currentSlide } from "../../shared/live-state.mjs";
+import { drawsText, lyricsEffect, cased, transitionMs, introTitle, wordsOut } from "./slideText.js";
+import { applyOp, currentSlide, emptyState } from "../../shared/live-state.mjs";
 import { songSlidesFor } from "./songImport.js";
 
 const css = readFileSync(new URL("../components/screen/screen.css", import.meta.url), "utf8");
@@ -79,4 +79,75 @@ test("the outputs play the lyric transitions whatever this computer's animations
     const lyrics = rules.filter((s) => /ks-(lyrics-animated|anim-|letter|focus-line|reveal-line)/.test(s));
     assert.equal(lyrics.length, 2);
     for (const s of lyrics) assert.match(s, /^\.kx /, s);
+});
+
+// The last words fade out into a blank slide (owner 2026-12-26, request 2).
+const T0 = 1_000_000;
+const PARTS = [{ text: "Quando a manhã chegar", label: "Estrofe" }, { text: "", label: "Instrumental" }, { text: "Canta outra vez comigo", label: "Refrão" }, { text: "", label: "Solo" }, { text: "", label: "Ministração" }];
+const sent = (more = {}) => applyOp(emptyState(T0), "content.show", { kind: "lyrics", title: "Canção", slides: PARTS, index: 0, ...more }, T0);
+const to = (state, index) => applyOp(state, "content.goTo", { index }, T0 + 5000);
+// The screen's own walk (useWordsOut): what fades out after each view.
+const walk = (...states) => { let was = null, out = null; return states.map((s) => { out = wordsOut(was, s?.content || null, out); was = s?.content || null; return out && [out.from.index, out.ms]; }); };
+
+test("how long the theme's transition lasts: its own ms, else the one the stylesheet has; Corte none", () => {
+    assert.equal(transitionMs({ transition: "slide", transition_ms: 600 }), 600);
+    assert.deepEqual(["fade", "slide", "focus", "lines"].map((transition) => transitionMs({ transition })), [400, 350, 360, 300]);
+    assert.deepEqual([transitionMs({}), transitionMs(undefined), transitionMs({ transition: "" }), transitionMs({ transition: "crossfade" })], [400, 400, 400, 400]);
+    assert.equal(transitionMs({ transition: "cut", transition_ms: 600 }), 0);
+    assert.equal(transitionMs({ transition: "none" }), 0, "an old theme's");
+});
+
+test("the last words fade out into a blank slide, in the theme's time, and only there", () => {
+    const a = sent();
+    assert.deepEqual(walk(a, to(a, 1)), [null, [0, 400]]);
+    assert.deepEqual(walk(a, to(a, 2)), [null, null], "words into words: the theme's transition, as before");
+    assert.deepEqual(walk(a, to(a, 1), to(a, 2)), [null, [0, 400], null], "the next words come in as any slide, nothing left of the old ones");
+    // A seek straight into a blank, or from one blank to another before the fade ended.
+    const c = to(a, 2);
+    assert.deepEqual(walk(c, to(c, 4)), [null, [2, 400]]);
+    assert.deepEqual(walk(c, to(c, 3), to(c, 4)), [null, [2, 400], [2, 400]], "the same words, still going");
+    // The same view drawn again (a volume, another screen) neither stops nor starts it.
+    const blank = to(a, 1);
+    assert.deepEqual(walk(a, blank, applyOp(blank, "alert.show", { message: "Carro na saída" }, T0 + 5100)), [null, [0, 400], [0, 400]]);
+    const slow = sent({ style: { transition: "slide", transition_ms: 600 } });
+    assert.deepEqual(walk(slow, to(slow, 1)), [null, [0, 600]]);
+    const cut = sent({ style: { transition: "cut" } });
+    assert.deepEqual(walk(cut, to(cut, 1)), [null, null], "a theme on Corte cuts");
+});
+
+test("a screen opened on a blank slide, Esc on it and Desfazer never bring the old words back", () => {
+    const blank = to(sent(), 1);
+    assert.deepEqual(walk(blank), [null], "the projector reopened there: only the background");
+    const ended = applyOp(blank, "clear", { fade: 300 }, T0 + 6000);
+    const back = applyOp(ended, "content.show", { kind: "lyrics", title: "Canção", slides: PARTS, index: 1 }, T0 + 7000);
+    assert.deepEqual(walk(blank, ended, back), [null, null, null]);
+    assert.deepEqual(walk(sent(), back), [null, null], "another item: the screen's own fade (exitFade.js)");
+    assert.equal(wordsOut(null, null, null), null);
+});
+
+test("what counts as blank: a song's slide with no words or picture, its introduction too, never its title", () => {
+    const intro = sent({ introMode: "blank" });
+    assert.equal(intro.content.intro, true);
+    assert.deepEqual(walk({ content: { ...intro.content, intro: false } }, intro), [null, [0, 400]], "back to before the first mark");
+    const titled = sent({ introMode: "title" });
+    assert.equal(introTitle(titled.content), true);
+    assert.equal(introTitle(intro.content), false);
+    assert.deepEqual(walk({ content: { ...titled.content, intro: false } }, titled), [null, null], "the title comes in as a slide");
+    // The title gives way to a song that begins with an [Introdução].
+    const begins = sent({ introMode: "title", slides: [PARTS[1], PARTS[0]] });
+    assert.deepEqual(walk(begins, to(begins, 0)), [null, [0, 400]]);
+    const picture = sent({ slides: [PARTS[0], { text: "", image_url: "/media/a.png" }] });
+    assert.deepEqual(walk(picture, to(picture, 1)), [null, null], "a picture is not a blank");
+    const text = sent({ kind: "text", slides: [{ text: "Aula" }, { text: "", label: "Imagem" }] });
+    assert.deepEqual(walk(text, to(text, 1)), [null, null], "a song's rule alone");
+});
+
+test("every screen that draws the lyrics asks the same rule; the Palco, the Pastor and the stills cut", () => {
+    const read = (f) => readFileSync(new URL(`../${f}`, import.meta.url), "utf8");
+    assert.match(renderer, /useWordsOut\(now, fades\)/);
+    // A still, a ghost and a monitor asked for less motion do not fade.
+    assert.match(renderer, /fades=\{!still && !\(preview && calmComputer\(\)\)\}/);
+    assert.match(read("pages/StreamView.jsx"), /useWordsOut\(/);
+    assert.match(read("components/screen/OutputScreen.jsx"), /transition: "cut"/, "musicians read the change at once");
+    assert.match(css, /@keyframes ks-out \{ to \{ opacity: 0; \} \}/);
 });
