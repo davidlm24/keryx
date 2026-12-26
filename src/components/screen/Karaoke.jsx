@@ -21,11 +21,12 @@ import { columnOf, litAt, nextLine, isNear, glideMs, placeRows, groupsOf, hasWor
 // `still`: the slide's first line lit, nothing moves (a preview); `calm`: it
 // cuts (the console's Programa asked for less motion). `ghost`: this screen as
 // it was, leaving: it draws what was drawn last (`left`), for the position is
-// gone with the song. `look`: { text, extra, vars, nudge, size, pos, align }.
+// gone with the song. `late`: it came after the slide was drawn whole, and takes
+// its place at once. `look`: { text, extra, vars, nudge, size, pos, align }.
 const EASE = "cubic-bezier(.22, .7, .2, 1)";
 const AROUND = 3; // rows kept ready past the steps before and after
 
-export default function Karaoke({ content, look, titled, still = false, calm = false, ghost = false, left }) {
+export default function Karaoke({ content, look, titled, still = false, calm = false, ghost = false, late = false, left }) {
     const raw = useLiveState();
     const areaRef = useRef(null), boxRef = useRef(null), probeRef = useRef(null), emRef = useRef(null), rowsRef = useRef(null);
     const [view, setView] = useState(() => (ghost && left.current.karaoke?.of === content.startedAt ? left.current.karaoke : null));
@@ -41,8 +42,10 @@ export default function Karaoke({ content, look, titled, still = false, calm = f
     const t = pos === null ? null : pos + (follow.offset || 0);
     const goes = t !== null && followPosition(song, now + 1000) > pos;
     const led = still || t !== null;
-    const byLine = useMemo(() => columnOf(content, true), [content.slides, content.stage, content.ends]); // eslint-disable-line react-hooks/exhaustive-deps
-    const byHand = useMemo(() => columnOf(content, false), [content.slides, content.stage]); // eslint-disable-line react-hooks/exhaustive-deps
+    // The song by what it says: every change of the live state brings it anew.
+    const words = useMemo(() => JSON.stringify([content.slides, content.stage.karaoke, content.ends]), [content]);
+    const byLine = useMemo(() => columnOf(content, true), [words]); // eslint-disable-line react-hooks/exhaustive-deps
+    const byHand = useMemo(() => columnOf(content, false), [words]); // eslint-disable-line react-hooks/exhaustive-deps
     const was = useRef(null);
     let column = led ? byLine : byHand;
     let lit = litAt(column, content.index, t, content.intro);
@@ -66,7 +69,7 @@ export default function Karaoke({ content, look, titled, still = false, calm = f
     useLayoutEffect(() => {
         if (kept) return undefined;
         return watchFit(() => { sizes.current = new Map(); setGeo((n) => n + 1); }, areaRef.current, emRef.current);
-    }, [kept, lookKey, content.slides]);
+    }, [kept, lookKey, words]);
     const n = content.stage.karaoke.n;
     // Measured on a hidden copy: the slide at the size its widest line fits in
     // (one size for the whole slide: the letters never change from line to line),
@@ -95,7 +98,7 @@ export default function Karaoke({ content, look, titled, still = false, calm = f
         probe.replaceChildren();
         sizes.current.set(i, out);
         return out;
-    }, [content.slides, n]);
+    }, [words]); // eslint-disable-line react-hooks/exhaustive-deps
 
     const id = `${column.led}:${lit}`;
     useLayoutEffect(() => {
@@ -132,7 +135,7 @@ export default function Karaoke({ content, look, titled, still = false, calm = f
         const drawn = { of: here.of, rows, back, ms, at: performance.now(), from: ms && view ? view.rows : null, turn: (view?.turn || 0) + (view && !same && !nearby ? 1 : 0) };
         if (left && !ghost) left.current.karaoke = drawn;
         setView(drawn);
-    }, [id, geo, content.slides, content.startedAt]); // eslint-disable-line react-hooks/exhaustive-deps
+    }, [id, geo, content.startedAt]); // eslint-disable-line react-hooks/exhaustive-deps
 
     // The ghost of a column caught half way goes on from there.
     useLayoutEffect(() => {
@@ -155,9 +158,9 @@ export default function Karaoke({ content, look, titled, still = false, calm = f
         boxRef.current.animate?.([{ transform: `${move(old.x, old.y)} scale(${old.w / back.w}, ${old.h / back.h})` }, { transform: move(back.x, back.y) }], { duration: view.ms, easing: EASE });
     }, [back]); // eslint-disable-line react-hooks/exhaustive-deps
 
-    const transition = view?.ms ? `transform ${view.ms}ms ${EASE}, opacity ${view.ms}ms linear` : "none";
+    const transition = view?.ms ? `transform ${view.ms}ms ${EASE}, opacity ${view.ms}ms ${EASE}` : "none";
     const { maxWidth: _w, backgroundColor, padding, borderRadius, marginInline, alignSelf: _s, boxDecorationBreak: _d, WebkitBoxDecorationBreak: _k, ...extra } = look.extra;
-    const fades = still || calm || ghost ? "" : "ks-kk-in";
+    const fades = still || calm || ghost || (late && !view?.turn) ? "" : "ks-kk-in";
     const silent = step.wall;
     return (
         <>

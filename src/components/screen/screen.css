@@ -142,7 +142,7 @@
 .ks-kk-box { box-sizing: border-box; transform-origin: 0 0; }
 .ks-kk-em { width: 1em; height: 1em; visibility: hidden; }
 .ks-kk-probe { display: flex; flex-direction: column; align-items: flex-start; width: max-content; text-align: left; visibility: hidden; pointer-events: none; }
-.ks-kk-notes { display: inline-block; height: .8em; width: 2.4em; vertical-align: -.1em; fill: currentColor; filter: drop-shadow(0 .06em .12em #000000b3); }
+.ks-kk-notes { display: inline-block; height: 1em; width: 3em; vertical-align: -.15em; fill: currentColor; filter: drop-shadow(0 .06em .12em #000000b3); }
 .ks-kk-in { animation: ks-fade .3s ease-out; }
 
 /* Tools */

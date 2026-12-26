@@ -451,17 +451,17 @@ function useFit(on, lines, size, nudge, deps) {
 function Lyrics({ plain, ...props }) {
     const { content, showTitle, still, fades, left, exit } = props;
     const on = !plain && content.kind === "lyrics" && Boolean(content.stage?.karaoke);
-    const [, redraw] = React.useState(0);
+    const [late, redraw] = React.useState(false);
     React.useEffect(() => {
         if (!on || Karaoke) return undefined;
         let here = true;
-        bringKaraoke().then(() => { if (here && Karaoke) redraw(1); });
+        bringKaraoke().then(() => { if (here && Karaoke) redraw(true); });
         return () => { here = false; };
     }, [on, content.index]);
     const style = slideStyle(content);
     const { chords, labels, annotations } = content.show || {};
     if (!on || !Karaoke || chords || labels || annotations || introTitle(content) || currentSlide(content)?.image_url || style.text_color_2) return <Content {...props} />;
-    return <Karaoke content={content} titled={style.title === "hide" ? false : style.title === "show" || showTitle} still={still} calm={!still && !fades} ghost={exit !== null} left={left}
+    return <Karaoke content={content} titled={style.title === "hide" ? false : style.title === "show" || showTitle} still={still} calm={!still && !fades} ghost={exit !== null} late={late} left={left}
         look={{ text: textStyle(style), extra: textExtra(style), vars: marginVars(style.text_margin), band: style.text_box === "band", nudge: style.text_nudge || 0, size: sizeCqw(style.font_size), pos: style.text_position || "middle", align: style.text_align || "center" }} />;
 }
 
