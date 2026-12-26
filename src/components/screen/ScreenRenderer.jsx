@@ -463,7 +463,7 @@ function Content({ content: now, showTitle = true, still = false, fades = false,
     const pos = style.text_position || "middle";
     const change = React.useRef({});
     change.current = slideChange(change.current, slideKey(now), performance.now(), out);
-    React.useEffect(() => { if (exit === null && !out) left.current.came = change.current; });
+    React.useEffect(() => { if (left && exit === null && !out) left.current.came = change.current; });
     const effect = lyricsEffect(content, style, still && !out);
     const leaves = out ? leavesIn(effect, out.came || left.current.came, slideKey(content), style, out.at) : "";
     const textEffect = still ? leaves : change.current.rapid ? "" : effect;

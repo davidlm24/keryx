@@ -70,18 +70,20 @@ export function wordsLeft(out, now, at, room = Infinity) {
 // The screen `was` left for `now` with no words after its own: Esc, Limpar,
 // Encerrar, the song's Fim, or a song that begins with only the background.
 // Not under a clip (nobody saw the words), nor for whatever takes their place
-// (a picture, a timer, Tela preta): there the whole screen fades, as ever.
+// (a picture, a timer, Tela preta): there the whole screen fades, as ever. A
+// screen black by its own Sem item da lista (`ruled`, applyRule) has nothing.
 export function nothingAfter(was, now) {
     const layer = mainLayer(now);
-    return !was.video && (layer === "none" || (layer === "content" && now.content.startedAt !== was.content.startedAt && blank(now.content)));
+    return !was.video && (layer === "none" || (layer === "black" && Boolean(now.ruled)) || (layer === "content" && now.content.startedAt !== was.content.startedAt && blank(now.content)));
 }
 
 // The slide on air (`key`) since `at`; `rapid`: it came less than 300 ms after
 // the one before, so a transition made of pieces is left out. Timed by the slide
-// on air: words still leaving into a blank (`leaving`) keep what they had.
+// on air: words still leaving into a blank (`leaving`) keep what they had, and
+// after the introduction ("…:i") there were no words to replace.
 export const slideKey = (content) => `${content.startedAt}:${content.intro ? "i" : content.index}`;
 export const slideChange = (was, key, at, leaving) =>
-    (was.key === key ? was : { key, at, rapid: leaving ? was.rapid : at - was.at < 300 }); // the first one: {} has no `at`
+    (was.key === key ? was : { key, at, rapid: leaving ? was.rapid : at - was.at < 300 && !was.key.endsWith("i") }); // the first one: {} has no `at`
 
 // The words that leave last leave as they came in (owner 2026-12-26): each
 // letter out of focus (Foco aleatório), each line closing (Revelar por linha),

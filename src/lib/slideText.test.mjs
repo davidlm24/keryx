@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { drawsText, lyricsEffect, cased, transitionMs, introTitle, wordsOut, wordsLeft, slideKey, slideChange, nothingAfter, leavesIn } from "./slideText.js";
 import { applyOp, currentSlide, emptyState } from "../../shared/live-state.mjs";
+import { applyRule } from "./outputPrefs.js";
 import { songSlidesFor } from "./songImport.js";
 
 const css = readFileSync(new URL("../components/screen/screen.css", import.meta.url), "utf8");
@@ -182,6 +183,27 @@ test("no words after them: Esc, Limpar, the Fim, a song that begins blank; never
     assert.equal(nothingAfter(clip, applyOp(clip, "clear", {}, T0 + 5000)), false, "a clip covered them");
 });
 
+test("a screen whose Sem item da lista is the Tela preta: nothing comes after the words there either", () => {
+    const view = (empty) => (state) => applyRule(state, { kinds: ["lyrics", "bible", "text"], top: { alert: true, logo: false }, empty });
+    const a = sent();
+    const ends = (empty, now) => { const v = view(empty); return nothingAfter(v(a), v(now)); };
+    const esc = applyOp(a, "clear", { fade: 300 }, T0 + 5000);
+    assert.equal(ends("wall", esc), true);
+    assert.equal(ends("black", esc), true, "its own black, not the operator's");
+    assert.equal(ends("logo", esc), false, "a picture in their place");
+    assert.equal(ends("black", applyOp(a, "screen.set", { mode: "black", fade: 300 }, T0 + 5000)), false, "the operator's Tela preta");
+    assert.equal(ends("black", applyOp(esc, "screen.set", { mode: "black", fade: 300 }, T0 + 5050)), false, "and over a screen already empty");
+});
+
+test("an activity that did not load draws its text with no record of its own: the exit never asks for one", () => {
+    // Its fallback (ActivityView) has no `left`; an effect that read it took the screen down (black).
+    assert.match(renderer, /<Content content=\{content\} showTitle=\{false\} still \/>/);
+    const body = renderer.slice(renderer.indexOf("function Content("), renderer.indexOf("function Presentation("));
+    const uses = [...body.matchAll(/^.*left\.current.*$/gm)].map((m) => m[0]);
+    assert.ok(uses.length >= 2);
+    for (const line of uses) assert.match(line, /if \(left && |= out \?/, "guarded, or in an exit, which a screen without the record never has");
+});
+
 test("which effect they leave with: the one they came in with, once all of them were in", () => {
     const song = { kind: "lyrics" };
     const leave = (style, came, at = 9000) => leavesIn(lyricsEffect(song, style, false), { key: "s:0", at: 1000, rapid: false, ...came }, "s:0", style, at);
@@ -227,6 +249,11 @@ test("a rapid change (under 300 ms) is timed by the slide on air, not by the wor
     const second = step(words, "s:1", 5000);
     assert.equal(step(second, "s:2", 5200, true).rapid, false);
     assert.equal(step(step(second, "s:2", 5100), "s:3", 5900, true).rapid, true);
+    // Nor by the introduction: it had no words to replace (a first mark at 0,2 s).
+    const song = { startedAt: 7, index: 0, intro: true };
+    const intro = step({}, slideKey(song), 0);
+    assert.equal(step(intro, slideKey({ ...song, intro: false }), 170).rapid, false);
+    assert.equal(step(step(intro, slideKey({ ...song, intro: false }), 170), "7:1", 300).rapid, true);
     assert.match(renderer, /slideChange\(change\.current, slideKey\(now\), performance\.now\(\), out\)/);
 });
 
