@@ -1,11 +1,12 @@
 import { useDraftRecovery } from "./useDraftRecovery";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { unsavedQuestion } from "@/lib/console/confirm";
 import Icon from "./Icon";
 import { Panel, Btn, IconBtn, Seg, NumBox, WinBar, useUnloadGuard, Empty } from "./kx";
 import { lastInputWasKeyboard } from "./useDialogFocus";
 import SyncTimeline, { useWaveform } from "./SyncTimeline";
-import { DEFAULT_SPAN, SPANS, spanOf, clampFrom, fracOf, timeOf, followView, zoomTo, stepAfter, spanWord } from "@/lib/console/timelineView";
+import { DEFAULT_SPAN, SPANS, spanOf, clampFrom, fracOf, timeOf, followView, showTime, zoomTo, stepAfter, spanWord } from "@/lib/console/timelineView";
 import { endGain, START_FADE_MS } from "@/lib/console/songEnd";
 import { leadStart } from "@/lib/console/waveform";
 import { useConfirm } from "./ConfirmDialog";
@@ -14,7 +15,7 @@ import SyncMarks from "./SyncMarks";
 import PlaybackPicker, { useMediaFromComputer } from "./PlaybackPicker";
 import { useLibrary } from "./useConsoleData";
 import { useContextMenu } from "./ContextMenu";
-import { CfgGroup, CfgDisc } from "./settings/parts";
+import { CfgGroup, CfgDisc, useCfgGroup } from "./settings/parts";
 import { soundModeFor, songSoundWhy } from "@/lib/console/videoSound";
 import { readSaved } from "@/lib/console/songRepeats";
 import { FOLLOW_LABEL, FOLLOW_MODES, followModeOf, slideSeconds, SLIDE_SECONDS_RANGE } from "@/lib/console/lyricSync";
@@ -24,12 +25,15 @@ import { fmtTime, parseTime, indexAt, nextUnmarked, nextToMark, nextSlideStart, 
 import { anchorIndex, anchorMarks, fmtDelta } from "@/lib/console/lrcPick";
 import { useVideoCuts, CutsButton, CutsNotes, CropBox } from "./VideoCuts";
 import { snapToCut, snapWord, cutsInRange, cutsPlan, SNAP, CROP_START } from "@/lib/console/videoCuts";
-import { syncKey, stepRow } from "@/lib/console/syncKeys";
+import { syncKey, stepRow, heldByEmpty } from "@/lib/console/syncKeys";
 import useKeepInView, { useFocusFollows } from "./useKeepInView";
 import AlignDialog from "./AlignDialog";
 import { runAlign, forgetDecoded } from "./marksAlignClient";
 import { hearable, fileName, changedMarks, firstOwner, usedOwner, marksBefore, marksOwner, sameRun, touchAligned, shiftAligned, alignedFrom, nextToCheck, saveWhy, alignBand, alignLine, offerWords, runWords, otherWhy } from "@/lib/console/marksAlign";
 import { draftOf, draftRows, draftGroups, draftShape, slideStarts, lineTimes, repeatStarts, withStarts, takeLines, innerTimes, placeInner, insertSlide, removeSlide, partNo, partAt, isBlank, afterSlide, cutDraft, undoneDraft, swapDraft, swapEntry, draftSaved, spreadStarts, cutWaiting } from "@/lib/console/slideDraft";
+import { SlideBar, SlideField, SlideCut } from "./SlideField";
+import { menuItem } from "@/lib/console/menuLabels";
+import { withText, hasText, lyricsOf, editText, splitText, splitWhy, joinText, joinWhy, addText, copyText, dropText, dropWhy, guessedStarts, guessWords, editWhy, dropQuestion, turnedWords, APART, EMPTY_WORDS } from "@/lib/console/slideText";
 import { PARTS, BLANK_HERE, blankAt, leaveWhy, blankSpans, afterWords, blankWords, recWords, recHelp, leftBand, endCuts, bandOf } from "@/lib/console/blankSlide";
 
 const isMark = (v) => Number.isFinite(v);
@@ -38,7 +42,8 @@ const firstLine = (text) => String(text || "").split("\n").find((l) => l.trim())
 // A time typed in the slide's row (m:ss.cc); Enter or leaving the field
 // keeps it, Esc puts back what was there, empty clears the mark; one that is
 // not a time is told (onBad) and what was there comes back (DEZ-223).
-function TimeField({ value, onCommit, onBad, sug = false, low = false, disabled = false, label = "Tempo do slide" }) {
+// `guess`: where a slide with no time comes in on air ("≈ 0:31.4", grey).
+function TimeField({ value, guess = "", onCommit, onBad, sug = false, low = false, disabled = false, label = "Tempo do slide" }) {
     const [text, setText] = useState(null);
     const cancelled = useRef(false);
     const shown = text ?? (isMark(value) ? fmtTime(value) : "");
@@ -52,7 +57,7 @@ function TimeField({ value, onCommit, onBad, sug = false, low = false, disabled 
     };
     const bad = text !== null && parseTime(text) === undefined;
     return (
-        <input disabled={disabled} aria-invalid={bad || undefined} className={`sync-time ${bad ? "is-bad" : ""} ${sug && isMark(value) ? "is-sug" : ""} ${low && isMark(value) ? "is-low" : ""}`} value={shown} placeholder="—" aria-label={`${label} (m:ss.cc)`} spellCheck={false}
+        <input disabled={disabled} aria-invalid={bad || undefined} className={`sync-time ${bad ? "is-bad" : ""} ${sug && isMark(value) ? "is-sug" : ""} ${low && isMark(value) ? "is-low" : ""}`} value={shown} placeholder={guess || "—"} title={guess && !isMark(value) ? "Entra por estimativa · Aqui marca" : undefined} aria-label={`${label} (m:ss.cc)`} spellCheck={false}
             onClick={(e) => e.stopPropagation()} onChange={(e) => setText(e.target.value)} onBlur={commit}
             onKeyDown={(e) => {
                 if (e.key !== "Enter" && e.key !== "Escape") return;
@@ -101,7 +106,7 @@ function TimeField({ value, onCommit, onBad, sug = false, low = false, disabled 
 // its fade; nothing of lyrics, marks or the playback picker. Salvar gives
 // back { start_at, end_at, end_fade } (the host saves the Media row). A
 // song with media and no slides gets the Início and Fim rows too.
-export default function SyncView({ host, mediaOnly = false, title = "", artist = "", slides: slideRows = [], lines = null, groups = null, media: mediaIn = "", duration: songDuration = null, starts: initial = [], end: endIn = null, cameEnd: cameEndIn = undefined, endFade: endFadeIn = null, start: startIn = null, introMode: introIn = "", karaoke: karaokeIn = "", repeats: repeatsIn = null, canInsert = false, onApply, onClose, escRef, active = true, say }) {
+export default function SyncView({ host, mediaOnly = false, title = "", artist = "", slides: slideRows = [], lines = null, groups = null, media: mediaIn = "", duration: songDuration = null, starts: initial = [], end: endIn = null, cameEnd: cameEndIn = undefined, endFade: endFadeIn = null, start: startIn = null, introMode: introIn = "", karaoke: karaokeIn = "", repeats: repeatsIn = null, lyrics = "", canInsert = false, onApply, onClose, escRef, active = true, say }) {
     const [sideBySide, setSideBySide] = useState(() => { try { return localStorage.getItem("keryx.sync.sideBySide") === "1"; } catch { return false; } });
     const [showDetails, setShowDetails] = useState(true);
     const col = useWinCol("mediaedit.side", { name: "Edição", def: 440, min: 340, max: 760, sign: -1 });
@@ -117,6 +122,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
     const savedDurations = host?.song?.follow_mode === "time" ? readSaved(host.song).slides?.map((slide) => slide.duration) : [];
     const opening = useRef(null);
     if (opening.current === null) opening.current = draftOf({ lines, groups, starts: initial, repeats: repeatsIn, seconds: savedDurations });
+    if (canInsert && opening.current.length && !hasText(opening.current)) opening.current = withText(opening.current, lyrics);
     const [draft, setDraft] = useState(() => opening.current);
     const shape = useMemo(() => draftShape(draft), [draft]);
     const lineRows = useMemo(() => (lines ? draftRows(draft) : null), [shape]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -138,6 +144,15 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
     // Lyrics that are one slide (owner 2026-11-11, option 1): split them
     // here, in 2 or 4 lines, before marking; Salvar takes the split along.
     const [split, setSplit] = useState(0);
+    // The slides' words changed here (owner 2026-12-26, request 1; slideText.js):
+    // from the first change on the page's slides ARE the lyrics, a stanza each,
+    // with the parts put in and the split, and Salvar writes them whole.
+    const [edited, setEdited] = useState(false);
+    // The row open as a field: { k, text, was, add? } (`add`: a new slide after
+    // `k`), or the one being cut in two: { k, at }.
+    const [field, setField] = useState(null);
+    const [cutting, setCutting] = useState(null);
+    const [, openLetra] = useCfgGroup("mediaedit.letra");
     // One time per slide on the page (owner 2026-11-11), on its first line.
     const initialMarks = useRef(null);
     if (initialMarks.current === null) initialMarks.current = slideStarts(opening.current);
@@ -222,15 +237,16 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
     const optionsDirty = Object.keys(options).length > 0 || secondsDirty || karaoke !== (karaokeIn || "");
     const linesNow = useMemo(() => lineTimes(draft), [draft]);
     const sameTimes = sameMarks(linesNow, lineTimes(opening.current));
-    const timesDirty = !sameTimes || split > 0 || partsIn > 0;
-    const dirty = optionsDirty || timesDirty || (media || "") !== (mediaIn || "") || end !== endStart || start !== startFirst || (end !== null && endFade !== fadeStart) || intro !== (introIn || "") || partsIn > 0;
+    const timesDirty = !sameTimes || split > 0 || partsIn > 0 || edited;
+    const typing = Boolean(field && (field.add ? field.text.trim() : field.text !== field.was));
+    const dirty = typing || optionsDirty || timesDirty || (media || "") !== (mediaIn || "") || end !== endStart || start !== startFirst || (end !== null && endFade !== fadeStart) || intro !== (introIn || "") || partsIn > 0;
     // Hosted, what the host changed counts too (the name, the lyric linked).
     const dirtyAll = dirty || Boolean(host?.dirty);
     // The marks of the lyric alone (not the cut): what a swap of the lyric would lose.
-    const marksDirty = optionsDirty || !sameTimes || intro !== (introIn || "") || partsIn > 0 || split > 0;
+    const marksDirty = optionsDirty || !sameTimes || intro !== (introIn || "") || partsIn > 0 || split > 0 || edited || typing;
     const checkpoint = React.useMemo(() => ({
-        draft, start, end, cameEnd, endFade, intro, karaoke, options, split, media, owner, info: host?.infoDraft,
-    }), [draft, start, end, cameEnd, endFade, intro, karaoke, options, split, media, owner, host?.infoDraft]);
+        draft, start, end, cameEnd, endFade, intro, karaoke, options, split, edited, field, media, owner, info: host?.infoDraft,
+    }), [draft, start, end, cameEnd, endFade, intro, karaoke, options, split, edited, field, media, owner, host?.infoDraft]);
     const recovery = useDraftRecovery(host?.recoveryId, host?.stamp, dirtyAll, checkpoint, (d) => {
         if (d.media && d.media !== media) {
             const row = libMedia.find((m) => m.file_url === d.media);
@@ -250,7 +266,13 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
         setKaraoke(d.karaoke || "");
         setOptions(d.options);
         setSplit(d.split);
-        const back = draftSaved(d, secondsOf(opening.current));
+        const kept = draftSaved(d, secondsOf(opening.current));
+        const back = canInsert && !hasText(kept) ? withText(kept, lyrics) : kept;
+        setEdited(Boolean(d.edited));
+        setCutting(null);
+        const open = d.field && back[d.field.k] ? d.field : null;
+        setField(open);
+        if (open) setSel(draftGroups(back)[open.k].first);
         setDraft(back);
         setOwner(d.owner || { url: ownerAtOpen.url, kept: slideStarts(back) });
         // What waited on the page, and its undo, were of the marks before.
@@ -287,14 +309,16 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
     }, [hasAfter, byLine, n]); // eslint-disable-line react-hooks/exhaustive-deps
     const [wasAt] = useState(() => opening.current[afterSlide(opening.current)]?.at ?? null);
     // Why no slide can be put in here ("" when one can).
-    const blankWhy = !canInsert ? "Os slides desta música foram feitos à parte da letra: abra no Editor de música" : sug || aligned ? "Use ou desfaça as marcas tracejadas antes" : "";
+    const blankWhy = !canInsert ? APART : sug || aligned ? "Use ou desfaça as marcas tracejadas antes" : "";
     const afterWhy = afterK >= 0 ? "" : blankWhy;
     // The slides the page counts: Depois da letra is not one.
     const counted = afterK >= 0 ? slideOf.slice(0, afterK) : slideOf;
     const slidesMarked = counted.filter((g) => isMark(g.start)).length;
+    // Why no slide's words can be changed now ("" when they can).
+    const textWhy = editWhy({ apart: !canInsert || !hasText(draft), rec: rec !== null, dashed: Boolean(sug || aligned) }) || (align?.phase === "run" ? "Espere o ajuste das marcas terminar" : "");
     // The lyrics are one long slide: offer the split before marking.
     const sung = draft.filter((x) => !isBlank(x));
-    const longLines = byLine && !split && sung.length === 1 && sung[0].lines.length > 4 ? sung[0].lines.length : 0;
+    const longLines = byLine && (!split || edited) && sung.length === 1 && sung[0].lines.length > 4 ? sung[0].lines.length : 0;
     // Where Espaço goes after line `i`: the next slide's first line (one
     // press per slide), Depois da letra after the last; slide by slide on the old page.
     const after = (marks, i) => {
@@ -373,7 +397,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
 
     // Every change of the marks can be undone (Backspace, Desfazer). Any
     // change ends the dashed marks (they are ordinary now) and the tap's note.
-    const snapshot = (more = {}) => setUndo((u) => [...u.slice(-49), { draft, split, karaoke, end, endFade, start, aligned, sug, owner, ...more }]);
+    const snapshot = (more = {}) => setUndo((u) => [...u.slice(-49), { draft, split, edited, karaoke, end, endFade, start, aligned, sug, owner, ...more }]);
     // A mark touched while the adjustment runs cancels it, and says why; the
     // offer goes too ("A faixa fica até você ajustar … ou mexer numa marca").
     const marksTouched = (why = "Ajuste cancelado: você mexeu numa marca. As marcas ficaram como você deixou.") => {
@@ -433,6 +457,9 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
     };
     // Ouvir o fim: the 4 s before it, then the fade, stopping by itself.
     const hearEnd = () => { if (!isMark(end)) return; seek(Math.max(0, end - 4)); play(); };
+    // An open row is a slide's number: what puts slides in, takes them out or
+    // starts a recording shuts it, or it would be over another slide.
+    const shutRow = () => { setField(null); setCutting(null); };
     // Backspace / Desfazer: the marks before, and the gold row back on the
     // first one that changed (so Espaço marks it again).
     const undoLast = () => {
@@ -442,12 +469,15 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
         // The slide put in, or taken out, by what is undone (by its number among them).
         const inserted = entry.inserted === undefined ? null : partAt(draft, entry.inserted);
         const removed = entry.removed === undefined ? null : partAt(recut === null ? entry.draft : cutDraft(entry.draft, recut), entry.removed);
-        const back = undoneDraft(entry.draft, draft, { recut, inserted, removed });
+        const { text } = entry; // the slides' words changed (putText)
+        const back = undoneDraft(entry.draft, draft, { recut, inserted, removed, text });
         const before = slideStarts(back);
         const at = before.findIndex((v, i) => (isMark(v) ? v !== starts[i] : isMark(starts[i])));
         // Only the Fim or the Início undone: an adjustment going goes on.
         if (!sameRun({ starts: before, lineRows: draftShape(back), media }, { starts, lineRows: shape, media })) marksTouched(MARKS_CHANGED);
         setDraft(back);
+        shutRow();
+        setEdited(entry.edited);
         setKaraoke(entry.karaoke);
         setEnd(entry.end);
         if (entry.endFade !== undefined) setEndFade(entry.endFade);
@@ -466,13 +496,17 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
             const past = inserted === back.length && (!hasAfter || afterSlide(back) >= 0);
             setSel(past ? draftGroups(back).at(-1).first : line);
             setRec((v) => (v === null ? null : inserted !== null ? (v > line ? v - 1 : v) : (v >= line ? v + 1 : v)));
+        } else if (text) {
+            setSel(draftGroups(back)[Math.max(0, Math.min(text.was ? text.at : text.at - 1, back.length - 1))].first);
+            setRec(null);
+            setWalked((v) => v + 1);
         } else if (to >= 0) { setSel(to); if (rec !== null) setRec(to); }
         setDone(null);
         setFinished(false);
     };
     // A click on a row (or its ✕): the gold row goes there.
     const pointAt = (i) => { setSel(i); if (rec !== null) setRec(i); };
-    const startRecording = () => { setSug(null); setDone(null); setFinished(false); setRec(sel); if (!playing) play(); };
+    const startRecording = () => { shutRow(); setSug(null); setDone(null); setFinished(false); setRec(sel); if (!playing) play(); };
 
     // From the keyboard the focus goes to Tocar, not back to the button that
     // started it: there the next Espaço would press it again, not pause.
@@ -585,7 +619,11 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
     // Lyrics that are one slide, split here (0: one slide again): each new
     // slide comes in at the time of its own first line; so do the marks a
     // Desfazer on screen goes back to.
-    const splitBy = (k) => { setSplit(k); if (k) setRec(null); setAligned((a) => (k ? null : cutWaiting(a, k))); setDone((d) => cutWaiting(d, k)); setDraft((d) => cutDraft(d, k)); };
+    const splitBy = (k) => {
+        if (edited) { const next = cutDraft(draft, k); putText({ draft: next, at: 0, was: draft.length, now: next.length }, 0); return; }
+        splitLyrics(k);
+    };
+    const splitLyrics = (k) => { shutRow(); setSplit(k); if (k) setRec(null); setAligned((a) => (k ? null : cutWaiting(a, k))); setDone((d) => cutWaiting(d, k)); setDraft((d) => cutDraft(d, k)); };
     // The file on the page goes (another one comes in; "" = none): it stops,
     // and with it the adjustment going and the result waiting, which were for
     // it (swapDraft: the marks before it come back), and so does "Tudo
@@ -744,6 +782,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
             if (!a) return;
             // Salvar: what the bar's button does, then on where it was going.
             if (a === "save") {
+                if (typing) { saveOpen(all); return; }
                 if (!canApply) { say?.(sug ? "Marque o 1º slide com Espaço, ou Pular, antes de salvar." : aligned ? "Use ou desfaça as marcas tracejadas antes de salvar." : align?.phase === "run" ? "Espere o ajuste das marcas terminar, ou cancele." : host?.blocked || "Nada para salvar."); return; }
                 await apply(all);
                 return;
@@ -756,8 +795,8 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
         if (!canApply) return;
         const repeats = repeatStarts(draft);
         const extra = {
-            ...options, ...(secondsDirty ? { durations: slideDurations } : {}),
-            ...((media || "") !== (mediaIn || "") ? { audio_url: media } : {}), ...(split > 0 ? { split } : {}),
+            ...options, ...(secondsDirty || edited ? { durations: slideDurations } : {}),
+            ...((media || "") !== (mediaIn || "") ? { audio_url: media } : {}), ...(edited ? { lyrics: lyricsOf(draft) } : split > 0 ? { split } : {}),
             ...(end !== endStart || (end !== null && endFade !== fadeStart) ? { end_at: end, end_fade: endFade } : {}),
             ...(start !== startFirst ? { start_at: start } : {}),
             ...(intro !== (introIn || "") ? { intro_mode: intro } : {}),
@@ -766,7 +805,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
             ...(timesDirty && (repeats.length || repeatsIn?.length) ? { repeat_starts: repeats } : {}),
             // The parts inserted here, each before the sung line of the
             // lyrics it now precedes (insertParts in songImport.js).
-            ...(partsIn > 0 ? { parts: (lineRows || []).flatMap((r, i) => (r.part ? [{ before: lineRows.slice(0, i).filter((x) => !x.part).length, label: r.label }] : [])) } : {}),
+            ...(partsIn > 0 && !edited ? { parts: (lineRows || []).flatMap((r, i) => (r.part ? [{ before: lineRows.slice(0, i).filter((x) => !x.part).length, label: r.label }] : [])) } : {}),
         };
         if (await onApply(timesDirty ? linesNow : initial, extra, { start, end, endFade, marksDirty }, all)) recovery.clear();
     };
@@ -777,6 +816,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
         if (mode === "esc" && picking) setPicking(false);
         else if (mode === "esc" && find) setFind(false);
         else if (mode === "esc" && alignDlg) setAlignDlg(false);
+        else if (mode === "esc" && (field || cutting)) closeOpen();
         else if (mode === "esc" && cropping) setCropping(null);
         else if (mode === "esc" && align?.phase === "run") cancelAlign();
         else if (mode === "esc" && picked.size) setPicked(new Set());
@@ -798,14 +838,39 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
             if (document.querySelector(".console .scrim:not(.win-scrim)") || e.repeat) return;
             // Commit the focused time field before reading the draft.
             if (e.target.matches?.("input")) e.target.blur();
+            if (field || cutting) { saveOpen(); return; }
             requestAnimationFrame(() => saveButton.current?.());
             return;
         }
         if (document.querySelector(".console .scrim:not(.win-scrim)")) return;
+        if (cutting && draft[cutting.k] && !e.ctrlKey && !e.altKey && !e.metaKey && ["ArrowUp", "ArrowDown", "Enter"].includes(e.key) && !(e.key === "Enter" && e.target.closest?.("button"))) {
+            const most = draft[cutting.k].lines.length - 1;
+            if (e.key === "Enter") cutHere(cutting.k, cutting.at); else setCutting({ ...cutting, at: Math.max(1, Math.min(most, cutting.at + (e.key === "ArrowUp" ? -1 : 1))) });
+            e.preventDefault(); e.stopPropagation();
+            return;
+        }
+        if (e.key === "F2" && !e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey && !e.target.closest?.("input, textarea, select, .kx-pop")) {
+            // A row open already keeps what was typed: the focus goes back to it.
+            if (rowOpen) focusOpen();
+            else if (byLine && rows.length) {
+                const why = textWhy || barBlank;
+                if (why) say?.(`${why}.`);
+                else { setShowDetails(true); openLetra(true); editSlideAt(barK); }
+            }
+            e.preventDefault(); e.stopPropagation();
+            return;
+        }
         // What the control that has the focus answers itself stays its own
         // (syncKeys.js: a Seg's and a flag's arrows, a button's Espaço).
         const k = syncKey(e, { recording: rec !== null, marking: rec !== null || Boolean(sug) });
         if (!k) return;
+        // With a row open (the focus on its buttons, or on the line that cuts)
+        // Desfazer undoes no step: Dividir closes, the field takes the focus back.
+        if (rowOpen && ["undo", "up", "down"].includes(k)) {
+            if (cutting) closeOpen(); else focusOpen();
+            e.preventDefault(); e.stopPropagation();
+            return;
+        }
         if (k === "space" || k === "exact") {
             if (rec !== null) markNext(k === "exact");
             else if (sug && playing) anchorAt(now());
@@ -984,7 +1049,18 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
     const goldRow = rowOfLine(rec !== null ? rec : sel);
     const onAfter = allRows[goldRow]?.last === true;
     const chosenK = Math.max(0, Math.min(goldRow < 0 ? 0 : goldRow, rows.length - 1)); // the slide chosen
-    const goToRow = ({ k, i, value }) => { if (picked.size) setPicked(new Set()); rangeFrom.current = k; pointAt(i); if (isMark(value)) seek(value); };
+    // The slide the bar over the list acts on: the gold one (Depois da letra: none,
+    // and a new slide goes before it).
+    const barK = onAfter ? rows.length - 1 : chosenK;
+    const goToRow = ({ k, i, value }) => {
+        if (picked.size) setPicked(new Set());
+        rangeFrom.current = k;
+        pointAt(i);
+        if (!isMark(value)) return;
+        seek(value);
+        // While it plays the timeline turns its page by itself.
+        if (!playing) setFrom((f) => showTime(f, span, value, duration));
+    };
     const listRef = useRef(null);
     const [walked, setWalked] = useState(0);
     useKeepInView(listRef, ".sync-row:has(> .sync-slide[aria-pressed='true'])", [walked], { enabled: walked > 0 });
@@ -1000,18 +1076,148 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
     };
     const rowMenu = (e, { k, g, i, value, last }) => {
         e.preventDefault();
+        const words = !last && g && !isBlank(draft[k]);
+        const blankOff = blankWhy || (rec !== null ? textWhy : "");
         menu(e, { title: last ? "Depois da letra" : `Slide ${k + 1}`, items: [
+            words && menuItem("editarSlide", { disabled: Boolean(textWhy), title: textWhy || undefined, onSelect: () => editSlideAt(k) }),
+            words && { label: draft[k].lines.length > 2 ? "Dividir…" : "Dividir", icon: "split", disabled: Boolean(textWhy || splitWhy(draft, k)), title: textWhy || splitWhy(draft, k) || undefined, onSelect: () => splitSlideAt(k) },
+            words && { label: "Juntar com o próximo", icon: "join", disabled: Boolean(textWhy || joinWhy(draft, k)), title: textWhy || joinWhy(draft, k) || undefined, onSelect: () => joinSlideAt(k) },
+            words && menuItem("duplicar", { disabled: Boolean(textWhy), title: textWhy || undefined, onSelect: () => putText(copyText(draft, k), k + 1) }),
+            byLine && !last && "sep",
+            byLine && !last && { label: "Novo slide depois", icon: "plus", disabled: Boolean(textWhy), title: textWhy || undefined, onSelect: () => newSlideAt(k) },
+            byLine && !last && { label: "Slide em branco depois", icon: "plus", disabled: Boolean(blankWhy), title: blankWhy || "Um slide sem palavras: as telas mostram só o fundo e o som continua",
+                sub: PARTS.map((p) => ({ label: p, onSelect: () => insertPart(k, p) })) },
+            byLine && !last && "sep",
             !last && { label: "Selecionar daqui até o fim", icon: "listChecks", onSelect: () => { setPicked(new Set(pickable.filter((r) => r.k >= k).map((r) => r.k))); rangeFrom.current = k; } },
             { label: "Selecionar todos", icon: "listChecks", onSelect: () => setPicked(new Set(pickable.map((r) => r.k))) },
             picked.size > 0 && { label: "Limpar a seleção", icon: "x", onSelect: () => setPicked(new Set()) },
             "sep",
-            byLine && !last && { label: "Slide em branco depois", icon: "plus", disabled: Boolean(blankWhy), title: blankWhy || "Um slide sem palavras: as telas mostram só o fundo e o som continua",
-                sub: PARTS.map((p) => ({ label: p, onSelect: () => insertPart(k, p) })) },
-            !last && g && draft[k]?.part && { label: "Tirar o slide em branco", icon: "x", onSelect: () => takeBlank(k) },
             { label: "Tirar a marca", icon: "x", disabled: !isMark(value), onSelect: () => (last ? clearAfter() : g ? clearSlide(g) : unmark(i)) },
             { label: "Tirar todas as marcações…", icon: "x", disabled: !marked, onSelect: clearAll },
+            g && "sep",
+            // One put in here goes as it came; one of the lyrics is a change of them.
+            g && isBlank(draft[g === slideOf[afterK] ? afterK : k]) && (draft[g === slideOf[afterK] ? afterK : k].part && !edited
+                ? { label: "Tirar o slide em branco", icon: "x", onSelect: () => takeBlank(slideOf.indexOf(g)) }
+                : { label: "Tirar o slide em branco", icon: "x", disabled: Boolean(blankOff || textWhy), title: blankOff || textWhy || undefined, onSelect: () => putText(dropText(draft, slideOf.indexOf(g)), Math.max(0, slideOf.indexOf(g) - 1)) }),
+            words && menuItem("excluir", { disabled: Boolean(textWhy || dropWhy(draft, k)), title: textWhy || dropWhy(draft, k) || undefined, onSelect: () => dropSlideAt(k) }),
         ].filter(Boolean) });
     };
+    // ---------- The slides' words (owner 2026-12-26, request 1; slideText.js) ----------
+    // `res`: { draft, at, was, now, turned }, one undo step; the gold on slide `to`.
+    const putText = (res, to) => {
+        const running = align?.phase === "run";
+        if (running) cancelAlign();
+        shutRow();
+        snapshot({ text: { at: res.at, was: res.was, now: res.now } });
+        setDraft(res.draft);
+        setEdited(true);
+        setSug(null); setDone(null); setFinished(false); setPicked(new Set());
+        setSel(draftGroups(res.draft)[Math.max(0, Math.min(to, res.draft.length - 1))].first);
+        setWalked((v) => v + 1);
+        const words = [turnedWords(res.turned), running && "O ajuste das marcas foi cancelado."].filter(Boolean).join(" ");
+        if (words) say?.(words);
+    };
+    // From the keyboard the focus goes back to the gold slide.
+    const toList = () => { if (lastInputWasKeyboard()) requestAnimationFrame(() => listRef.current?.querySelector(".sync-slide[aria-pressed='true']")?.focus({ preventScroll: true })); };
+    const focusOpen = () => listRef.current?.querySelector(".sync-open :is(textarea, .sync-cutter)")?.focus();
+    const closeOpen = () => { shutRow(); toList(); };
+    const openOn = (k) => { setSel(firsts[k]); setPicked(new Set()); setCutting(null); setWalked((v) => v + 1); };
+    const editSlideAt = (k) => {
+        const why = textWhy || (isBlank(draft[k]) ? "Um slide em branco não tem letra" : "");
+        if (why) { say?.(`${why}.`); return; }
+        openOn(k);
+        setField({ k, text: draft[k].body, was: draft[k].body });
+    };
+    const newSlideAt = (k) => { openOn(k); setField({ k, text: "", was: "", add: true }); };
+    const splitSlideAt = (k) => {
+        const count = draft[k].lines.length;
+        if (count === 2) { cutHere(k, 1); return; }
+        openOn(k);
+        setField(null);
+        setCutting({ k, at: Math.round(count / 2) });
+    };
+    // The second half is the gold one: with no time of its own it waits for Aqui there.
+    const cutHere = (k, row) => { putText(splitText(draft, k, row), k + 1); toList(); };
+    const joinSlideAt = (k) => putText(joinText(draft, k), k);
+    const dropSlideAt = async (k) => {
+        const slide = draft[k];
+        if (!(await ask(dropQuestion(slide, k)))) return;
+        const now = pageRef.current.draft;
+        if (now[k]?.text !== slide.text) return;
+        putText(dropText(now, k), Math.min(k, now.length - 2));
+    };
+    // Pronto: the field's words are the slide's. false: it stays open (nothing written).
+    const keepField = () => {
+        const { k, add, text } = field;
+        const res = add ? addText(draft, k, text) : editText(draft, k, text);
+        if (res.refused) { say?.(EMPTY_WORDS); return false; }
+        setField(null);
+        if (res.draft) {
+            // Cut in it, the first half with no time is the one to mark.
+            const waits = res.draft.slice(res.at, res.at + res.now).findIndex((s) => !isMark(s.at));
+            putText(res, res.at + (res.now > 1 && waits > 0 ? waits : 0));
+        }
+        toList();
+        return true;
+    };
+    const finishOpen = () => { if (field) return keepField(); setCutting(null); return true; };
+    // Salvar with the row still open: its words first, then the page as it is by then.
+    const saveOpen = (all = false) => {
+        let ok = false;
+        flushSync(() => { ok = finishOpen(); });
+        if (ok) saveButton.current?.(all);
+    };
+    // A press outside the open row is Pronto (Dividir: Cancelar). A click on
+    // another row, which may have another number by then, still goes to that slide.
+    const pageRef = useRef(null);
+    pageRef.current = { draft, finishOpen, focusOpen, emptied: () => Boolean(field && !field.add && editText(draft, field.k, field.text).refused), openK: (field || cutting)?.k, go: (k) => { const row = allRows[k]; if (row) goToRow(row); } };
+    const rowOpen = Boolean(field || cutting);
+    useEffect(() => {
+        if (!rowOpen) return undefined;
+        let inside = false;
+        const own = (el) => Boolean(el instanceof Element && el.closest(".sync-open, .kx-pop, .ctx-menu, .dialog, .scrim:not(.win-scrim)"));
+        const down = (e) => { inside = own(e.target); };
+        const press = (e) => {
+            if (inside || own(e.target) || !(e.target instanceof Element)) { inside = false; return; }
+            const { openK, emptied, draft: was } = pageRef.current;
+            // Emptied, it stays open for an answer: only listening goes on.
+            if (emptied()) {
+                if (!heldByEmpty(e.target)) return;
+                e.preventDefault(); e.stopPropagation();
+                pageRef.current.finishOpen(); // says why
+                pageRef.current.focusOpen();
+                return;
+            }
+            const row = e.target.closest(".sync-list [data-k]");
+            const k = row ? Number(row.dataset.k) : null;
+            flushSync(() => { pageRef.current.finishOpen(); });
+            const more = pageRef.current.draft.length - was.length;
+            if (k === null || !more) return;
+            e.preventDefault(); e.stopPropagation();
+            pageRef.current.go(k > openK ? k + more : k);
+        };
+        // A button that is off gets no click: the press there is outside too
+        // (kept after the event, or the button it turns on would take the click).
+        const up = (e) => {
+            if (inside || own(e.target) || !(e.target instanceof Element) || !e.target.closest(":disabled")) return;
+            setTimeout(() => { if (pageRef.current.openK !== undefined && !pageRef.current.finishOpen()) pageRef.current.focusOpen(); }, 0);
+        };
+        document.addEventListener("pointerdown", down, true);
+        document.addEventListener("pointerup", up, true);
+        document.addEventListener("click", press, true);
+        document.addEventListener("contextmenu", press, true);
+        return () => { document.removeEventListener("pointerdown", down, true); document.removeEventListener("pointerup", up, true); document.removeEventListener("click", press, true); document.removeEventListener("contextmenu", press, true); };
+    }, [rowOpen]);
+    const guesses = byLine && follow === "marks" && rec === null && !sug && !aligned ? guessedStarts(draft, { length: isMark(end) ? end + endFade : duration, from: zero }) : [];
+    const barBlank = onAfter ? "Escolha um slide da letra" : !rows.length || isBlank(draft[barK]) ? "Um slide em branco não tem letra" : "";
+    const slideBar = byLine && rows.length > 0 && (
+        <SlideBar name={onAfter ? "Depois da letra" : `Slide ${barK + 1}`} acts={[
+            { label: "Editar", icon: "edit", title: "Editar a letra deste slide · F2 ou dois cliques", why: textWhy || barBlank, run: () => editSlideAt(barK) },
+            { label: "Dividir", icon: "split", title: "Dividir em dois slides: o primeiro fica com o tempo", why: textWhy || barBlank || splitWhy(draft, barK), run: () => splitSlideAt(barK) },
+            { label: "Juntar", icon: "join", title: "Juntar com o próximo slide: fica o tempo deste", short: true, why: textWhy || barBlank || joinWhy(draft, barK), run: () => joinSlideAt(barK) },
+            { label: "Novo slide", icon: "plus", title: onAfter ? "Escrever um slide no fim da letra" : "Escrever um slide depois deste", short: true, why: textWhy, run: () => newSlideAt(barK) },
+        ]} />
+    );
     const openFind = () => { setRec(null); setFind(true); };
     // Buscar marcas ▾ (B1 = B): the two ways to marks ready-made, as a menu
     // under the button, and the slides spread evenly at its end.
@@ -1041,6 +1247,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
         const line = firsts[k] ?? n;
         const running = at === null && align?.phase === "run";
         if (at !== null) marksTouched(); else if (running) cancelAlign();
+        shutRow();
         const put = (d) => insertSlide(d, k, { label });
         const next = put(draft);
         snapshot({ inserted: partNo(next, k) });
@@ -1062,6 +1269,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
     const takeBlank = (k) => {
         const line = firsts[k];
         marksTouched(MARKS_CHANGED);
+        shutRow();
         snapshot({ removed: partNo(draft, k) });
         setDraft(removeSlide(draft, k));
         setAligned((a) => { const left = touchAligned(a, [line]); return left && { ...shiftAligned(left, line, -1), before: removeSlide(left.before, k) }; });
@@ -1114,9 +1322,13 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
                                 const low = dashed && lowSet.has(holder);
                                 const onAir = (g ? slideNow === k : i === playingIdx) && !sug;
                                 const step = (d) => (e) => { e.stopPropagation(); change(picked.has(k) && picked.size > 1 ? shiftMarks(starts, pickedLines(), d) : nudge(starts, holder, d)); };
-                                return (
-                                    <div key={last ? "after" : k} role="listitem" className={`sync-row ${last ? "is-last" : ""} ${onAir ? "is-air" : ""} ${inside(rec) || inside(anchor) ? "is-prev" : ""} ${inside(sel) ? "is-sel" : ""} ${picked.has(k) ? "is-marked" : ""} ${sug || dashed ? "is-sug" : ""}`}
+                                if (cutting && !last && k === cutting.k) return <SlideCut key={k} n={k + 1} lines={text.split("\n")} at={cutting.at} onAt={(to) => setCutting({ k, at: to })} onCut={(to) => cutHere(k, to)} onCancel={closeOpen} />;
+                                const fieldEl = field && !last && k === field.k && <SlideField key={field.add ? "new" : k} n={field.add ? "" : k + 1} add={field.add} value={field.text} onChange={(v) => setField((f) => f && { ...f, text: v })} onDone={keepField} onCancel={closeOpen} onDrop={!field.add && !dropWhy(draft, k) ? () => dropSlideAt(k) : null} />;
+                                if (fieldEl && !field.add) return fieldEl;
+                                const rowEl = (
+                                    <div key={last ? "after" : k} data-k={k} role="listitem" className={`sync-row ${last ? "is-last" : ""} ${onAir ? "is-air" : ""} ${(sug ? inside(anchor) : k === goldRow) ? "is-prev" : ""} ${inside(sel) ? "is-sel" : ""} ${picked.has(k) ? "is-marked" : ""} ${sug || dashed ? "is-sug" : ""}`}
                                         onClick={(e) => { if ((e.ctrlKey || e.metaKey || e.shiftKey) && i < n) { pickRow(k, e); return; } goToRow(row); }}
+                                        onDoubleClick={(e) => { if (g && !last && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.target.closest(".sync-time, .sync-acts")) editSlideAt(k); }}
                                         onContextMenu={(e) => rowMenu(e, row)} title={last ? undefined : text}>
                                         {/* The slide itself is the button (its click is the row's); the field and the actions stand beside it, not inside. */}
                                         <button type="button" className="sync-slide" tabIndex={k === Math.max(0, goldRow) ? 0 : -1} aria-pressed={k === goldRow} aria-current={onAir ? "true" : undefined}>
@@ -1127,7 +1339,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
                                             </span>
                                         </button>
                                         {low && <span className="sync-check" title={aligned?.door === "cuts" ? "Uma troca duvidosa ou estimada: toque um pouco antes e confira" : "As gravações se parecem pouco aqui: toque um pouco antes e confira"}>confira</span>}
-                                        <TimeField onBad={badTime} value={value} sug={Boolean(sug) || dashed} low={low} disabled={last && Boolean(afterWhy)} label={last ? "Tempo em que a letra sai" : undefined}
+                                        <TimeField onBad={badTime} value={value} guess={!last && isMark(guesses[k]) ? guessWords(guesses[k]) : ""} sug={Boolean(sug) || dashed} low={low} disabled={last && Boolean(afterWhy)} label={last ? "Tempo em que a letra sai" : undefined}
                                             onCommit={(v) => (last ? leaveAt(v) : g ? (v === null ? clearSlide(g) : setSlide(g, v)) : change(setMark(starts, i, v)))} />
                                         <span className="sync-acts">
                                             <IconBtn small name="minus" title={`−${String(STEP).replace(".", ",")} s`} disabled={!isMark(value)} onClick={step(-STEP)} />
@@ -1138,6 +1350,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
                                         </span>
                                     </div>
                                 );
+                                return fieldEl ? [rowEl, fieldEl] : rowEl;
                             })}
         </>
     );
@@ -1161,7 +1374,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
                     <TimeField onBad={badTime} label="Início do arquivo" value={inicio} onCommit={(v) => changeStart(v)} />
                     <span className="sync-acts">
                         <Btn small kind="outline" onClick={() => changeStart(now())} title="Marca o Início no tempo que está tocando agora">Início aqui</Btn>
-                        <Btn small disabled={!isMark(inicio)} onClick={hearStart} title="Tocar do Início, entrando como no ar"><Icon name="play" size={12} />Ouvir</Btn>
+                        <Btn small data-listen="" disabled={!isMark(inicio)} onClick={hearStart} title="Tocar do Início, entrando como no ar"><Icon name="play" size={12} />Ouvir</Btn>
                         <IconBtn small name="x" title="Tirar o início · começa no começo do arquivo" disabled={!isMark(inicio)} onClick={() => changeStart(null)} />
                     </span>
                 </div>
@@ -1170,7 +1383,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
                     <TimeField onBad={badTime} label="Fim do arquivo" value={end} onCommit={(v) => changeEnd(v)} />
                     <span className="sync-acts">
                         <Btn small kind="outline" onClick={() => changeEnd(now())} title="Marca o Fim no tempo que está tocando agora">Fim aqui</Btn>
-                        <Btn small disabled={!isMark(end)} onClick={hearEnd} title="Tocar os 4 s antes do fim e o fade, que para sozinho"><Icon name="play" size={12} />Ouvir</Btn>
+                        <Btn small data-listen="" disabled={!isMark(end)} onClick={hearEnd} title="Tocar os 4 s antes do fim e o fade, que para sozinho"><Icon name="play" size={12} />Ouvir</Btn>
                         <IconBtn small name="x" title="Tirar o fim · toca até o arquivo acabar" disabled={!isMark(end)} onClick={() => changeEnd(null)} />
                     </span>
                 </div>
@@ -1222,14 +1435,14 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
     // One band at a time (blankSlide.js bandOf).
     const cutsWait = cutsOffer && !aligned && rec === null;
     const band = bandOf({ crop: Boolean(cropping), sug: Boolean(sug), aligned: Boolean(aligned), run: align?.phase === "run", cutsNow: Boolean(vc.reading || vc.error), swap: align?.phase === "offer",
-        oneSlide: longLines > 0, cuts: Boolean(vc.cuts) && cutsWait, endOff: !live && rec === null && endCuts({ at: afterAt, end, was: { at: wasAt, end: cameEnd } }), left: finished, moved: Boolean(done), split: split > 0 });
+        oneSlide: longLines > 0, cuts: Boolean(vc.cuts) && cutsWait, endOff: !live && rec === null && endCuts({ at: afterAt, end, was: { at: wasAt, end: cameEnd } }), left: finished, moved: Boolean(done), split: split > 0 && !edited });
     return (
         <>
             <WinBar title={host.title} sub={`${host.sub || title}${dirtyAll || split ? " · não salvo" : ""}`}
                 actions={<>
-                    <Btn small onClick={() => setShowDetails((v) => !v)} aria-expanded={showDetails}>{showDetails ? "Ocultar edição" : "Mostrar edição"}</Btn>
+                    <Btn small data-hold="" onClick={() => setShowDetails((v) => !v)} aria-expanded={showDetails}>{showDetails ? "Ocultar edição" : "Mostrar edição"}</Btn>
                     <Btn small onClick={() => leave()}>Cancelar</Btn>
-                    <Btn small kind="brand" disabled={!canApply} onClick={() => apply()} title={saveTip}>{applyWord}</Btn>
+                    <Btn small kind="brand" data-hold="" disabled={!canApply} onClick={() => apply()} title={saveTip}>{applyWord}</Btn>
                 </>} />
             {recovery.banner}
             <div className="win-body sync">
@@ -1244,7 +1457,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
                         <input ref={fileRef} type="file" accept="video/*,audio/*" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; fromComputer(f); }} />
                         {video && n > 0 && !mediaOnly && <CutsButton vc={vc} found={cutsHere?.length} />}
                         {video && n > 0 && !mediaOnly && <Seg small label="Visualização" value={sideBySide ? "lado" : "sobre"} onChange={(v) => { const next = v === "lado"; setSideBySide(next); try { localStorage.setItem("keryx.sync.sideBySide", next ? "1" : "0"); } catch { /* preference is optional */ } }} options={[["sobre", "Sobrepostos"], ["lado", "Lado a lado"]]} />}
-                        <Seg small label="Velocidade" value={String(speed)} onChange={(v) => toSpeed(Number(v))} options={SPEEDS.map((v) => [String(v), `${String(v).replace(".", ",")}×`, { title: `Tocar a ${String(v).replace(".", ",")}× · [ e ]` }])} />
+                        <span data-listen="" style={{ display: "contents" }}><Seg small label="Velocidade" value={String(speed)} onChange={(v) => toSpeed(Number(v))} options={SPEEDS.map((v) => [String(v), `${String(v).replace(".", ",")}×`, { title: `Tocar a ${String(v).replace(".", ",")}× · [ e ]` }])} /></span>
                     </>} bodyStyle={{ display: "flex", flexDirection: "column", gap: "var(--space-2)", padding: "var(--space-2)" }}>
                         {["crop", "cutsNow", "cuts"].includes(band) && <CutsNotes vc={vc} found={cutsHere?.length} count={total} offer={cutsWait}
                             onUse={takeCuts} onDismiss={() => setCutsOffer(false)}
@@ -1365,7 +1578,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
                                 : playingIdx >= 0 && !sug && <span className="sync-now">Slide {playingIdx + 1}{slides[playingIdx]?.label ? ` · ${slides[playingIdx].label}` : ""}</span>}
                             {video && cropping && <CropBox videoRef={mediaRef} value={cropping} onChange={setCropping} />}
                         </div>
-                        <div ref={ctlRef} className="sync-ctl">
+                        <div ref={ctlRef} className="sync-ctl" data-listen="">
                             <IconBtn name="skip-back" title={inicio ? "Voltar ao Início marcado" : "Voltar ao início"} onClick={() => seek(zero)} />
                             <button type="button" className="kx-btn kx-t sync-skip" onClick={() => seek(now() - SEEK_SECONDS)} title="Voltar 2 segundos · ←">−2</button>
                             <IconBtn name={playing ? "pause" : "play"} className="sync-play" title={playing ? "Pausar · Espaço" : "Tocar · Espaço"} onClick={() => (playing ? pause() : play())} />
@@ -1380,8 +1593,8 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
                             </>}
                             <IconBtn name="help" title={mediaOnly
                                 ? "Como usar: a régua de cima leva o tempo (clique ou arraste) · arraste a bandeira branca (Início) ou a vermelha (Fim) · Ctrl + roda aproxima · arraste a faixa de cima para ver outro trecho · Espaço toca · ← → andam 2 s"
-                                : `Verde indica o slide atual e dourado indica o próximo a marcar. Use a régua para navegar · arraste uma marca para ajustar (encaixa em ${String(STEP).replace(".", ",")} s), um clique nela vai ao tempo dela · Ctrl + roda aproxima · arraste a faixa de cima para ver outro trecho · Espaço marca (gravando) ou toca · depois do último slide, o Espaço tira a letra e o som continua · Backspace ou Ctrl+Z desfaz · ← → andam 2 s · ↑ ↓ escolhem o slide · [ ] mudam a velocidade. No ar, para a letra voltar sem mexer no som: pause a letra automática no player e clique no último slide com letra`} />
-                            <IconBtn name="undo" title="Desfazer a última mudança · Backspace ou Ctrl+Z" disabled={!undo.length} onClick={undoLast} />
+                                : `Verde indica o slide que toca agora e dourado o escolhido: é ele que a barra da lista muda e, gravando, o próximo a marcar. Use a régua para navegar · arraste uma marca para ajustar (encaixa em ${String(STEP).replace(".", ",")} s), um clique nela vai ao tempo dela · Ctrl + roda aproxima · arraste a faixa de cima para ver outro trecho · Espaço marca (gravando) ou toca · depois do último slide, o Espaço tira a letra e o som continua · Backspace ou Ctrl+Z desfaz · ← → andam 2 s · ↑ ↓ escolhem o slide · [ ] mudam a velocidade. No ar, para a letra voltar sem mexer no som: pause a letra automática no player e clique no último slide com letra`} />
+                            <IconBtn name="undo" data-hold="" title="Desfazer a última mudança · Backspace ou Ctrl+Z" disabled={!undo.length} onClick={undoLast} />
                         </div>
                         {markStrip}
                         <SyncTimeline duration={duration} t={t} from={from} span={span} laneRef={laneRef} media={live ? "" : media} tip={dragTip}
@@ -1424,12 +1637,13 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
                                             {follow === "time" && <>
                                                 <div className="ed-adv"><span>Cada slide</span><NumBox label="Segundos por slide" min={SLIDE_SECONDS_RANGE[0]} max={SLIDE_SECONDS_RANGE[1]} unit="s" value={each} onChange={(v) => setOptions((prev) => ({ ...prev, slide_seconds: v }))} /></div>
                                                 {slideOf.length > 0 && <div className="ed-adv">
-                                                    <select className="cfg-select" aria-label="Slide com duração própria" value={durationIndex} onChange={(e) => setDurationIndex(Number(e.target.value))}>{slideOf.map((g, i) => <option key={i} value={i}>Slide {i + 1}</option>)}</select>
+                                                    <select className="cfg-select" aria-label="Slide com duração própria" value={Math.min(durationIndex, slideOf.length - 1)} onChange={(e) => setDurationIndex(Number(e.target.value))}>{slideOf.map((g, i) => <option key={i} value={i}>Slide {i + 1}</option>)}</select>
                                                     <NumBox label="Duração deste slide" min={SLIDE_SECONDS_RANGE[0]} max={SLIDE_SECONDS_RANGE[1]} unit="s" value={slideDurations[durationIndex] || each} onChange={(v) => setDraft((d) => d.map((x, i) => (i === durationIndex ? { ...x, seconds: v === each ? null : v } : x)))} />
                                                 </div>}
                                             </>}
                                         </div>}
                         {!n && !mediaOnly && <Empty icon="list" title="Nenhum slide">{live ? "Escreva a letra no editor primeiro." : "Escreva a letra no editor para marcar os slides. O início e o fim já dá para marcar."}</Empty>}
+                                        {slideBar}
                                         <div className="sync-list" ref={listRef} role="list" aria-label="Slides">
                                             {introRow}
                                             {rowsEl}

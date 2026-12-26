@@ -1,11 +1,15 @@
 // Marcar os tempos over one draft (owner 2026-12-26): the page keeps the
 // song's slides as a list of
-//   { text, label, at, lines, again, seconds, part? }
+//   { text, label, at, lines, again, seconds, part?, head?, body?, kept? }
 // `at` is when the slide comes in (seconds of the file, null = no mark);
 // `lines` one entry per row of its text and `again` one per repetition from
 // the 2nd time on, both as distances from `at` (null = no time), so moving a
 // slide carries them; `seconds` its own time in Por tempo; `part` a part with
-// no lyrics inserted on the page. Never stored in this form: line_starts
+// no lyrics inserted on the page; `head` and `body` its rows of the lyrics
+// (slideSource.js; none: the slides do not follow them); `kept`, only while a
+// slide waits for its time, the times its rows had on the file before they were
+// joined or cut (slideText.js): neither shown nor saved, there for the next cut
+// or its mark. Never stored in this form: line_starts
 // (lineTimes) and repeat_starts (repeatStarts) are.
 // The slide's first line always has the slide's time: a slide whose first
 // line has none comes in at the first line that has one. A line or a
@@ -15,6 +19,7 @@
 import { fitMarks, chunkGroups, sameTime } from "./lyricSync.js";
 import { listOf, isPlain } from "../rowShape.js";
 import { marksBefore, swapMarks } from "./marksAlign.js";
+import { sungGroups, countOf, countAsNote } from "./slideSource.js";
 
 const isMark = (v) => Number.isFinite(v);
 const exact = (v) => Math.round(v * 1e6) / 1e6; // 134.2 - 131.1 is 3.1
@@ -22,9 +27,13 @@ const cent = (v) => Math.round(v * 100) / 100;
 const none = (list) => list.map(() => null);
 const rowsOf = (s) => String(s.text ?? "").split("\n");
 
+// The slide with nothing kept: marks from elsewhere, or none at all, came.
+const unkept = ({ kept, ...slide }) => slide; // eslint-disable-line no-unused-vars
+
 // The slide with the times of its rows, whatever slide they were in: it comes
 // in at its first marked one, the ones after it stay where they are.
-function timed(slide, times) {
+function timed(from0, times) {
+    const slide = unkept(from0);
     const from = times.findIndex(isMark);
     if (from < 0) return { ...slide, at: null, lines: none(times), again: none(slide.again) };
     const at = times[from];
@@ -93,21 +102,24 @@ export const repeatStarts = (draft) => timesOf(draft).flatMap(({ again }, k) => 
 
 // The slides' times changed (`starts`: slideStarts moved, typed, recorded,
 // spread): each slide's lines and repetitions go with it; one that lost its
-// mark lost theirs too.
+// mark lost theirs too. One that waited and has its mark now has the kept
+// times after it; with no mark left on the page nothing is kept.
 export function withStarts(draft, starts) {
     let first = 0;
+    const any = listOf(starts).some(isMark);
     return draft.map((s) => {
         const v = starts?.[first];
         first += s.lines.length;
-        if (!isMark(v)) return { ...s, at: null, lines: none(s.lines), again: none(s.again) };
+        if (!isMark(v)) return { ...(any ? s : unkept(s)), at: null, lines: none(s.lines), again: none(s.again) };
         if (v === s.at) return s;
+        if (s.kept) return { ...unkept(s), at: v, lines: s.lines.map((_, i) => (!i ? 0 : isMark(s.kept[i]) && s.kept[i] > v ? exact(s.kept[i] - v) : null)) };
         return { ...s, at: v, lines: s.lines.map((d, i) => (i ? d : 0)) };
     });
 }
 
 // Distribuir: the slides spread, nothing kept of the pace there was. The lines
 // enter by estimate and the repetitions have no time.
-export const spreadStarts = (draft, starts) => withStarts(draft.map((s) => ({ ...s, at: null, lines: none(s.lines), again: none(s.again) })), starts);
+export const spreadStarts = (draft, starts) => withStarts(draft.map((s) => ({ ...unkept(s), at: null, lines: none(s.lines), again: none(s.again) })), starts);
 
 // Marks of the rows from elsewhere (a recording of LRCLIB): each slide at its
 // first row found, the rows after it at their own times. The repetitions
@@ -124,7 +136,7 @@ export function takeLines(draft, marks) {
 // with the repetitions, which are of the file the draft's marks are of.
 export const innerTimes = (draft, { again = true } = {}) => draft.flatMap((s) => [...s.lines.slice(1), ...(again ? s.again : [])].map((d) => (isMark(s.at) && isMark(d) ? exact(s.at + d) : null)));
 export function placeInner(draft, starts, inner = null, { again = true } = {}) {
-    const moved = withStarts(draft, starts);
+    const moved = withStarts(draft.map(unkept), starts);
     if (!inner) return moved;
     let i = 0;
     return moved.map((s) => {
@@ -136,7 +148,8 @@ export function placeInner(draft, starts, inner = null, { again = true } = {}) {
 
 // A slide put in before slide `k` (a part with no lyrics), with no time.
 export const insertSlide = (draft, k, { text = "", label = "", part = true } = {}) => [
-    ...draft.slice(0, k), { text, label, at: null, lines: none(text.split("\n")), again: [], seconds: null, ...(part ? { part: true } : {}) }, ...draft.slice(k)];
+    ...draft.slice(0, k), { text, label, at: null, lines: none(text.split("\n")), again: [], seconds: null, ...(part ? { part: true } : {}),
+        ...(draft.some((s) => typeof s.body === "string") ? { head: `[${label}]`, body: "" } : {}) }, ...draft.slice(k)];
 
 // Slide `k` taken out: only one put in on the page (`part`).
 export const removeSlide = (draft, k) => draft.filter((_, i) => i !== k);
@@ -164,9 +177,13 @@ function cutRun(draft, n) {
     const rows = draft.flatMap(rowsOf);
     const times = draft.flatMap((s) => s.lines.map((d) => (isMark(s.at) && isMark(d) ? exact(s.at + d) : null)));
     const { label, seconds, again, at } = draft[0];
+    // Their rows of the lyrics go along; cut, the whole is no longer what repeats.
+    const groups = draft.every((s) => typeof s.body === "string") ? draft.flatMap((s) => sungGroups(s.body.split("\n"))) : null;
+    const counts = groups && countOf(groups.flat().join("\n")) > 0;
+    const source = (from, to) => { const body = groups.slice(from, to).flat().join("\n"); return { head: from ? "" : draft[0].head, body: counts && from && to === rows.length ? countAsNote(body) : body }; };
     return chunkGroups(rows.length, n, label).map((g, k, all) => {
         const end = all[k + 1]?.first ?? rows.length;
-        const s = timed({ text: rows.slice(g.first, end).join("\n"), label: g.label, at: null, lines: [], again: k ? [] : again, seconds: k ? null : seconds }, times.slice(g.first, end));
+        const s = timed({ text: rows.slice(g.first, end).join("\n"), label: groups ? label : g.label, at: null, lines: [], again: k ? [] : again, seconds: k ? null : seconds, ...(groups ? source(g.first, end) : {}) }, times.slice(g.first, end));
         // The slide's time may be another row's now: the repetitions stay where they were.
         return !k && isMark(at) && isMark(s.at) && s.at !== at ? { ...s, again: again.map((d) => (isMark(d) ? exact(at + d - s.at) : null)) } : s;
     });
@@ -180,9 +197,12 @@ export const cutWaiting = (waiting, n) => (waiting && n !== null ? { ...waiting,
 // Desfazer: the slides as an undo entry had them. The seconds are no mark, so
 // they stay as they are now, without the slide inserted since (`inserted`, its
 // number now) and with the one taken out (`removed`, its number before);
-// `recut`: the split of the page now, when it is not the entry's.
-export function undoneDraft(before, now, { recut = null, inserted = null, removed = null } = {}) {
+// `recut`: the split of the page now, when it is not the entry's. `text`: the
+// slides' words changed since (slideText.js: from `at` on, `was` slides are `now`
+// ones), and those come back with the seconds they had.
+export function undoneDraft(before, now, { recut = null, inserted = null, removed = null, text = null } = {}) {
     const back = recut === null ? before : cutDraft(before, recut);
+    if (text) return recut !== null ? back : back.map((s, i) => (i >= text.at && i < text.at + text.was ? s : { ...s, seconds: now[i < text.at ? i : i - text.was + text.now]?.seconds ?? null }));
     const seconds = now.map((s) => s.seconds).filter((_, i) => i !== inserted);
     if (removed !== null) seconds.splice(removed, 0, back[removed]?.seconds ?? null);
     return back.map((s, i) => ({ ...s, seconds: seconds[i] ?? null }));

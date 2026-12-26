@@ -27,5 +27,16 @@ export function syncKey(e, { marking = false, recording = false } = {}) {
     return { Backspace: "undo", ArrowLeft: "back", ArrowRight: "forward", ArrowUp: "up", ArrowDown: "down", "[": "slower", "]": "faster" }[e.key] || null;
 }
 
+// A slide emptied in its open row waits for an answer (words, Excluir or
+// Cancelar): meanwhile a press saves nothing and changes no slide, so every
+// control of the page is held but the ones that only play and listen
+// (`data-listen`); of the window's bar only the ones that say so (`data-hold`).
+export function heldByEmpty(target) {
+    const at = (sel) => Boolean(target?.closest?.(sel));
+    if (at("[data-hold]")) return true;
+    if (at("[data-listen]")) return false;
+    return at(".sync-list, .sync-lbar") || (at(".sync") && at(PRESSED));
+}
+
 // ↑ ↓: the slide the gold goes to, of `count`; it stops at the ends (-1: no slides).
 export const stepRow = (row, way, count) => (!count ? -1 : row < 0 ? 0 : Math.max(0, Math.min(count - 1, row + (way === "up" ? -1 : 1))));

@@ -28,6 +28,18 @@ export function keepInView(view, item, { next = null, prev = null, pad = 4 } = {
     return Math.abs(target - view.scroll) < 1 ? null : target;
 }
 
+// A row open to be changed (Marcar os tempos): the whole of it in view, moving
+// the least; taller than the view, its end (where its buttons are), unless the
+// caret's line would leave by the top.
+export function openInView(view, row, { caret = null, pad = 4 } = {}) {
+    if (!view || !row || !(view.size > 0)) return null;
+    const low = row.end + pad - view.size;
+    let target = row.start - pad < low ? low : Math.min(row.start - pad, Math.max(low, view.scroll));
+    if (caret) target = Math.min(target, caret.start - pad);
+    target = Math.max(0, Math.round(target));
+    return Math.abs(target - view.scroll) < 1 ? null : target;
+}
+
 // The box changed its size (Pedidos e chat opened under the list, its splitter
 // let go, a window made smaller): what was in view stays in view, and what the
 // operator had scrolled away from is not gone after. `was`: the view before;

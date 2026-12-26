@@ -75,6 +75,12 @@ test("the on-air, Prévia and next states keep a cue under a contrast theme", ()
     assert.match(ruleFor(console, /\.is-on, \.is-sel, \.is-selected/), /outline:\s*2px solid Highlight/, "chosen / pressed");
 });
 
+test("Marcar os tempos › Dividir draws one cut line, not one over each row", () => {
+    const [console] = forcedBlocks(read(CONSOLE));
+    assert.match(ruleFor(console, /\.sync-cutter > span$/), /border-top-color:\s*Canvas\b/);
+    assert.match(ruleFor(console, /\.sync-cutter > \.is-cut$/), /border-top-color:\s*Highlight\b/);
+});
+
 test("the controls that are fills or shadows get system-colour boundaries", () => {
     const [bundle] = forcedBlocks(read(BUNDLE));
     const [console] = forcedBlocks(read(CONSOLE));

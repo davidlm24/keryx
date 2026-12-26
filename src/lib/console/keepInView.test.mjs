@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { keepInView, mayKeepInViewAfterPointer, POINTER_SCROLL_GUARD_MS, outermost, staysInView } from "./keepInView.js";
+import { keepInView, openInView, mayKeepInViewAfterPointer, POINTER_SCROLL_GUARD_MS, outermost, staysInView } from "./keepInView.js";
 
 // Cards 50 px tall, back to back: card k spans k*50 .. k*50+50.
 const card = (k) => ({ start: k * 50, end: k * 50 + 50 });
@@ -38,6 +38,17 @@ test("a pointer press holds the list still long enough for its double click", ()
     assert.equal(mayKeepInViewAfterPointer(100, 100 + POINTER_SCROLL_GUARD_MS - 1), false);
     assert.equal(mayKeepInViewAfterPointer(100, 100 + POINTER_SCROLL_GUARD_MS), true);
     assert.equal(mayKeepInViewAfterPointer(null, 100), true, "keyboard and live changes still follow");
+});
+
+test("a row open to be changed: all of it in view, its buttons first when it is too tall", () => {
+    const view = (scroll) => ({ scroll, size: 300 });
+    assert.equal(openInView(view(0), { start: 100, end: 200 }), null, "in view: it stays");
+    assert.equal(openInView(view(500), { start: 100, end: 200 }), 96, "scrolled away below: its top");
+    assert.equal(openInView(view(0), { start: 250, end: 350 }), 54, "its foot past the edge");
+    // Taller than the view: the foot, or the caret when it is above.
+    assert.equal(openInView(view(100), { start: 100, end: 600 }, { caret: { start: 560 } }), 304);
+    assert.equal(openInView(view(304), { start: 100, end: 600 }, { caret: { start: 120 } }), 116);
+    assert.equal(openInView(view(9), null), null);
 });
 
 test("the tag inside a card is not a card: the row on air and the next one are measured", () => {

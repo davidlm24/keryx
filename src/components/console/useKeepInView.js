@@ -52,9 +52,12 @@ export default function useKeepInView(ref, selector, deps, { pointerAt = null, e
         const row = found && rowIn(root, selector, found);
         if (!row) return;
         const { box, horizontal } = found;
-        const target = keepInView({ scroll: horizontal ? box.scrollLeft : box.scrollTop, size: horizontal ? box.clientWidth : box.clientHeight }, row.item, row);
+        // What stays over the list's top while it scrolls (a bar) hides a row
+        // as the edge does: the box says how tall it is, as for a focus.
+        const over = horizontal ? 0 : parseFloat(getComputedStyle(box).scrollPaddingTop) || 0;
+        const target = keepInView({ scroll: horizontal ? box.scrollLeft : box.scrollTop + over, size: horizontal ? box.clientWidth : box.clientHeight - over }, row.item, row);
         if (target === null) return;
-        if (horizontal) box.scrollLeft = target; else box.scrollTop = target;
+        if (horizontal) box.scrollLeft = target; else box.scrollTop = Math.max(0, target - over);
     }, deps); // eslint-disable-line react-hooks/exhaustive-deps
 }
 

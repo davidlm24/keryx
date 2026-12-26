@@ -49,6 +49,11 @@ const Planner = [
     ["path", { d: "M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2M12 11h4M12 16h4M8 11h.01M8 16h.01" }],
 ];
 
+// Marcar os tempos' bar over the slides (owner 2026-12-26): Lucide's
+// square-split-vertical and fold-vertical, one path each.
+const Split = [["path", { d: "M5 8V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v3M19 16v3a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-3M4 12h16" }]];
+const Join = [["path", { d: "M12 22v-6M12 8V2M4 12H2M10 12H8M16 12h-2M22 12h-2M15 19l-3-3-3 3M15 5l-3 3-3-3" }]];
+
 export const ICON_NODES = {
     search: Search,
     play: Play,
@@ -142,6 +147,8 @@ export const ICON_NODES = {
     synced: Synced,
     // "Início e fim…" of a Mídia file (2026-12-07): where it starts and ends on air.
     scissors: Scissors,
+    split: Split,
+    join: Join,
     // The Equipe on the phone (Rodada Q PR4): its chat, a link, send.
     chat: MessageSquare,
     link: Link,

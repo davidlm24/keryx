@@ -9,6 +9,7 @@
 import { slidesFromLyrics, slidesBefore, linesLimit, withTimings, reflowLyrics } from "../songImport.js";
 import { hasInlineChords, hasNotes } from "../chords.js";
 import { readSaved } from "./songRepeats.js";
+import { readBlocks, partRow, sungText, isNoLyrics } from "../songParts.js";
 import { slideSpan, stanzaAt } from "./lyricFit.js";
 import { startsFromLines, savedMarks, linesFromStarts, slideFirstLines, lineCount, fitMarks, editMarks, rowKeys } from "./lyricSync.js";
 
@@ -83,6 +84,29 @@ export function slideToEdit(row, index) {
     return { text: lyrics.slice(span[0], span[1]), label: slide.label || "", span };
 }
 
+// A part with no lyrics ends the name above it, and another name typed takes its
+// place: the rows that went on with `label` get it back as their own (owner
+// 2026-12-26: "[Instrumental]" typed in the box took the name off every
+// stanza to the next one that has its own). `next` the slide's rows, `rest`
+// the lyrics after them. -> [next, rest]
+function keepNames(next, rest, label) {
+    if (!label) return [next, rest];
+    let name = label;
+    const blocks = readBlocks(next).map((b) => {
+        const sung = b.rows.some((row) => sungText(row).trim());
+        const own = b.head ? [] : sung && !name ? [`[${label}]`] : [];
+        if (b.head) name = !sung && isNoLyrics(b.name) ? "" : b.name;
+        else if (own.length) name = label;
+        return { own: own.length > 0, text: [...b.notes, ...own, ...(b.head ? [b.head] : []), ...b.rows].join("\n") };
+    });
+    const said = blocks.some((b) => b.own) ? blocks.map((b) => b.text).join("\n\n") : next;
+    const rows = rest.split("\n");
+    const at = rows.findIndex((row) => partRow(row) || sungText(row).trim());
+    if (name === label || at < 0 || partRow(rows[at])) return [said, rest];
+    const top = rows.findIndex((row) => row.trim()); // above the chords and notes over it
+    return [said, [...rows.slice(0, top), `[${label}]`, ...rows.slice(top)].join("\n")];
+}
+
 // The lyrics with slide `index` (at `span`) reading `next`. A stanza the
 // slides cut by count (imported with 2 linhas: the text keeps it whole) is
 // cut again by count, so a line more or less in it pushed the lines of the
@@ -90,7 +114,8 @@ export function slideToEdit(row, index) {
 // slides end, as the editor's 2 / 4 linhas writes them (audit 2026-12-22,
 // DEZ-311).
 function lyricsWith(lyrics, saved, index, span, next, lines) {
-    const plain = lyrics.slice(0, span[0]) + next + lyrics.slice(span[1]);
+    const put = (all, [from, to]) => all.slice(0, from) + keepNames(next, all.slice(to), saved[index].label).join("");
+    const plain = put(lyrics, span);
     if (!(lines > 0)) return plain;
     const base = slidesFromLyrics(plain, { lines });
     const after = saved.length - index - 1;
@@ -98,7 +123,7 @@ function lyricsWith(lyrics, saved, index, span, next, lines) {
     const [a, b] = stanzaAt(lyrics, span[0]);
     const cut = lyrics.slice(0, a) + reflowLyrics(lyrics.slice(a, b), lines) + lyrics.slice(b);
     const at = slideSpan(cut, saved, index);
-    return at ? cut.slice(0, at[0]) + next + cut.slice(at[1]) : plain;
+    return at ? put(cut, at) : plain;
 }
 
 // The Song patch for slide `index` now reading `text`, or { refused }

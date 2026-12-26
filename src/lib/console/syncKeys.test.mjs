@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { syncKey, stepRow } from "./syncKeys.js";
+import { syncKey, stepRow, heldByEmpty } from "./syncKeys.js";
 
 // A focused element: what it is and what it sits in, as selectors.
 const el = (...self) => ({ tagName: "X", closest: (sel) => (sel.split(",").some((s) => self.includes(s.trim())) ? {} : null) });
@@ -60,6 +60,25 @@ test("↑ ↓ walk the slides and stop at the ends (DEZ-220)", () => {
     assert.equal(stepRow(-1, "down", 9), 0, "no slide chosen: the first");
     assert.equal(stepRow(0, "down", 0), -1, "no slides");
     assert.equal(press("ArrowDown", body, { shiftKey: true }), null);
+});
+
+test("with a slide emptied in its open row only listening goes through", () => {
+    const inPage = (...self) => el(".sync", ...self);
+    // Gravar, Slide em branco aqui, Buscar marcas, 2 linhas, the Avanço choices.
+    assert.equal(heldByEmpty(inPage("button")), true);
+    assert.equal(heldByEmpty(inPage("button", "[role='radio']")), true);
+    assert.equal(heldByEmpty(inPage(".sync-list")), true, "another row");
+    assert.equal(heldByEmpty(inPage("button", ".sync-lbar")), true);
+    assert.equal(heldByEmpty(inPage("button", "[data-listen]")), false, "Tocar, −2, +2, the speed");
+    assert.equal(heldByEmpty(inPage("button", ".sync-list", "[data-listen]")), false, "Ouvir");
+    assert.equal(heldByEmpty(inPage("button", "[data-listen]", "[data-hold]")), true, "Desfazer, beside them");
+    assert.equal(heldByEmpty(inPage("[role='slider']")), false, "the ruler and the flags");
+    assert.equal(heldByEmpty(el("button", ".win-bar", "[data-hold]")), true, "Salvar");
+    assert.equal(heldByEmpty(el("button", ".win-bar")), false, "Cancelar and × ask");
+    // The page wears them.
+    const page = fs.readFileSync(new URL("../../components/console/SyncView.jsx", import.meta.url), "utf8");
+    assert.match(page, /<Btn small kind="brand" data-hold="" disabled=\{!canApply\} onClick=\{\(\) => apply\(\)\}/);
+    assert.match(page, /<div ref=\{ctlRef\} className="sync-ctl" data-listen="">/);
 });
 
 test("a slide's row is a list item with one button for the slide, never a button around the field and the actions (DEZ-220)", () => {

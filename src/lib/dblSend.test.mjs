@@ -21,6 +21,7 @@ const NEVER_SENDS = [
     ["components/console/MediaView.jsx", "setRenaming("],
     ["components/console/LyricsSearch.jsx", ""], // imports the lyrics
     ["components/console/SyncMarks.jsx", "takeChosen"], // the marks of that recording
+    ["components/console/SyncView.jsx", "editSlideAt("], // the slide opens as a field
     ["components/console/ThemeStrip.jsx", "onTileDouble("], // the click waiting goes, the editor opens
     ["components/console/library/BackgroundLibrary.jsx", ""], // chooses, for whoever asked
     ["components/editor/LocalFontsDialog.jsx", ""],
