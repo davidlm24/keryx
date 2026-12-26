@@ -3190,6 +3190,7 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 .console .sync .sync-chip-acts { position: absolute; top: 100%; left: 0; z-index: var(--z-screen); display: none; align-items: center; gap: 2px; padding: 2px; border-radius: var(--radius-control); background: var(--bg-3); box-shadow: inset 0 0 0 1px var(--line-strong); }
 .console .sync .sync-chip:is(:hover, :focus-within) > .sync-chip-acts { display: inline-flex; }
 .console .sync .sync-again-note { flex: 1 1 100%; font-size: var(--fs-meta); color: var(--fg-2); }
+.console .confirm-dialog .kx-num { background: var(--bg-3); }
 .console .sync .sync-again-l { position: absolute; top: 43.5px; height: 1px; background: var(--fg-3); }
 .console .sync .sync-ring { position: absolute; top: 34px; height: 20px; min-width: 20px; padding: 0 3px; box-sizing: border-box; transform: translateX(-50%); display: grid; place-items: center; border-radius: 10px; background: var(--bg-1); box-shadow: inset 0 0 0 1px var(--fg-3); color: var(--fg-1); font-size: var(--fs-meta); font-weight: 600; font-variant-numeric: tabular-nums; cursor: ew-resize; z-index: var(--z-screen); }
 .console .sync .sync-ring.is-sel { box-shadow: inset 0 0 0 1.5px var(--fg-1); }
@@ -3374,6 +3375,7 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
   .console .sync .sync-again-l { background: CanvasText; }
   .console .sync :is(.sync-ring, .sync-chip) { background: Canvas; color: CanvasText; outline: 1px solid CanvasText; outline-offset: -1px; }
   .console .sync .sync-ring.is-air { background: Highlight; color: HighlightText; }
+  .console .sync .sync-list .sync-row.is-air .sync-chip * { color: CanvasText; }
   .console .sync .sync-chip.is-off { outline-style: dashed; }
   .console .sync :is(.sync-ring, .sync-chip).is-sel { outline: 2px solid Highlight; outline-offset: -2px; }
   .console .sync :is(.sync-ring, .sync-chip):is(.is-next, .is-sug) { outline: 2px dashed LinkText; outline-offset: -2px; }
