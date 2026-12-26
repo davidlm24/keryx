@@ -1067,12 +1067,12 @@ the warnings stay). **Menus
   letra automática (or por tempo), or why it cannot — "A música no ar não
   avança sozinha" / "Nenhuma música no ar" (owner 2026-11-10); Mídia › Do computador… / Link do YouTube… open the Mídia on
   that step; Mídia › Fundos opens the backgrounds library at once; Culto ›
-  Pedidos/Chat da equipe focus that tab of the Ferramentas panel, a gold `dot` while
-  something new waits, and with that panel in the tray say "veja em Ver ›
-  Ferramentas"; Ferramentas › Conexões' sync item follows `cloudView`'s `act`;
+  Pedidos/Chat da equipe open Pedidos e chat under the Setlist on that tab
+  (`openTeam`, owner 2026-12-26, below), a gold `dot` while something new
+  waits; Ferramentas › Conexões' sync item follows `cloudView`'s `act`;
   Música › Bíblia › Tema da Bíblia… is `chooseBibleTheme` in
   themeActions.js, the same as the Bíblia's line). **Ver stays beside the bell, a button with its name**, joined to Editar
-  painéis (owner 2026-12-22, mark 9 = A: the toasts say "veja em Ver › Ferramentas";
+  painéis (owner 2026-12-22, mark 9 = A: Ferramentas › Avisos with that panel in the tray says "veja em Ver › Ferramentas";
   the glyph `panels`, Lucide layout-panel-left, is Editar painéis'; the eye is only for showing or
   hiding: the choosers of what to show, a layer, the player's video). **Ajuda is the bar's last menu** (owner 2026-10-20,
   Rodada M0; Alt+A): Primeiros passos (a dialog, `firstSteps.js`, tested:
@@ -1132,6 +1132,8 @@ the warnings stay). **Menus
   before the culto's time, only with something to fix, `opensByItself`),
   the clock, the Saídas status "2 telas" (`outputHealth`'s
   `status.compact`, outputs.js, tested; the full label in its tooltip),
+  **the balloon of Pedidos e chat** (`TeamBalloon`, owner 2026-12-26, over
+  the 19/10 rule that this bar gains no icon), the cloud,
   Ver and the bell; the search is at most 320 px. **The search itself, the
   palette (`/`)** (owner 2026-11-09, mockup "Console · busca (/)": P1 = B,
   no preview pane; P2–P5 = A): matching and ranking are
@@ -1462,8 +1464,8 @@ the warnings stay). **Menus
   copy for both hosts. What goes on air goes to the console (`stage.send`,
   with `keepPrev` for the Setlist's footer), the Autoplay's countdown comes
   back as `console.autoplay` (`autoplay.cancel`), the Ferramentas panel's dots are
-  `useSeenTabs` (the toasts stay `usePedidos`'s, whose Ver brings the
-  window forward with `panel.focus`). The theme in use clicked in a
+  `useSeenTabs` (the toasts stay `usePedidos`'s, whose Ver opens the pane
+  under the console's Setlist). The theme in use clicked in a
   detached Temas or Camadas is `keryx.themeInUse`, which the console follows
   (`storage`, useConsole); `console.panels` tells a detached Camadas whether
   to show the themes (Temas in the tray) and a detached Slides its No ar ·
@@ -1850,15 +1852,19 @@ the warnings stay). **Menus
   2026-10-24: after the update the Chat stayed hidden): `layout.tabs.seen`
   keeps, per row, every tab that computer has met (`normalizeTabs`; a save
   without it counts the tabs from before Pedidos and Chat), so a tab the
-  operator hides afterwards stays hidden. The panel's tabs reuse what
+  operator hides afterwards stays hidden. **Pedidos and Chat left the defaults**
+  (owner 2026-12-26: they open under the Setlist): once per computer
+  (`layout.tabs.teamMoved`) they leave the saved list, except where
+  Ferramentas lives in a window of its own; checked again in the eye, they
+  stay, and no message ever changes the tabs. The panel's tabs reuse what
   exists, no projection logic of their own: **Notas** (the
   `ServiceItem.notes` of the item in the Prévia / on air, and the Escola
   bíblica teacher notes — these sit under the Prévia's screen when the
   Notas tab is not on screen — and the operator's own free notes,
   `Service.operator_notes`, saved a moment after typing stops and on
   leaving the field; never in the PDF, never on a screen; with no service
-  the first one makes the shared Setlist), **Avisos**, **Timers** (`QuickTools.jsx`; the
-  defaults), **Pedidos** and **Chat** (Rodada Q, PR2 and S12 = B: the
+  the first one makes the shared Setlist), **Avisos**, **Timers** (`QuickTools.jsx`; these three the
+  defaults), **Pedidos** and **Chat** (off at first: the
   Equipe's song requests and the chat with it, below), **Relógio**
   (id `ferramentas`: Relógio, Cronômetro, Timer) and **Esteve no ar** (the "Voltar ao
   anterior" history); the Biblioteca's header "+" stays "add content".
@@ -2904,11 +2910,10 @@ the warnings stay). **Menus
   `operatorChat` (`side: "operator"`, sender "Operador"); the phones
   read it with their next `requests`. A pedido is a
   card "<singer> canta <song>" with its note, every text drawn as plain
-  text (it came from a phone). **Novo pedido is the (+) beside the eye in
-  the Ferramentas panel's header** (owner 2026-11-10; S14 of 2026-10-24 had it as a band
-  on the tab, removed and brought back the same day): shown while Pedidos is
-  one of the panel's tabs, it opens that tab with the form in its place
-  (TabsPanel holds `noting`; another tab closes it) — Quem canta, O louvor
+  text (it came from a phone). **Novo pedido is the (+) of the pane's
+  header** (owner 2026-12-26; of 2026-11-10 it stays beside the eye of
+  Ferramentas, only while Pedidos is checked there): it opens Pedidos with
+  the form in its place; another tab closes it — Quem canta, O louvor
   typed or picked (`pickRows`, `PICK_TABS`: Letras · Vídeos · Áudios),
   **Link do YouTube** (optional, as the phone's sheet: kept only as the URL
   rebuilt from its id, `youtubeLink` in youtubeLinks.js; another link is an
@@ -2937,7 +2942,9 @@ the warnings stay). **Menus
   2026-11-10): the glyph, "X canta Y", its badges and the
   hour; then who noted it and the note, cut with "…" (whole in the
   tooltip), beside the actions as glyphs (`prev`, +, ✓, the trash; the
-  names in their tooltips). A card's actions are
+  names in their tooltips); in a column under 340 px the hour is only in the
+  tooltip and "fora da biblioteca" puts the words on a third line
+  (`@container ped`). A card's actions are
   always on screen: Pôr na prévia and Setlist when the song is the console's
   (`mediaOfPedido` first, then `songOfPedido`: its songId, else the title folded) — **the Setlist item
   keeps who sings** (S13 = A, `pedidoItem`: `ServiceItem.requested_by`
@@ -2958,14 +2965,29 @@ the warnings stay). **Menus
   Baixar para a Mídia for any link, saving it first (`useYouTubeRefused`). The toast is `usePedidos` (Console.jsx only, never
   /Janela): a row sent within 2 min (`FRESH_MS`) whose id this window has
   not said (sessionStorage, so a reload never repeats one) says "Pedido de
-  <nome>: <louvor>" / "Mensagem de <nome>" with Ver (to that row's tab),
-  never for what the operator wrote nor while that tab is open on screen;
-  it also puts Pedidos or Chat back in the panel's tabs when the
-  operator's `layout.tabs` leaves it out (`showTab`). **The dock never moves by itself** (owner's S9 = B):
-  with that panel not on screen (the tray, as in the medium and narrow
-  tiers) the toast has no Ver and ends "· veja em Ver › Ferramentas", and a gold
-  dot marks the top bar's Ver and the panel's row in its menu while there
-  are rows not seen (`verDot`, Menu's `newIn`). Each tab's dot (`dot` on a TabRow tab, `.kx-tc-dot`
+  <nome>: <louvor>" / "<nome>: <the message>" with Ver, always there (it opens
+  the pane on that row's tab), never for what the operator wrote nor while
+  that tab is open on screen; nothing goes to the bell. **Pedidos e chat live under the
+  Setlist** (owner 2026-12-26, "Pode construir", mockup page 3; it took the
+  place of `showTab`, "veja em Ver", the gold dot on Ver and the bell's
+  notes): the balloon beside the cloud (`TeamBalloon` in TopBar.jsx: the
+  `chat` glyph, the number not seen, the notice's ring of 2 px), the notice's
+  Ver and Culto › Pedidos/Chat da equipe open `TeamPane.jsx` in the lower
+  part of the Setlist's own area. `SetlistColumn.jsx` wraps the Setlist's
+  panel with a splitter and the pane: **never fitDock's business**, so the
+  arrangement does not move and nothing is covered; it is always rendered, so
+  the Setlist never mounts again. `teamPane.js` (tested) decides: `teamFit`
+  below, or beside a low and wide Setlist, or in its place where a dock the
+  operator made leaves under ~296 px; `foldForTeam` folds Camadas, then Temas,
+  when the area is short (they stay folded); `layout.teamH`/`teamW`, this
+  computer's, a double click restores. It opens by a click only, never by a
+  message, and never takes the keyboard; editing the arrangement hides it;
+  folding or detaching the Setlist closes it. **Esc knows nothing of it**: in
+  its field it leaves the field, anywhere else it ends the projection. The
+  chat's field while empty gives ← → PageUp PageDown back to what is on air
+  (`emptyFieldStep`), and its Enter never sends the Prévia. A card dragged
+  into a slot of the Setlist keeps who sings and the note. **Seen** = the
+  pane, or Ferramentas, with that tab in front and no window over it. Each tab's dot (`dot` on a TabRow tab, `.kx-tc-dot`
   after the name, the brand's gold) is a row of the Equipe newer than the
   last one seen with that tab open (localStorage
   `keryx.console.pedidos.seen` / `keryx.console.chat.seen`).
