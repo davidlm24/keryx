@@ -82,6 +82,9 @@ export function lengthChip(r) {
     return [r.diff > 0 ? `${secs(r.diff)} mais longa` : `${secs(r.diff)} mais curta`, "warn"];
 }
 export const linesChip = (r) => [r.few ? `Só ${r.matched} de ${r.total} slides batem` : `${r.matched} de ${r.total} slides batem`, r.few ? "warn" : "ok"];
+// How many slides the chips count, out of the song's `all`: said "com letra"
+// when some have no words, for the slides' numbers count those too.
+export const sungWord = (total, all) => `${total} ${total === 1 ? "slide" : "slides"}${total < all ? " com letra" : ""}`;
 // Which slides the recording does not have, for the row chosen: up to three
 // by number, more as a count; null when every one matches.
 export function missingChip(r) {

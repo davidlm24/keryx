@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { rankRecordings, autoPick, firstPick, lengthChip, linesChip, missingChip, marksLeave, fmtLength, anchorIndex, shiftMarks, anchorMarks, fmtDelta } from "./lrcPick.js";
+import { rankRecordings, autoPick, firstPick, lengthChip, linesChip, missingChip, sungWord, marksLeave, fmtLength, anchorIndex, shiftMarks, anchorMarks, fmtDelta } from "./lrcPick.js";
 
 // Bondade de Deus (Pedras Vivas), cut in two-line slides, and its LRC as
 // LRCLIB has it (the times measured against the lyric video of the church's
@@ -140,6 +140,21 @@ test("the chosen row names the slides that do not match", () => {
     assert.equal(missingChip({ missing: [1, 2, 4, 5, 9] }), "Não batem: 5 slides");
 });
 
+test("the count says when slides with no words are out of it", () => {
+    assert.equal(sungWord(11, 11), "11 slides");
+    assert.equal(sungWord(10, 11), "10 slides com letra");
+    assert.equal(sungWord(1, 1), "1 slide");
+});
+
+// The live clock's made-up length (180 s at least) is no playback's.
+test("with no length known, the most slides found comes first and nothing is said of the length", () => {
+    const short = lrc.split("\n").slice(0, 4).join("\n");
+    const r = rankRecordings([{ id: "near", duration: 181, synced: short }, { id: "whole", duration: 290, synced: lrc }], { slides, duration: null });
+    assert.deepEqual(r.map((x) => [x.id, lengthChip(x)]), [["whole", null], ["near", null]]);
+    const page = fs.readFileSync(new URL("../../components/console/SyncView.jsx", import.meta.url), "utf8");
+    assert.match(page, /<SyncMarks [^\n]*duration=\{mediaDur \|\| songDuration \|\| null\}/);
+});
+
 test("the foot says that the marks of now leave", () => {
     assert.equal(marksLeave(0), "");
     assert.equal(marksLeave(1), "A marca de agora sai · Desfazer traz de volta");
@@ -157,6 +172,14 @@ test("Marcar os tempos: Buscar marcas is under the play controls, outside what f
     const take = page.slice(page.indexOf("const takeRecording"), page.indexOf("const anchorAt"));
     assert.doesNotMatch(take, /ask\(/);
     assert.equal(take.match(/change\(/g).length, 1);
+    // Espaço marks the Fim only while "Todos os slides marcados" stands: a
+    // recording taken after Gravar has its first Espaço for the 1º slide,
+    // which is the page's even with the focus back on Buscar marcas.
+    assert.match(page, /const endRec = endAsk && finished;/);
+    assert.match(page, /const change = [^\n]*setFinished\(false\)/);
+    assert.match(page, /marking: rec !== null \|\| endRec \|\| Boolean\(sug\) \}/);
+    // From the keyboard the focus goes to Tocar: Espaço pauses afterwards too.
+    assert.match(take, /lastInputWasKeyboard\(\)\) ctlRef\.current\?\.querySelector\("\.sync-play"\)/);
     // No recording goes in by itself.
     assert.doesNotMatch(read("SyncMarks"), /autoPick|allowAuto/);
 });

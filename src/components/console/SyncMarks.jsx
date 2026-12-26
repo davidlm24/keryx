@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import Icon from "./Icon";
 import { Btn, Field } from "./kx";
 import { useDialogFocus } from "./useDialogFocus";
-import { rankRecordings, firstPick, lengthChip, linesChip, missingChip, marksLeave, fmtLength } from "@/lib/console/lrcPick";
+import { rankRecordings, firstPick, lengthChip, linesChip, missingChip, sungWord, marksLeave, fmtLength } from "@/lib/console/lrcPick";
 
 // Marcar os tempos › Buscar marcas ▾ › "Na internet (LRCLIB)…" (owner
 // 2026-10-22, the mockup "Sincronizar · marcas do LRCLIB"): the recordings of
@@ -48,6 +48,9 @@ export default function SyncMarks({ title = "", artist = "", duration = null, sl
     // lista) and as ↑ ↓ move the choice: Enter is its "Usar estas marcas".
     const listed = Boolean(chosen) && !state.loading && !check;
     useEffect(() => { if (listed) pickRef.current?.focus(); }, [listed, pick]);
+    // The other faces: the box while it searches (Enter there presses nothing,
+    // nor what is behind the dialog), Tentar de novo, or the search's field.
+    useEffect(() => { if (state.loading) boxRef.current?.focus({ preventScroll: true }); }, [state.loading]);
     const takeChosen = () => {
         if (!chosen) return;
         if (chosen.few) setCheck(chosen); else onUse(chosen);
@@ -60,9 +63,9 @@ export default function SyncMarks({ title = "", artist = "", duration = null, sl
         else if (!e.repeat) takeChosen();
     };
     const leave = marksLeave(marked);
-    const searchRow = (
+    const searchRow = (first) => (
         <div className="sm-q">
-            <Field value={q} onChange={setQ} placeholder="Título – artista" label="Título e artista" onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); search(q); } }} />
+            <Field value={q} onChange={setQ} placeholder="Título – artista" label="Título e artista" inputProps={{ autoFocus: first }} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); search(q); } }} />
             <Btn onClick={() => search(q)} disabled={state.loading || q.trim().length < 2}>Buscar</Btn>
         </div>
     );
@@ -80,9 +83,9 @@ export default function SyncMarks({ title = "", artist = "", duration = null, sl
                     <span className="kx-meta">Sem internet? Grave as marcas tocando e apertando Espaço.</span></div>
             </div>
         );
-        foot = <><Btn kind="brand" onClick={() => search(q)}>Tentar de novo</Btn><Btn onClick={onClose}>Cancelar</Btn></>;
+        foot = <><Btn key="retry" kind="brand" autoFocus onClick={() => search(q)}>Tentar de novo</Btn><Btn onClick={onClose}>Cancelar</Btn></>;
     } else if (state.error) {
-        body = <>{searchRow}<div className="sm-msg"><Icon name="warn" className="sm-warn" /><div><span>{state.error}</span></div></div></>;
+        body = <>{searchRow(true)}<div className="sm-msg"><Icon name="warn" className="sm-warn" /><div><span>{state.error}</span></div></div></>;
         foot = <Btn onClick={onClose}>Cancelar</Btn>;
     } else if (check) {
         const [lt] = linesChip(check);
@@ -102,7 +105,7 @@ export default function SyncMarks({ title = "", artist = "", duration = null, sl
             <>
                 <div className="sm-msg"><div><b>Nada com tempo para essa busca</b>
                     <span>{plain ? `Achamos ${plain} ${plain === 1 ? "gravação" : "gravações"} de "${state.query}", mas só com a letra, sem tempo.` : ranked.length ? `As gravações de "${state.query}" não têm a letra desta música.` : `Nenhuma gravação de "${state.query}" no LRCLIB.`}</span></div></div>
-                {searchRow}
+                {searchRow(true)}
                 <span className="kx-meta">Tente outro artista que gravou a música, ou tire "(Playback)" e "(Ao vivo)" do nome.</span>
             </>
         );
@@ -110,10 +113,10 @@ export default function SyncMarks({ title = "", artist = "", duration = null, sl
     } else {
         body = (
             <>
-                {searchRow}
+                {searchRow(false)}
                 <div className="sm-info kx-meta">
                     <span>Seu playback: <b>{fmtLength(duration) || "sem duração"}</b></span>
-                    <span>Letra: <b>{ranked[0].total} {ranked[0].total === 1 ? "slide" : "slides"}</b></span>
+                    <span>Letra: <b>{sungWord(ranked[0].total, (firsts || slides).length)}</b></span>
                     <span style={{ flex: 1 }} />
                     <span>{ranked.length} {ranked.length === 1 ? "gravação" : "gravações"} no LRCLIB</span>
                 </div>
@@ -152,7 +155,7 @@ export default function SyncMarks({ title = "", artist = "", duration = null, sl
     return (
         <>
             <div className="scrim is-dim confirm-scrim" onClick={onClose} />
-            <div ref={boxRef} className="dialog confirm-dialog import-dialog sync-marks" role="dialog" aria-modal="true" aria-label="Buscar marcas na internet">
+            <div ref={boxRef} tabIndex={-1} className="dialog confirm-dialog import-dialog sync-marks" role="dialog" aria-modal="true" aria-label="Buscar marcas na internet">
                 <div className="sm-head">
                     <span className="sm-h">Buscar marcas na internet</span>
                     <span className="kx-meta">As marcas vêm de uma gravação da música. Depois você acerta o 1º slide no seu playback e os outros acompanham.</span>

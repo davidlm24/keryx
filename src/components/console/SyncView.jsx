@@ -3,6 +3,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { unsavedQuestion } from "@/lib/console/confirm";
 import Icon from "./Icon";
 import { Panel, Btn, IconBtn, Seg, NumBox, WinBar, useUnloadGuard, Empty } from "./kx";
+import { lastInputWasKeyboard } from "./useDialogFocus";
 import SyncTimeline, { useWaveform } from "./SyncTimeline";
 import { DEFAULT_SPAN, SPANS, spanOf, clampFrom, fracOf, timeOf, followView, zoomTo, stepAfter, spanWord } from "@/lib/console/timelineView";
 import { endGain, START_FADE_MS } from "@/lib/console/songEnd";
@@ -143,7 +144,10 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
     const [end, setEnd] = useState(endStart);
     const [endFade, setEndFade] = useState(fadeStart);
     const [intro, setIntro] = useState(introIn || "");
-    const [endRec, setEndRec] = useState(false); // after the last slide: Espaço marks the Fim
+    // After the last slide: Espaço marks the Fim, only while "Todos os slides
+    // marcados" stands (any other change of the marks takes both away).
+    const [endAsk, setEndAsk] = useState(false);
+    const endRec = endAsk && finished;
     const startFirst = Number.isFinite(Number(startIn)) && startIn !== null && startIn !== "" && Number(startIn) > 0 ? Number(startIn) : null;
     const [start, setStart] = useState(startFirst); // the Início as the operator put it
     // Undo entries carry the marks and the Fim together.
@@ -174,6 +178,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
     const [ownerAtOpen] = useState(() => firstOwner({ media: mediaIn || "", was: host?.marksOf, starts: initialMarks.current }));
     const [owner, setOwner] = useState(ownerAtOpen);
     const marksAreHere = () => setOwner({ url: media, kept: [] });
+    const ctlRef = useRef(null); // the play controls
     const mediaRef = useRef(null);
     const video = isVideoUrl(media);
     const live = !media;
@@ -346,7 +351,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
     const settleAligned = (lines) => { if (!aligned) return; const left = touchAligned(aligned, lines); if (!left) marksAreHere(); setAligned(left); };
     const change = (next) => { marksTouched(); snapshot(); setStarts(next); setSug(null); setDone(null); setFinished(false); settleAligned(changedMarks(starts, next)); };
     // The Fim moves (undoable, as a mark): after the last slide, inside the file.
-    const changeEnd = (v) => { snapshot(); setEnd(v === null ? null : clampEnd(starts, v, duration, inicio)); setEndRec(false); };
+    const changeEnd = (v) => { snapshot(); setEnd(v === null ? null : clampEnd(starts, v, duration, inicio)); setEndAsk(false); };
     // The Início moves the same way (undoable): before the first marked
     // slide and the Fim, inside the file; null (or 0) the file's start.
     const changeStart = (v) => { snapshot(); setStart(v === null ? null : clampStart(starts, v, end, duration)); };
@@ -425,6 +430,9 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
     // The list said that the marks of now leave (its foot): no question here.
     const takeRecording = (r) => {
         setFind(false);
+        // From the keyboard the focus goes to Tocar, not back to Buscar marcas:
+        // there the Espaço after the 1º slide would open its menu, not pause.
+        if (lastInputWasKeyboard()) ctlRef.current?.querySelector(".sync-play")?.focus({ preventScroll: true });
         const next = byLine ? onFirsts(fitMarks(r.marks, n), firsts, n) : fitMarks(r.marks, n);
         change(next);
         marksAreHere();
@@ -475,7 +483,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
         setSel(rec);
         // On to the next slide; none left: the end, said.
         const to = after(next, rec);
-        if (to < 0) { setRec(null); pause(); setFinished(true); setEndRec(!live && !isMark(end)); } else setRec(to);
+        if (to < 0) { setRec(null); pause(); setFinished(true); setEndAsk(!live && !isMark(end)); } else setRec(to);
     };
     const markHere = (i) => {
         const next = setMark(starts, i, now());
@@ -504,7 +512,6 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
         setOwner(kept.owner);
         setUndo((u) => u.map((entry) => swapEntry(entry, { from: media, to, cut })));
         setFinished(false);
-        setEndRec(false);
         setCropping(null);
         pause();
         setPlaying(false);
@@ -542,7 +549,6 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
         const play = media;
         const run = { starts, lineRows, media };
         setFinished(false);
-        setEndRec(false);
         setAlign({ phase: "run", progress: 0, ref, door, play: fileName(play, libMedia) });
         const job = runAlign({ refUrl: ref.url, playUrl: play, starts: marks, onProgress: (p) => setAlign((a) => (a?.phase === "run" ? { ...a, progress: p } : a)) });
         alignJob.current = job;
@@ -675,7 +681,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
         else if (mode === "esc" && align?.phase === "run") cancelAlign();
         else if (mode === "esc" && picked.size) setPicked(new Set());
         else if (mode === "esc" && rec !== null) stopRecording();
-        else if (mode === "esc" && endRec) setEndRec(false);
+        else if (mode === "esc" && endRec) setEndAsk(false);
         else return leave(mode === "all");
         return undefined;
     };
@@ -699,7 +705,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
         if (document.querySelector(".console .scrim:not(.win-scrim)")) return;
         // What the control that has the focus answers itself stays its own
         // (syncKeys.js: a Seg's and a flag's arrows, a button's Espaço).
-        const k = syncKey(e, { recording: rec !== null, marking: rec !== null || endRec || Boolean(sug && playing) });
+        const k = syncKey(e, { recording: rec !== null, marking: rec !== null || endRec || Boolean(sug) });
         if (!k) return;
         if (k === "space" || k === "exact") {
             if (rec !== null) markNext(k === "exact");
@@ -1223,7 +1229,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
                                 : playingIdx >= 0 && !sug && <span className="sync-now">Slide {playingIdx + 1}{slides[playingIdx]?.label ? ` · ${slides[playingIdx].label}` : ""}</span>}
                             {video && cropping && <CropBox videoRef={mediaRef} value={cropping} onChange={setCropping} />}
                         </div>
-                        <div className="sync-ctl">
+                        <div ref={ctlRef} className="sync-ctl">
                             <IconBtn name="skip-back" title={inicio ? "Voltar ao Início marcado" : "Voltar ao início"} onClick={() => seek(zero)} />
                             <button type="button" className="kx-btn kx-t sync-skip" onClick={() => seek(now() - SEEK_SECONDS)} title="Voltar 2 segundos · ←">−2</button>
                             <IconBtn name={playing ? "pause" : "play"} className="sync-play" title={playing ? "Pausar · Espaço" : "Tocar · Espaço"} onClick={() => (playing ? pause() : play())} />
@@ -1298,7 +1304,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
                 </div>
             </div>
             {alignDlg && <AlignDialog media={libMedia} current={media} was={marksOwner(owner, { media, starts })} playName={fileName(media, libMedia)} title={title} artist={artist} slides={slides} firsts={byLine ? firsts : null} total={byLine ? slideOf.length : n} marked={byLine ? slidesMarked : marked} onRun={runOther} onClose={() => setAlignDlg(false)} />}
-            {find && <SyncMarks title={title} artist={artist} duration={duration} slides={slides} firsts={byLine ? firsts : null} marked={markedNow} onUse={takeRecording} onClose={() => setFind(false)} />}
+            {find && <SyncMarks title={title} artist={artist} duration={mediaDur || songDuration || null} slides={slides} firsts={byLine ? firsts : null} marked={markedNow} onUse={takeRecording} onClose={() => setFind(false)} />}
         </>
     );
 }
