@@ -4040,8 +4040,7 @@ preview ends at the Fim with its fade** (`endGain` in songEnd.js; once it
 crosses the Fim, never while recording); 30 s on
 screen, turning its page while it plays, the wheel slides and Ctrl + the
 wheel zooms (`timelineView.js`, tested); the Intro row on top of the
-slides, the Início, Fim and Fade rows in the Corte group; Espaço after the last slide
-marks the Fim.
+slides, the Início, Fim and Fade rows in the Corte group.
 The Biblioteca says "com tempos". **Marks are by LINE** (owner
 2026-11-10, Line by line = A): `Song.line_starts` keeps one time per sung
 line (`sungLines` in songImport.js: no [Label], no chords-only row); a
@@ -4058,11 +4057,28 @@ Desfazer — only records which of its lines each line is now (`followLyrics`,
 `remapMarks`), so no other slide's time moves and a line brought back has its own;
 **Tirar todas as marcações…** (Marcar os tempos'
 row menu, one undo step) clears them, the Fim stays.
-**Marcar os tempos inserts parts with no lyrics** (owner 2026-11-14): a
-row's right click › Inserir depois deste slide › Ministração ·
-Instrumental · Solo · Interlúdio adds an empty slide with no time
-(`insertSlide`, every other mark kept; off while a split waits, and when
-the editor's slides do not read the lyrics line for line, `canInsert`);
+**Slide em branco and Depois da letra** (owner 2026-12-26, request 2;
+`src/lib/console/blankSlide.js`, tested; it reverses 2026-11-12, when Espaço
+after the last slide marked the Fim and the music stopped): a slide with no words takes
+the lyrics off the screens, the sound and the background go on. **"Slide em
+branco aqui"**, on the strip beside Gravar, puts one ([Instrumental]) at the time
+playing now, at any point, recording or not (`blankAt`: the next slide, when
+it has no words, takes the time instead; Por tempo, with no clock, "Slide em branco depois do
+n"); a row's right click › Slide em branco depois ›
+Instrumental · Ministração · Solo · Interlúdio (it was "Inserir depois deste
+slide", owner 2026-11-14) puts one with no time. Its row says "em branco", its
+flag is hollow and its stretch lightly hatched, the picture "Em branco: o som
+continua". **The list's last row is "Depois da letra"** (never "Final"): the
+last slide with no words (`afterSlide` in slideDraft.js), with no number and out of the
+count; no time = "A letra fica até o som acabar" (`followStarts` never
+estimates it), marked = "A letra sai em 3:12"; not in Por tempo. While recording, Espaço
+after the last slide marks it and the music goes on; the band says so and,
+when a Fim still cuts the sound, asks "Tirar o Fim" or "Manter o Fim" until it is
+answered, whatever mark is touched meanwhile (`endCuts`: only the Fim that came with
+the page or its file, never one set here, nor a song saved with both). The Fim is the sound's,
+only in the Corte group. ↑ ↓ while recording move the gold, never the music. One band of messages at a
+time (`bandOf`: the one waiting for an answer first). Off with the reason while dashed marks wait and when
+the editor's slides do not read the lyrics line for line (`canInsert`);
 Salvar hands `extra.parts` and `marksPatch` writes them into the lyrics
 (`insertParts` in songImport.js, tested: between stanzas a block of its
 own, inside one it cuts it and the rest names itself again). The editor's
@@ -4081,8 +4097,7 @@ syncKeys.js), its ✕ or Backspace bring the gold to a line; lyrics that are one
 é um slide só" with 2 linhas / 4 linhas on the page (`chunkGroups`; Salvar
 carries `split` and `marksPatch` rewrites the text the same
 way) — splitting while listening was weighed and dropped (two keys a line,
-errors become wrong splits); the last slide pauses and says "Todos os
-slides marcados"; **several marks move together** (owner 2026-11-11):
+errors become wrong splits); **several marks move together** (owner 2026-11-11):
 Ctrl/Shift + click on rows or markers, or a row's right click "Selecionar
 daqui até o fim" / "Selecionar todos", selects slides (the blue of
 selecionar vários; Esc clears it first; **Shift takes the range from the
@@ -4105,8 +4120,8 @@ no text (`isNoLyrics` in songImport.js, tested; the stanzas after it carry
 no label of its; any other name alone still names what follows), marked
 like any slide; on air the screens show only the background (no title,
 `silent` in ScreenRenderer), the Palco the part's name, on the slide and as
-its Próximo, the cards and the
-phone "Ministração" and "em branco" (owner 2026-12-26); the editor's [Ministração] chip inserts
+its Próximo, the console's cards and the phone its name and "em branco" (owner
+2026-12-26); the editor's [Ministração] chip inserts
 it alone. A song never saved with `[Parte]` lines is split by
 `slidesFromLyrics` on air (`songSlidesFor`), not `generateSlides`. **A row
 opened and closed with // is sung** and shown without the marks ("// suave" and
@@ -4255,12 +4270,13 @@ outra gravação da Mídia…" and, after a separator, "Distribuir pelo tempo…
 gold in the empty stage and, after the first mark, grey inside the Letra
 group, where he lost it; `markStrip`, `.sync-strip`): Buscar marcas ▾ — gold
 while no slide is marked, outlined after —, "Gravar a partir do slide n"
-(while recording, the "Gravando · Espaço marca o slide n" button) and, at the
+(while recording "Gravando · slide n", gold, and at the end "Gravando · Espaço
+tira a letra"), "Slide em branco aqui" and, at the
 right end, "n/m slides marcados". It is there in both hosts whenever the song
 has slides, with Ocultar edição, Lado a lado or the Letra group folded; that
 group keeps No ar, Avanço and the list, and the empty stage only its
 sentence: never a second copy of these buttons. In a 960 × 600 window the
-stage gives the strip its room (`min-height` 116 px), so the whole timeline
+stage gives the strip its room (`min-height` 116 px, 72 under a band), so the whole timeline
 still shows. **Marcas de outra gravação** (owner 2026-12-16,
 mockup "Marcas sem IA", A1 = B, B1 = B, C1 = A, M = A; plan phase 1;
 phase 2, the video cuts, is Achar os cortes da letra; no AI, no voice models): the marks made

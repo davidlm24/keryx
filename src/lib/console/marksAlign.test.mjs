@@ -265,7 +265,7 @@ test("otherWhy: what the door needs", () => {
 
 test("saveWhy: every Salvar of the page waits for the dashed marks (DEZ-126)", () => {
     // Marks of another recording waiting, one of them set by hand (Gravar at
-    // the last slide says "Todos os slides marcados"): the others still wait.
+    // the last slide says "Tudo marcado"): the others still wait.
     const waiting = touchAligned(alignedFrom({ starts: [15, 40, 60], low: [false, true, false], match: true }, { from: "cantada", door: "swap", before: [10, 30, 50] }), [2]);
     assert.deepEqual(waiting.low, [1]);
     assert.equal(saveWhy({ aligned: waiting }), "Use ou desfaça as marcas tracejadas");

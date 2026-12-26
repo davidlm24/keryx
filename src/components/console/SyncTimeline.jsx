@@ -16,7 +16,8 @@ import { readSound } from "@/lib/console/soundFile";
 //     it hatched — owner 2026-11-28, C1 A), over the sound's wave.
 // The cuts of a lyric video (owner 2026-12-16, quadro D; `cuts`, read by
 // "Achar os cortes da letra"): a light triangle on the ruler and a dotted
-// line down the lane each, under the marks.
+// line down the lane each, under the marks. The slides with no words (owner
+// 2026-12-26; `blanks`): a hollow flag (`is-blank`) and the stretch lightly hatched.
 // The wheel slides the window, Ctrl + the wheel zooms (onWheel). The marks'
 // drags are SyncView's (laneRef maps the pointer to a time).
 
@@ -103,7 +104,7 @@ function WaveCanvas({ wave, from, span, t }) {
     return <canvas ref={ref} className="sync-wave" aria-hidden="true" />;
 }
 
-export default function SyncTimeline({ duration, t, from, span, laneRef, markers = [], end = null, endFade = 3, onEndDown, onEndMove, onEndUp, onEndKey = null, start = null, onStartDown, onStartMove, onStartUp, onStartKey = null, tip = null, media = "", overviewMarks = [], cuts = [], onSeekStart, onSeekMove, onSeekEnd, onLaneClick, onCenter, onWheel }) {
+export default function SyncTimeline({ duration, t, from, span, laneRef, markers = [], end = null, endFade = 3, onEndDown, onEndMove, onEndUp, onEndKey = null, start = null, onStartDown, onStartMove, onStartUp, onStartKey = null, tip = null, media = "", overviewMarks = [], cuts = [], blanks = [], onSeekStart, onSeekMove, onSeekEnd, onLaneClick, onCenter, onWheel }) {
     const { wave } = useWaveform(media || "");
     const pct = (x) => `${fracOf(x, from, span) * 100}%`;
     const whole = (x) => `${duration ? Math.min(100, Math.max(0, (x / duration) * 100)) : 0}%`;
@@ -182,6 +183,7 @@ export default function SyncTimeline({ duration, t, from, span, laneRef, markers
                 <div className="sync-lane" ref={laneRef} onPointerDown={(e) => { if (e.button === 0 && e.target === e.currentTarget) onLaneClick?.(e.clientX); }}>
                     <i className="sync-played" style={{ width: `${Math.max(0, Math.min(1, fracOf(t, from, span))) * 100}%` }} />
                     {wave && <WaveCanvas wave={wave} from={from} span={span} t={t} />}
+                    {blanks.filter((b) => b.to > from && b.from < from + span).map((b) => <i key={b.from} className="sync-blank" style={{ left: pct(b.from), width: `${((b.to - b.from) / span) * 100}%` }} />)}
                     {Number.isFinite(end) && <i className="sync-fade" style={{ left: pct(end), width: `${((endFade || 0) / span) * 100}%` }} />}
                     {endTo !== null && duration > endTo && <i className="sync-after" style={{ left: pct(endTo) }} />}
                     {cuts.filter((c) => c.t >= from && c.t <= from + span).map((c) => <i key={c.t} className="sync-cutl" style={{ left: pct(c.t) }} />)}

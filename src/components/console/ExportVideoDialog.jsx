@@ -7,6 +7,7 @@ import { songContent, songStart } from "@/lib/console/content";
 import { readSaved } from "@/lib/console/songRepeats";
 import { applyWithFundo } from "@/lib/console/backgroundSpec";
 import { emptyState } from "@shared/live-state.mjs";
+import { countedSlides } from "@/lib/console/lyricSync";
 import { exportBlock, videoLength, videoEnd, jobLine, jobRuns, jobToResume, jobNews, exportButtons } from "@/lib/console/lyricVideo";
 import { themeName } from "@/lib/console/themes";
 
@@ -147,8 +148,8 @@ export default function ExportVideoDialog({ song, themeInUse, media, say, onClos
     useJobNews(bridge, job?.id, setJob);
     const total = videoLength(song, media);
     const saved = useMemo(() => readSaved(song).slides || [], [song]);
-    const slides = saved.length;
-    const marked = saved.filter((s) => Number.isFinite(s?.start)).length;
+    const slides = countedSlides(saved).length;
+    const marked = countedSlides(saved).filter((s) => Number.isFinite(s?.start)).length;
     const save = async () => {
         const t = Date.now();
         const args = { ...songContent(song, {}, themes), kind: "lyrics" };

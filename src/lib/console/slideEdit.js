@@ -163,7 +163,9 @@ export function editSlideOver(fresh, index, openText, text) {
 // live state kept the slide's NUMBER, so splitting slide 1 of a song on
 // slide 3 put slide 2's old words on the projector. The same text first (a
 // repeated chorus: the same copy, the third stays the third), else the slide
-// holding its first line, else the old number. -> index
+// holding its first line, else the old number. A slide with no words is found
+// by the words around it (by its number, a slide put before it put lyrics back
+// on the projector; owner 2026-12-26); taken out, the words before it. -> index
 const firstLine = (t) => String(t || "").split("\n").map((l) => l.trim()).find(Boolean) || "";
 export function slideOnAirAfterEdit(oldSlides, oldIndex, newSlides) {
     const at = Number.isInteger(oldIndex) ? oldIndex : 0;
@@ -186,6 +188,17 @@ export function slideOnAirAfterEdit(oldSlides, oldIndex, newSlides) {
         const line = firstLine(old.text);
         const holds = line ? nearest((s) => String(s.text || "").split("\n").some((l) => l.trim() === line)) : -1;
         if (holds >= 0) return holds;
+        if (!line && !old.image_url) {
+            const words = (s) => Boolean(firstLine(s?.text) || s?.image_url);
+            const before = oldSlides.findLastIndex((s, i) => i < at && words(s));
+            const after = oldSlides.findIndex((s, i) => i > at && words(s));
+            const from = before < 0 ? -1 : slideOnAirAfterEdit(oldSlides, before, list);
+            const next = after < 0 ? -1 : slideOnAirAfterEdit(oldSlides, after, list);
+            const to = next > from ? next : list.length;
+            const blanks = list.flatMap((s, i) => (i > from && i < to && !words(s) ? [i] : []));
+            if (blanks.length) return blanks[Math.min(at - before - 1, blanks.length - 1)];
+            if (from >= 0) return from;
+        }
     }
     return Math.min(Math.max(0, at), list.length - 1);
 }

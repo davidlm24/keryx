@@ -75,6 +75,16 @@ test("one-slide lyrics split on the page: the lyrics are rewritten and the split
     assert.equal(patch.lyrics.split(/\n\s*\n/).length, 3);
 });
 
+test("one-slide lyrics split on the page with slides with no words in it: saved as the page shows them (owner 2026-12-26)", () => {
+    const one = "Linha um\nLinha dois\nLinha três\nLinha quatro\nLinha cinco\nLinha seis";
+    const s = song({ lyrics: one, slides: saved(one) });
+    // 2 linhas, [Instrumental] after slide 2 and the lyrics off at the end.
+    const patch = marksPatch(s, [4, null, 9, null, 12, 15, null, 20], { split: 2, parts: [{ before: 4, label: "Instrumental" }, { before: 6, label: "Instrumental" }] });
+    assert.deepEqual(patch.slides.map((x) => [x.text, x.start]), [["Linha um\nLinha dois", 4], ["Linha três\nLinha quatro", 9], ["", 12], ["Linha cinco\nLinha seis", 15], ["", 20]]);
+    assert.match(patch.lyrics, /\n\n\[Instrumental\]$/);
+    assert.equal(patch.lyrics.match(/\n\n\[Instrumental\]/g).length, 2);
+});
+
 test("the cut, the introduction and how the video plays ride only when given", () => {
     const patch = marksPatch(song(), [1, null, 2, null, 3, null], { start_at: 3, end_at: 42, end_fade: 2.5, intro_mode: "slide", playback_mode: "video", other: 1 });
     assert.deepEqual([patch.start_at, patch.end_at, patch.end_fade, patch.intro_mode, patch.playback_mode], [3, 42, 2.5, "slide", "video"]);
