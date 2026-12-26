@@ -1317,7 +1317,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
                             </div>
                         )}
                         {media && failedUrl === media && <span className="kx-warn" role="alert">Não foi possível reproduzir o arquivo. Confira a Mídia ou escolha outro arquivo.</span>}
-                        <div className={`sync-stage ${video ? "is-video" : ""} ${video && n > 0 && !mediaOnly && sideBySide ? "is-side-by-side" : ""} ${cropping ? "is-cropping" : ""}`}>
+                        <div className={`sync-stage ${video ? "is-video" : ""} ${video && n > 0 && !mediaOnly && sideBySide ? "is-side-by-side" : ""} ${cropping ? "is-cropping" : ""} ${rec !== null ? "is-rec" : ""}`}>
                             {video && <video ref={mediaRef} src={media} preload="auto" onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onLoadedMetadata={onMeta} onError={() => setFailedUrl(media)} />}
                             {!video && !live && <audio ref={mediaRef} src={media} preload="auto" onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onLoadedMetadata={onMeta} onError={() => setFailedUrl(media)} />}
                             {!video && <span className="sync-src"><Icon name={live ? "clock" : mediaOnly ? "volume" : "music"} />{live ? "Relógio ao vivo" : mediaOnly ? "Áudio" : "Playback"}</span>}

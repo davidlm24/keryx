@@ -2936,6 +2936,9 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 .console .sync .sync-stage { position: relative; flex: 1 1 0; min-height: 116px; container-type: size; width: 100%; background: var(--screen-bg); border-radius: var(--radius-control); overflow: hidden; display: flex; align-items: center; justify-content: center; }
 /* With a band over it in a low window the picture gives way, not the timeline. */
 .console .sync .sync-note ~ .sync-stage { min-height: 72px; }
+/* While recording, room for the line of help under the timeline. */
+.console .sync .sync-stage.is-rec { min-height: 96px; }
+.console .sync .sync-note ~ .sync-stage.is-rec { min-height: 52px; }
 .console .sync .sync-stage > video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .console .sync .sync-stage.is-side-by-side > video { width: 50%; border-right: 1px solid var(--line); }
 .console .sync .sync-stage.is-side-by-side > .sync-lyric { font-size: clamp(13px, min(2.6cqw, 12cqh), 30px); max-height: 100%; overflow: auto; overflow-wrap: anywhere; }
