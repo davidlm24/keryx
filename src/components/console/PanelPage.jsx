@@ -1,5 +1,5 @@
 // A dock panel in a window of its own (owner 2026-11-09, mockup "Painéis em
-// janela", D1–D5 = A): the Biblioteca, the Setlist, the Painel, Camadas,
+// janela", D1–D5 = A): the Biblioteca, the Setlist, the Ferramentas panel, Camadas,
 // Temas or the Slides as the console draws it, under the window's bar (D3 = A: the WinBar with the
 // module's name and ×, then the panel's own header with its +, eye and
 // Selecionar vários). /Janela?page=panel&module=<id> (nav.js, detach.js).
@@ -90,8 +90,8 @@ export default function PanelPage({ module, h, escRef, active, onClose }) {
         return false;
     }, [say]);
 
-    // The console's answers: the Autoplay's countdown, Ver › Painel from a
-    // pedido's toast, and the panel going back to the console (its window closes).
+    // The console's answers: the Autoplay's countdown, a menu that leads to
+    // a tab of Ferramentas (panel.focus), and the panel going back to the console (its window closes).
     const [pending, setPending] = useState(null);
     const [panelTab, setPanelTab] = useState("notas");
     // The modules the console has placed (null until it says): Camadas shows
@@ -188,7 +188,7 @@ export default function PanelPage({ module, h, escRef, active, onClose }) {
     const coveredBy = c.cur?.screen === "black" ? "Tela preta" : c.cur?.screen === "logo" ? "Logo" : "";
     const coverTag = coveredBy ? <span className="kx-covered" title={`As telas mostram ${coveredBy === "Logo" ? "o logo" : "a tela preta"}: o que está no ar fica coberto`}>coberto · {coveredBy}</span> : null;
 
-    // The Painel's dots: a row read here clears it in the console too (useSeenTabs).
+    // The Ferramentas panel's dots: a row read here clears it in the console too (useSeenTabs).
     const gerarChat = useGerarChat(messages);
     const unread = useSeenTabs({ messages, view: gerarChat.view, open: module === "abas" ? { pedidos: active && panelTabNow === "pedidos", chat: active && panelTabNow === "chat" } : {} });
 

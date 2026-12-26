@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { noticeParts } from "@/lib/console/toastQueue";
+import { noticeParts, countOf } from "@/lib/console/toastQueue";
 
 // The console's toast (useToast in useConsole.js), in the console and in a
 // detached page (/Janela). It sits just below the top bar and drops in; when
@@ -35,24 +35,25 @@ export default function Toast({ c, mine = true, bar = false }) {
     const [last, setLast] = useState(null);
     const [leaving, setLeaving] = useState(false);
     useEffect(() => {
-        if (toast) { setLast({ id: c.toastId, text: toast, important: c.toastImportant, act }); setLeaving(false); return undefined; }
+        if (toast) { setLast({ id: c.toastId, text: toast, important: c.toastImportant, tail: c.toastTail, act }); setLeaving(false); return undefined; }
         if (holding.current) hold(false);
         setLeaving(true);
         const t = setTimeout(() => setLast(null), EXIT_MS);
         return () => clearTimeout(t);
     }, [toast, c.toastId]); // eslint-disable-line react-hooks/exhaustive-deps
-    const shown = toast ? { id: c.toastId, text: toast, important: c.toastImportant, act } : last;
+    const shown = toast ? { id: c.toastId, text: toast, important: c.toastImportant, tail: c.toastTail, act } : last;
     if (!shown) return null;
     const a = shown.act;
     const gone = !toast && leaving;
     const waves = shown.important && toast && c.toastWave > 0;
     const held = { [bar ? "onMouseMove" : "onMouseEnter"]: () => hold(true), onMouseLeave: () => hold(false), onFocus: () => hold(true), onBlur: (e) => { if (!e.currentTarget.contains(e.relatedTarget)) hold(false); } };
     if (bar) {
-        const [head, tail] = noticeParts(shown.text);
+        const [head, tail] = noticeParts(shown.text, shown.tail);
+        const more = countOf(tail);
         return (
             <div key={shown.id} className={`tb-notice${gone ? " is-leaving" : ""}`} {...held}>
                 {waves && <React.Fragment key={c.toastWave}><i className="tb-notice-wave" aria-hidden="true" /><i className="tb-notice-wave is-2" aria-hidden="true" /></React.Fragment>}
-                <span className="tb-notice-t" title={shown.text}><span>{head}</span>{tail && <span className="tb-notice-w">{tail}</span>}</span>
+                <span className="tb-notice-t" title={shown.text}><span>{head}</span>{tail && <span className={`tb-notice-w${more ? " is-count" : ""}`}>{more ? <><i>{tail}</i><i className="tb-notice-more" aria-hidden="true">{` +${more}`}</i></> : tail}</span>}</span>
                 {a && !gone && <button type="button" className="kx-btn kx-btn-brand kx-t tb-notice-act" onClick={() => a.run()}>{a.label}</button>}
             </div>
         );

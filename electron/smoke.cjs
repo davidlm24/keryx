@@ -1156,8 +1156,7 @@ async function checkConsole(webContents, { live, outputs, videoFile }) {
             if (!g || document.querySelector(".topbar .tb-screens")) return false;
             const bs = [...g.querySelectorAll("button")];
             const named = ["Tela preta", "Mostrar logo", "Limpar texto", "Encerrar a projeção"].every((t) => bs.some((b) => b.getAttribute("aria-label") === t && b.title));
-            // Ver and the bell each sit in a .tb-bell (Ver's carries the gold
-            // dot of pedidos not seen, Rodada Q S9): Ver's comes right before the bell's.
+            // Ver and the bell each sit in a .tb-bell: Ver's comes right before the bell's.
             const ver = document.querySelector(".topbar .tb-ver");
             const bell = document.querySelector('.topbar .tb-bell button[title^="Notificações"]');
             // Tela preta, Logo and Limpar carry their word in a .pp-w span (shown on a
@@ -2028,14 +2027,14 @@ async function checkConsole(webContents, { live, outputs, videoFile }) {
         await click('[data-tabs-plus="panel"]');
         const tabsMenuOpen = await waitFor(() => js(`Boolean(document.querySelector(".tabs-menu"))`), 3000);
         await menuItem("Avisos");
-        const tabsHidden = await waitFor(async () => (await panelTabs()) === "Notas,Timers,Pedidos,Chat", 3000);
-        // Pedidos and Chat are default tabs too since Rodada Q (PR2, S12).
-        for (const t of ["Timers", "Pedidos", "Chat"]) { await menuItem(t); await sleep(200); }
+        const tabsHidden = await waitFor(async () => (await panelTabs()) === "Notas,Timers", 3000);
+        // Pedidos and Chat live under the Setlist (owner 2026-12-26): not default tabs.
+        for (const t of ["Timers"]) { await menuItem(t); await sleep(200); }
         await menuItem("Notas");
         await sleep(300);
         const tabsLastStays = (await panelTabs()) === "Notas";
         await menuItem("Restaurar abas padrão");
-        const tabsRestored = await waitFor(async () => (await panelTabs()) === "Notas,Avisos,Timers,Pedidos,Chat", 3000);
+        const tabsRestored = await waitFor(async () => (await panelTabs()) === "Notas,Avisos,Timers", 3000);
         await press("Escape");
         const tabsClosed = await waitFor(() => js(`!document.querySelector(".tabs-menu")`), 3000);
         result.tabsMenu = tabsMenuOpen && tabsHidden && tabsLastStays && tabsRestored && tabsClosed;

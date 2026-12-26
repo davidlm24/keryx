@@ -96,6 +96,8 @@ import { WinEdges, useWinState, setWinState } from "@/components/console/winLayo
 import { withSize } from "@/lib/console/winLayout";
 import { PAGE_TITLES, winSize, openStack, push as winPush, pop as winPop, top as winTopOf, replaceTop as winReplaceTop, stackFromParams, detachSpec, janelaName, createLeaving, configFromOutside } from "@/lib/console/nav";
 import { frontModules, reachable, revealPanel } from "@/lib/console/panelFront";
+import { teamFit, openTeamLayout, areaOf, openingTab } from "@/lib/console/teamPane";
+import { openPedidos } from "@/lib/console/pedidos";
 import { layoutUndo } from "@/lib/console/layoutUndo";
 import { resolveSection, SECTIONS } from "@/lib/console/settings";
 import { commandRows } from "@/lib/console/paletteSearch";
@@ -119,6 +121,8 @@ import ConfirmDialog, { ConfirmContext } from "@/components/console/ConfirmDialo
 import FileDrop from "@/components/console/FileDrop";
 import { Menu, FirstSteps, Shortcuts, Outputs, History, EndDialog, Palette, UpdateDialog, Notifications, WhatsNew, TabsMenu } from "@/components/console/Popovers";
 import TabsPanel, { TabsPlus } from "@/components/console/TabsPanel";
+import TeamPane from "@/components/console/TeamPane";
+import SetlistColumn from "@/components/console/SetlistColumn";
 import { usePedidos } from "@/components/console/usePedidos";
 import { useYouTubeRefused } from "@/components/console/useYouTubeRefused";
 import { useFileRefused } from "@/components/console/useFileRefused";
@@ -906,7 +910,7 @@ export default function Console() {
     const endsAlone = useCallback((it) => itemEndsAlone(it, { songs: data.songs, media: data.media }), [data.songs, data.media]);
 
     // What changes the list and its rows (useSetlistWrites.js, shared with a
-    // Setlist, Painel or Biblioteca in a window of its own).
+    // Setlist, Ferramentas or Biblioteca in a window of its own).
     // Exportar vídeo com a letra (Música › Letra no tempo; owner 2026-11-11).
     const exportVideo = useExportVideo({ themeInUse: c.themeId, say: c.say });
     const exporting = useExportWatch(c.say);
@@ -1023,11 +1027,8 @@ export default function Console() {
         if (action === "update") updateNow();
         else if (action === "whatsnew") openWhatsNew();
         else if (action.startsWith("settings:")) openSettings(action.slice("settings:".length));
-        // A pedido (painel:pedidos): its tab, when the Painel is on screen.
-        else if (action.startsWith("painel:")) {
-            if (pedidosReachable) focusTeamTab(action.slice("painel:".length));
-            else c.say("Os pedidos ficam no Painel: abra-o em Ver › Painel.");
-        }
+        // A pedido (painel:pedidos), a note from before 2026-12-26: its tab.
+        else if (action.startsWith("painel:")) openTeam(action.slice("painel:".length));
         // A YouTube download (media:<id>): the Mídia, on that file.
         else if (action.startsWith("media:")) openMedia(`select:${action.slice("media:".length)}`);
     };
@@ -1372,7 +1373,10 @@ export default function Console() {
     // across a row a strip (fitDock's `folded`, the fold winning over the
     // heights above). While editing the arrangement every panel is open.
     const folded = editing ? "" : foldedList(layout.folded).join();
-    const onFold = (id) => setLayout({ ...layout, folded: toggleFolded(layout.folded, id) });
+    const onFold = (id) => {
+        setLayout({ ...layout, folded: toggleFolded(layout.folded, id) });
+        if (id === "setlist" && !layout.folded?.setlist) closeTeam(); // Pedidos e chat closes with it
+    };
     // The panels in a window of their own (Painéis em janela, detach.js):
     // each keeps its place in the dock and takes no room (fitDock's away);
     // while editing they show there, "· em janela", to be arranged.
@@ -1381,12 +1385,12 @@ export default function Console() {
     // The player idle is a 28 px strip (G3 = A): the Programa's column gives
     // the other 36 px of its slot to the band under it (fitDock's playerIdle).
     const playerIdle = playerLayers(c.cur).length === 0 && !clockFollow(c.cur?.content?.follow);
-    const fitFolded = (shut) => fitDock(dock, mainSize.w, mainSize.h, {
+    const fitFolded = (shut, out = away) => fitDock(dock, mainSize.w, mainSize.h, {
         playerIdle,
         gone: gone ? gone.split(",") : [],
         locked: { onair: onAirH, ...(camadasFitH ? { camadas: PANEL_HEAD + camadasFitH } : {}), ...(temasFitH ? { temas: PANEL_HEAD + temasFitH } : {}) },
         folded: shut ? shut.split(",") : [], head: PANEL_HEAD,
-        away: away ? away.split(",") : [],
+        away: out ? out.split(",") : [],
     });
     const dockFrame = useMemo(() => fitFolded(folded), [dock, mainSize.w, mainSize.h, gone, onAirH, camadasFitH, temasFitH, folded, PANEL_HEAD, away, playerIdle]); // eslint-disable-line react-hooks/exhaustive-deps
     const idleSlot = idlePlayerIn(dockFrame);
@@ -1394,22 +1398,23 @@ export default function Console() {
     // the layout, dock and frame as they are when a late answer comes.
     const [dockShown, setDockShown] = useState({});
     const dockNow = useRef(null);
-    dockNow.current = { layout, setLayout, dock, frame: dockFrame, fit: (l) => fitFolded(editing ? "" : foldedList(l.folded).join()) };
+    dockNow.current = { layout, setLayout, dock, frame: dockFrame, fit: (l) => fitFolded(editing ? "" : foldedList(l.folded).join()), density,
+        // The dock as it is once Editar painéis is over (openTeam ends it).
+        fitDone: (l) => fitFolded(foldedList(l.folded).join(), detachedList(l).join()) };
     const onScreen = (id) => Boolean(pathOf(dock.tree, id));
-    // The Pedidos and Chat tabs (Rodada Q; S12 = B): the toast of each new
-    // row, its tab put back in the panel's list when a message comes, each
-    // tab's dot (usePedidos.js).
+    // The menus that lead to a tab of the Ferramentas panel (Avisos).
     const showPanelTabs = (ids) => {
         const next = ids.reduce((list, id) => showTab("panel", list, id), tabLists.panel);
         if (next.length !== tabLists.panel.length) setTabList("panel", next);
     };
     // On screen for the operator: not folded, nor behind another tab, nor
     // under THE window — a pedido there is not read and has its toast (DEZ-364).
+    const setlistFront = env === "culto" && !editing && !isDetached(layout, "setlist") && frontModules(dockFrame, dockShown).includes("setlist");
     const panelVisible = env === "culto" && !winOpen && !isDetached(layout, "abas") && frontModules(dockFrame, dockShown).includes("abas");
-    const pedidosReachable = reachable(layout, dock, "abas");
-    const focusTeamTab = (id) => {
+    const panelReachable = reachable(layout, dock, "abas");
+    const focusPanelTab = (id) => {
         setOpen(null); setPanelTab(id);
-        // The Painel in a window of its own: that window, on the tab.
+        // The Ferramentas panel in a window of its own: that window, on the tab.
         if (isDetached(layout, "abas")) { showPanelTabs([id]); openPanelWindow("abas"); relaySend("console", "panel.focus", { module: "abas", tab: id }); return; }
         // Whatever hides it: THE window's pages leave (each may ask), then
         // the fold, the tab, the group's tab in one layout (DEZ-365).
@@ -1422,16 +1427,54 @@ export default function Console() {
         });
     };
     const gerarChat = useGerarChat(messages);
-    const { unread: teamUnread } = usePedidos({ c, messages, gerar: gerarChat, open: { pedidos: panelVisible && panelTabNow === "pedidos", chat: panelVisible && panelTabNow === "chat" },
-        reachable: pedidosReachable, show: showPanelTabs, focus: focusTeamTab,
-        bell: (note) => upd.call("notificationAdd", note).catch(() => {}) });
-    const pedidosUnread = teamUnread.pedidos || teamUnread.chat;
-    // Ferramentas › Avisos (owner 2026-11-09, A3 = A): Painel › Avisos, shown
-    // again if it was unchecked; with the Painel in the tray the toast says
+    // Pedidos e chat under the Setlist (owner 2026-12-26, request 6; TeamPane,
+    // teamPane.js): open or not, its tab and its Novo pedido form are this
+    // window's memory; `ask` counts openTeam, which puts a list the operator
+    // had scrolled up back at its newest row. Drawn only where the Setlist is
+    // really on screen; read (no toast, no number) only when no window is over
+    // it either.
+    const [team, setTeam] = useState({ open: false, tab: "pedidos", noting: false, ask: 0 });
+    const teamOn = team.open && setlistFront;
+    const inFront = (id) => (teamOn && !winOpen && team.tab === id && !team.noting) || (panelVisible && panelTabNow === id);
+    const { unread: teamUnread } = usePedidos({ c, messages, gerar: gerarChat, open: { pedidos: inFront("pedidos"), chat: inFront("chat") }, focus: (id) => openTeam(id) });
+    // The balloon, Ver in the notice, Culto › Pedidos/Chat da equipe and an old
+    // note of the bell: the Setlist in front, whatever hides it, and the pane in
+    // its lower part, on the tab asked for (else the one with news). It never
+    // takes the keyboard. A short area folds Camadas, then Temas, as their own
+    // chevron does. THE window's pages leave first (each may ask).
+    const openTeam = (ask = null, { attach = false } = {}) => {
+        setOpen(null);
+        if (!attach && isDetached(dockNow.current.layout, "setlist")) {
+            c.say("A Setlist está numa janela própria.", { label: "Voltar ao console", run: () => openTeam(ask, { attach: true }) });
+            return;
+        }
+        leaveWin(() => {
+            setEditing(false); setEnvState("culto");
+            const now = dockNow.current;
+            const base = attach ? attachModule(now.layout, "setlist") : now.layout;
+            const to = openTeamLayout(base, { dock: now.dock, density: now.density, fit: now.fitDone });
+            if (to.layout !== now.layout) now.setLayout(to.layout);
+            if (to.shown) setDockShown((was) => ({ ...was, ...to.shown }));
+            setTeam((was) => ({ open: true, tab: openingTab({ ask, last: was.tab, unread: teamUnread }), noting: false, ask: was.ask + 1 }));
+        });
+    };
+    const closeTeam = () => setTeam((was) => ({ ...was, open: false, noting: false }));
+    // Its place left for a window of its own: it does not come back by itself.
+    const setlistAway = isDetached(layout, "setlist");
+    useEffect(() => { if (setlistAway) setTeam((was) => (was.open ? { ...was, open: false, noting: false } : was)); }, [setlistAway]);
+    const teamArea = teamOn ? areaOf(dockFrame, "setlist") : null;
+    const teamBox = teamArea ? teamFit({ w: teamArea.w, h: teamArea.h, density, teamH: layout.teamH, teamW: layout.teamW }) : null;
+    // The Setlist's box at rest: its list keeps the item on air in view when
+    // it changes, never at every frame of a splitter or of a fold.
+    const [setlistBox, setSetlistBox] = useState("");
+    const boxNow = teamBox ? `${teamBox.mode} ${teamBox.size}/${teamArea.h}` : "";
+    useEffect(() => { const t = setTimeout(() => setSetlistBox(boxNow), 250); return () => clearTimeout(t); }, [boxNow]);
+    // The menu Ferramentas › Avisos (owner 2026-11-09, A3 = A): the panel's tab, shown
+    // again if it was unchecked; with the Ferramentas panel in the tray the toast says
     // where (S9 = B: the dock never moves by itself).
     const openNotices = () => {
-        focusTeamTab("avisos");
-        if (!pedidosReachable) c.say("Avisos: veja em Ver › Painel.");
+        focusPanelTab("avisos");
+        if (!panelReachable) c.say("Avisos: veja em Ver › Ferramentas.");
     };
     // A YouTube link the player refused on air (live.refused): say why, offer the download.
     useYouTubeRefused({ c, media: data.media, askText });
@@ -1605,13 +1648,13 @@ export default function Console() {
     const setlistHeadMenu = (e) => openMenu(e, { title: "Setlist", items: setlistHeadItems({ view, service, services, active, items, saveToCulto, onPlan: () => openPlanner(view.active ? serviceId : null) }) });
     const setlistCount = setlistCountOf(setPlan);
     const setlistHead = <SetlistTitle view={view} service={service} onClick={setlistHeadMenu} />;
-    const setlistPanel = (
+    const setlistCard = (
         // The title is what every console shows (U2 = A): "Setlist", or the
         // active culto's name; a click opens the menu that switches it.
         <Panel title="Setlist" caption={setlistHead} className={`setlist-panel ${coverCls}`}
             actions={<><AutoplayTag on={Boolean(service?.autoplay)} />{coverTag}{setlistPicking && <SelectManyBtn on onToggle={setSetlistPicking} />}<IconBtn name="planner" title="Planejar o culto" small onClick={() => openPlanner(view.active ? serviceId : null)} /><IconBtn name="plus" title="Adicionar à setlist: buscar, seção, aviso, timer" small onClick={setlistMenu} /></>}>
             <Rundown onEditSong={openSong} songs={data.songs} coveredBy={coveredBy} service={service} items={items} media={data.media} askText={askText} onOpenMedia={openMedia} onEditMedia={openMediaEdit} loaded={rundownLoaded} airItemId={airItemId} airNow={airNow} prevItemId={prevItemId} onPrepare={prepareItem} onGo={goItem} onAddStage={addStageToSetlist} onPlan={view.active ? (it) => openPlanner(serviceId, it?.id || null) : null} onSay={c.say}
-                autoplay={{ on: Boolean(service?.autoplay), pending: autoplay.pending, cancel: autoplay.cancel, endsAlone }} picking={setlistPicking} setPicking={setSetlistPicking} />
+                autoplay={{ on: Boolean(service?.autoplay), pending: autoplay.pending, cancel: autoplay.cancel, endsAlone }} picking={setlistPicking} setPicking={setSetlistPicking} boxKey={setlistBox} />
             <SetlistFooter count={setlistCount} autoplay={{ on: Boolean(service?.autoplay), onChange: setAutoplay, gap: { service, onChange: setAutoplayGap } }} prev={stepNb.prev} next={stepNb.next} onStep={stepSetlist} />
         </Panel>
     );
@@ -1638,7 +1681,7 @@ export default function Console() {
     // Camadas' + (owner 2026-10-14, "Frente 2 = A"): only what goes over the
     // projection and is in no theme, the text overlay and the logo. Clock,
     // stopwatch, timer, free text and Aviso rápido live in the tabs panel
-    // (Ferramentas, Timers, Aviso rápido) and the Setlist's +.
+    // (Relógio, Timers, Aviso rápido) and the Setlist's +.
     const camadasMenu = (e) => openMenu(e, { title: "Adicionar camada", items: camadasAddItems(c, () => addOverlayRef.current?.()) });
     const camadasPanel = (
         <Panel title="Camadas" count={!editing && layout.folded?.camadas === true ? layersSummary(c.cur) : undefined} actions={<IconBtn name="plus" title="Adicionar: sobreposição de texto, logo no canto" small onClick={camadasMenu} />}>
@@ -1646,18 +1689,29 @@ export default function Console() {
         </Panel>
     );
     // The tabs panel: the tabs the operator checked in its (+) (Notas, Aviso
-    // rápido, Timers, Pedidos, Chat, Ferramentas, Esteve no ar); Pedidos and
+    // rápido, Timers, Pedidos, Chat, Relógio, Esteve no ar); Pedidos and
     // Chat each with its dot.
     const panelTabsShown = shownTabs("panel", tabLists.panel).map((t) => (teamUnread[t.id] ? { ...t, dot: "novos" } : t));
     const panelOnScreen = onScreen("abas");
     const prepare = (s) => c.setPrev(s);
+    // What Pedidos and Chat do, the same in Ferramentas and under the Setlist.
+    const teamDoes = {
+        onPrepare: prepare, onAddSong: addSong, onAddStage: (s) => addStageToSetlist(s),
+        onAddMedia: (m, extra) => addStageToSetlist(stageFromMedia(m, { songs: data.songs, themes: data.themes }), undefined, { extra }),
+        onLyricsSearch: (q) => { setLyricsQ(q); setOpen("lyrics"); }, onSettings: openSettings,
+    };
+    const setlistPanel = (
+        <SetlistColumn panel={setlistCard} fit={teamBox} onSize={(beside, v) => setLayout({ ...layout, [beside ? "teamW" : "teamH"]: v === null ? null : Math.round(v) })}
+            pane={<TeamPane c={c} data={data} messages={messages} tab={team.tab} ask={team.ask} onTab={(tab) => setTeam((was) => ({ ...was, open: true, tab, noting: false }))} noting={team.noting} onNoting={(on) => setTeam((was) => ({ ...was, tab: on ? "pedidos" : was.tab, noting: on }))} onClose={closeTeam}
+                unread={teamUnread} resetOn={[messages, data.songs, data.media, items]} onWrite={writeMessage} {...teamDoes} />} />
+    );
     // A double click, the menu's Enviar ao ar: on air, without passing by the
     // Prévia, which keeps the item prepared next.
     const goStage = (s) => sendStage(s);
     const tabsPanel = (
         <TabsPanel c={c} data={data} tabs={panelTabsShown} active={panelTabNow} setActive={setPanelTab} onMenu={() => setOpen(open === "tabs:panel" ? null : "tabs:panel")} menuOpen={open === "tabs:panel"}
-            items={items} prevItemId={prevItemId} airItemId={airNow ? airItemId : null} service={service} onSaveNotes={saveOperatorNotes} onPrepare={prepare} onGo={goStage}
-            messages={messages} onAddSong={addSong} onAddMedia={(m, extra) => addStageToSetlist(stageFromMedia(m, { songs: data.songs, themes: data.themes }), undefined, { extra })} onAddStage={(s) => addStageToSetlist(s)} onLyricsSearch={(q) => { setLyricsQ(q); setOpen("lyrics"); }} onWriteMessage={writeMessage} onEditNotice={openNotice} alertLeft={alertLeftInLine} chatNew={teamUnread.cultos} onSettings={openSettings} />
+            items={items} prevItemId={prevItemId} airItemId={airNow ? airItemId : null} service={service} onSaveNotes={saveOperatorNotes} onGo={goStage}
+            messages={messages} {...teamDoes} onWriteMessage={writeMessage} onEditNotice={openNotice} alertLeft={alertLeftInLine} chatNew={teamUnread.cultos} />
     );
     const libraryPanel = (
         // Its row on air takes the covered look too (no tag: the header is full).
@@ -1860,9 +1914,7 @@ export default function Console() {
             openPackage: () => openPackage(),
             bibleTheme: () => chooseBibleTheme({ getC: () => cNow.current, pick: pickFromLibrary, themes: data.themes }),
             bibleSetup: () => setBibleAsk("menu"),
-            // With the Painel in the tray the tab is chosen for when it comes
-            // back, and the toast says where (Rodada Q S9 = B: the dock never moves by itself).
-            teamTab: (id) => { focusTeamTab(id); if (!pedidosReachable) c.say(`${id === "chat" ? "Chat" : "Pedidos"}: veja em Ver › Painel.`); },
+            teamTab: (id) => openTeam(id),
             syncNow: () => { setSyncRunning(true); syncNow(c.say).catch(() => c.say("Não foi possível sincronizar agora.")).finally(() => setSyncRunning(false)); },
             // As the cloud's popover: Sincronização shows "Termine a entrada no navegador".
             syncSignIn: () => { openSettings("sincronizacao"); signInWithGoogle({ say: c.say, songsHere: data.songs.length, status: currentSyncStatus() }); },
@@ -1874,7 +1926,7 @@ export default function Console() {
             playerToggle: () => { playerDo.current(barLayer, "toggle"); },
             notices: () => openNotices(),
             newNotice: () => openNotice("new"),
-            // The same Aviso rápido box as Painel › Avisos (2026-11-09, A3 = A):
+            // The same Aviso rápido box as Ferramentas › Avisos (2026-11-09, A3 = A):
             // the field, the mensagens prontas and Tirar while one is on air.
             quickAlert: () => setOpen("quickalert"),
             stageCue: () => setOpen("stagecue"),
@@ -2090,7 +2142,7 @@ export default function Console() {
         <TrainingContext.Provider value={c.training}>
         <div className={`kx console is-${tier} is-${density} ${c.locked ? "is-locked" : ""} ${editing ? "is-editing" : ""}`} onClick={onMouseClick}>
             <div className="winbar" aria-hidden="true">KERYX<span className="winbar-v">· v{appVersion}</span>{RELEASE_STAGE && <span className="kx-beta">{RELEASE_STAGE}</span>}</div>
-            <TopBar editing={editing} onEditLayout={togglePanelEditing} inert={winOpen} menus={menus} env={env} setEnv={setEnv} open={open} setOpen={setOpen} outsLabel={health.status.label} outsCompact={health.status.compact} outsState={health.status.state} logoUrl={logoUrl} unread={upd.unread} verDot={pedidosUnread && !pedidosReachable} svcAt={svcAt} readyProblems={ready.problems} onPlanner={() => setOpen(open === "pronto" ? null : "pronto")}
+            <TopBar editing={editing} onEditLayout={togglePanelEditing} inert={winOpen} menus={menus} env={env} setEnv={setEnv} open={open} setOpen={setOpen} outsLabel={health.status.label} outsCompact={health.status.compact} outsState={health.status.state} logoUrl={logoUrl} unread={upd.unread} team={{ on: teamOn, count: teamUnread.count, open: openPedidos(messages), wave: c.toastImportant && c.toast ? c.toastWave : 0, onToggle: () => (teamOn ? closeTeam() : openTeam()) }} svcAt={svcAt} readyProblems={ready.problems} onPlanner={() => setOpen(open === "pronto" ? null : "pronto")}
                 menuKeysOff={barCovered || Boolean(ctxMenu)} notice={<Toast c={c} bar mine={toastAt === "bar"} />}
                 // A failing output and Travar telas are the top bar's alerts, in the outputs status's place (owner 2026-12-02, mockup "Alertas das telas · onde mostrar", A: the floating cards covered the Setlist's header). One output alert at a time (outputHealth picks it).
                 alerts={alertCards({ banner: health.banner, tries, lastOkAt, hhmm, locked: c.locked, sound: soundStopped })} openMenu={openMenu}
@@ -2202,7 +2254,7 @@ export default function Console() {
                 onChange={(e) => { const files = [...(e.target.files || [])]; e.target.value = ""; if (files.length) openImport(files); }} />
             <input ref={folderRef} type="file" multiple hidden webkitdirectory="" accept={SONG_ACCEPT}
                 onChange={(e) => { const files = [...(e.target.files || [])].filter((f) => SONG_FILE.test(f.name)); e.target.value = ""; if (files.length) openImport(files); else c.say("Nenhum arquivo de letra nessa pasta."); }} />
-            <Menu open={open} setOpen={setOpen} layout={env === "biblia" ? bibleUiLayout : uiLayout} setLayout={env === "biblia" ? setBibleUiLayout : setUiLayout} modules={env === "biblia" ? BIBLE_MODULES : undefined} envName={env === "biblia" ? "Bíblia" : ""} restoreLayout={restoreLayout} presets={presets} presetId={preset?.id || null} presetDirty={presetDirty} onPickPreset={(id) => { pickPreset(id); setOpen(null); }} editing={editing} onEditLayout={togglePanelEditing} dockLocked={envLocked} onDockLock={setEnvLock} onSettings={openSettings} update={upd.update} onUpdateNow={updateNow} newIn={pedidosUnread && !pedidosReachable ? "abas" : null} />
+            <Menu open={open} setOpen={setOpen} layout={env === "biblia" ? bibleUiLayout : uiLayout} setLayout={env === "biblia" ? setBibleUiLayout : setUiLayout} modules={env === "biblia" ? BIBLE_MODULES : undefined} envName={env === "biblia" ? "Bíblia" : ""} restoreLayout={restoreLayout} presets={presets} presetId={preset?.id || null} presetDirty={presetDirty} onPickPreset={(id) => { pickPreset(id); setOpen(null); }} editing={editing} onEditLayout={togglePanelEditing} dockLocked={envLocked} onDockLock={setEnvLock} onSettings={openSettings} update={upd.update} onUpdateNow={updateNow} />
             <FirstSteps open={open} setOpen={setOpen} onGo={(id) => { if (id === "planner") openPlanner(planId); else if (id === "search") setOpen("palette"); else if (id === "verify") setOpen("verificar"); else if (id === "outs") setOpen("outs"); }} />
             <WhatsNew open={open} setOpen={setOpen} range={whatsNew} onSeen={whatsNewSeen} />
             <UpdateDialog open={open} setOpen={setOpen} update={upd.update} live={realAir} screens={screensOpen} training={c.training} isBusy={updBusy} announce={announce} call={upd.call} />

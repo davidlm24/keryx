@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { keepInView, mayKeepInViewAfterPointer } from "@/lib/console/keepInView";
+import { keepInView, mayKeepInViewAfterPointer, outermost } from "@/lib/console/keepInView";
 
 // The box that actually scrolls: the list itself, else the nearest
 // ancestor that scrolls (the Setlist scrolls in its panel's body).
@@ -27,7 +27,7 @@ export default function useKeepInView(ref, selector, deps, { pointerAt = null, e
         if (pointerAt && !mayKeepInViewAfterPointer(pointerAt.current, performance.now())) return;
         const root = ref.current;
         if (!root) return;
-        const els = [...root.querySelectorAll(selector)];
+        const els = outermost([...root.querySelectorAll(selector)]);
         if (!els.length) return;
         const first = els[0];
         const last = els[els.length - 1];

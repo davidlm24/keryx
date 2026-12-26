@@ -20,7 +20,7 @@
 //
 // The chat has no lock in the GERAR: the console finds a row by its GERAR id
 // (external_id) and a message two computers both brought shows once in the
-// Painel (oneGerarCopy); a cursor (the newest message brought) keeps the
+// Ferramentas panel (oneGerarCopy); a cursor (the newest message brought) keeps the
 // catch-up short. The chat is always read from the cursor on, a live message
 // too (chat): the cursor never passes one not brought yet.
 //

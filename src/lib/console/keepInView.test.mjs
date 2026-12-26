@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { keepInView, mayKeepInViewAfterPointer, POINTER_SCROLL_GUARD_MS } from "./keepInView.js";
+import { keepInView, mayKeepInViewAfterPointer, POINTER_SCROLL_GUARD_MS, outermost } from "./keepInView.js";
 
 // Cards 50 px tall, back to back: card k spans k*50 .. k*50+50.
 const card = (k) => ({ start: k * 50, end: k * 50 + 50 });
@@ -38,4 +38,13 @@ test("a pointer press holds the list still long enough for its double click", ()
     assert.equal(mayKeepInViewAfterPointer(100, 100 + POINTER_SCROLL_GUARD_MS - 1), false);
     assert.equal(mayKeepInViewAfterPointer(100, 100 + POINTER_SCROLL_GUARD_MS), true);
     assert.equal(mayKeepInViewAfterPointer(null, 100), true, "keyboard and live changes still follow");
+});
+
+test("the tag inside a card is not a card: the row on air and the next one are measured", () => {
+    const node = (name, ...kids) => ({ name, contains(o) { return o === this || kids.some((k) => k.contains(o)); } });
+    const tag = node("tag");
+    const row = node("row", node("glyph"), tag);
+    const verse = node("verse");
+    assert.deepEqual(outermost([row, tag, verse]).map((n) => n.name), ["row", "verse"]);
+    assert.deepEqual(outermost([]), []);
 });
