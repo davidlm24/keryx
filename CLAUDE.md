@@ -3555,6 +3555,16 @@ linha de ponta a ponta no topo da faixa de baixo, o tempo à direita; a chave
 são os mesmos segmentos na linha, os passados cheios e o do ar aceso —
 nunca pontos ao lado do Próximo, espremidos por um título longo); o Pastor,
 a barra dele com o tempo ao lado (sem tempo, os pontos).
+**Quantas vezes faltam** (owner 2026-12-26, pedido 5): um slide com `//5x` e
+repetições marcadas (`Song.repeat_starts`) diz sob a letra do Palco "5x",
+"4x", "3x", "2x", "última vez", de pé e em negrito, também com as Anotações
+desligadas, enquanto o vídeo ou o playback leva a letra; sem marca, à mão,
+com a letra pausada ou o som parado fica o "5x" de sempre, parado. O
+`songContent` põe os tempos no slide (`again`, os sem marca por estimativa:
+`src/lib/console/repeatTimes.js`, testado) e cada tela conta sozinha
+(`timesLeft` em shared/live-state.mjs); o console diz "Refrão · 3x" no slide
+no ar (Slides e No ar). Nunca numa tela pública, na Transmissão nem no vídeo
+exportado; o Progresso continua por slide.
 **O Palco mostra o vídeo** (owner 2026-11-15, mockup "Palco com vídeo e
 telas na rede", V1–V3 = A): enquanto um vídeo ou um link do YouTube é o que
 a igreja vê (`videoOnAir` em layouts.js: a camada de mídia como a principal,
@@ -4051,8 +4061,8 @@ Marcar os tempos shows **one row and one time per slide** (owner
 a slide's time lives on its first line; the inner lines' times are kept,
 never shown there, as distances from it, and go wherever the slide goes:
 owner 2026-12-26, one draft for the page, slideDraft.js, tested; saved in
-`Song.line_starts`, beside `Song.karaoke` and `Song.repeat_starts`, which
-nothing shows yet); **one press per
+`Song.line_starts`, beside `Song.repeat_starts`, which the Palco
+counts, and `Song.karaoke`, which nothing shows yet); **one press per
 slide** (owner 2026-11-11, option 1: "se já está separado por slide, por
 que marcar por linhas?"): Espaço marks the gold line and the gold jumps to
 the next slide's first line (`nextSlideStart`); a click, ↑ ↓ (`syncKey` in
