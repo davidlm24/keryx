@@ -492,7 +492,15 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   with no lyrics) the last words fade out in the theme's own time, a theme on
   Corte cuts (owner 2026-12-26: `wordsOut` in slideText.js, tested;
   `useWordsOut` in ScreenRenderer's `Content` and the Transmissão), never the
-  exit ghost; the Palco cuts, as at every slide, and the Pastor's Monitor da
+  exit ghost. **Foco aleatório and Revelar por linha also play on the way out**
+  (owner 2026-12-26: "o texto que sai por último … sai do nada"): a song's words
+  with no words after them — a blank slide, back before the first mark, the Fim,
+  Esc, Encerrar, Limpar texto — leave letter by letter, or line by line, inside
+  the exit's own time (the theme's on a blank slide, Ao tirar do ar's
+  otherwise; Corte there cuts). Words into words, a picture or a timer in their
+  place, Tela preta, Logo and the Transmissão's band keep the plain fade
+  (`leavesIn`, `nothingAfter` in slideText.js, tested; no setting: the theme's
+  Transição, and its "Ver de novo" shows it); the Palco cuts, as at every slide, and the Pastor's Monitor da
   projeção fades as the projection does. Every output renders the
   live state; outputs can be
   opened by the main process (`keryx:displays:open`, "Abrir ao iniciar").

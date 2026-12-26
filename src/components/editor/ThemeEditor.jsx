@@ -29,6 +29,7 @@ import TextBar from "./TextBar";
 import { useBackgroundPrefs, useChurchFonts } from "../console/useConsoleData";
 import { themeBoxRect, rectToTheme, resizeWidth, placeText, snapGuides, boxReadout, stepText, stepColumn, PLACE_DEFAULT, MIN_WIDTH, NUDGE_STEP, safeArea, marginOf, marginFromEdge, MARGIN_PRESETS } from "@/lib/console/themeBox";
 import { TRANSITIONS, TRANSITION_MS, NATURAL_MS } from "@/lib/console/look";
+import { transitionMs } from "@/lib/slideText";
 import { bgSpec, bgFields } from "@/lib/console/backgroundSpec";
 import { bgInForce, withBackgroundDefaults } from "@/lib/console/backgroundPrefs";
 import { themeScreens, themeSavedSay, saveThemeTip } from "@/lib/console/lookExplain";
@@ -123,8 +124,9 @@ export default function ThemeEditor({ say, themeId, onClose, onSaved, onSwitch, 
     // The transition shown on the canvas (owner 2026-10-30, T = A): for a
     // moment the canvas moves like an output — the next slide comes in with
     // the theme's transition, then it is a still again. A single-slide
-    // example comes in again instead.
-    const [demo, setDemo] = useState({ n: 0, on: false });
+    // example comes in again instead. A song's words leave first with nothing
+    // after them (`out`, owner 2026-12-26), as at an [Instrumental] or at Esc.
+    const [demo, setDemo] = useState({ n: 0, on: false, out: false });
     const showTransition = useCallback(() => setDemo((d) => ({ n: d.n + 1, on: true })), []);
     const loaded = useRef(false);
     const rowRef = useRef(null); // the row as it was read
@@ -336,12 +338,16 @@ export default function ThemeEditor({ say, themeId, onClose, onSaved, onSwitch, 
         } catch { return null; }
     }, [viewDraft, sample, slide, bgPrefs]);
     const slides = SAMPLES[sample].args.slides.length;
+    const shown = useMemo(() => (doc && demo.out ? { ...doc, content: { ...doc.content, slides: [...doc.content.slides, { text: "" }], index: doc.content.slides.length } } : doc), [doc, demo.out]);
     useEffect(() => {
         if (!demo.n) return undefined;
-        if (slides > 1) setSlide((s) => (s === 0 ? 1 : 0));
-        const ms = draft?.transition === "cut" ? 0 : Number(draft?.transition_ms) || NATURAL_MS[draft?.transition || "fade"] || 400;
-        const t = setTimeout(() => setDemo((d) => ({ ...d, on: false })), ms + 500);
-        return () => clearTimeout(t);
+        const ms = transitionMs(draft);
+        const leaves = ms > 0 && SAMPLES[sample].args.kind === "lyrics";
+        const next = () => { setDemo((d) => ({ ...d, out: false })); if (slides > 1) setSlide((s) => (s === 0 ? 1 : 0)); };
+        const empty = leaves ? Math.max(ms, 300) + 150 : 0; // past 300 ms, or the next words count as rapid (slideChange)
+        if (leaves) setDemo((d) => ({ ...d, out: true })); else next();
+        const timers = [leaves && setTimeout(next, empty), setTimeout(() => setDemo((d) => ({ ...d, on: false })), empty + ms + 500)];
+        return () => timers.forEach(clearTimeout);
     }, [demo.n]); // eslint-disable-line react-hooks/exhaustive-deps
 
     // ---- The lyrics box on the canvas (themeBox.js) ----
@@ -589,7 +595,7 @@ export default function ThemeEditor({ say, themeId, onClose, onSaved, onSwitch, 
                                 {draft.transition && draft.transition !== "cut" && <><input type="range" className="le-range" min={TRANSITION_MS[0]} max={TRANSITION_MS[1]} step={20} value={Number(draft.transition_ms) || NATURAL_MS[draft.transition] || 400} onChange={(e) => set({ transition_ms: Number(e.target.value) })} onPointerUp={showTransition} onKeyUp={showTransition} aria-label="Duração da transição do tema" /><span className="kx-meta">{Number(draft.transition_ms) || NATURAL_MS[draft.transition] || 400} ms</span></>}
                             </span>
                             <span className="k" />
-                            <span className="nv-inline"><Btn small onClick={showTransition} title="A tela ao lado passa ao próximo slide com esta transição"><Icon name="play" size={12} />Ver de novo</Btn></span>
+                            <span className="nv-inline"><Btn small onClick={showTransition} title="Na tela ao lado, a letra sai e o próximo slide entra com esta transição"><Icon name="play" size={12} />Ver de novo</Btn></span>
                             </div>
                         </CfgGroup>
                     </div>
@@ -617,7 +623,7 @@ export default function ThemeEditor({ say, themeId, onClose, onSaved, onSwitch, 
                 </>} bodyStyle={{ display: "flex", flexDirection: "column" }}>
                     <div className="le-stage">
                         <div ref={screenRef} className="le-screen">
-                            {doc && <ScreenRenderer key={slides > 1 ? "canvas" : `demo-${demo.n}`} fill state={doc} now={madeAt.current} preview motion={demo.on} audio={false} />}
+                            {doc && <ScreenRenderer key={slides > 1 ? "canvas" : `demo-${demo.n}`} fill state={shown} now={madeAt.current} preview motion={demo.on} audio={false} />}
                             <div className="le-over" onPointerMove={onMove} onPointerUp={() => endDrag()} onPointerCancel={() => endDrag(true)} onLostPointerCapture={() => endDrag(true)}>
                                 {/* The safe area the slide always fits (owner 2026-10-29, F2 = A),
                                     lit when the text is pushed past what the screen allows (T2 = A). */}

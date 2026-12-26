@@ -1,6 +1,6 @@
 import React, { useEffect } from "react";
 import { useLiveState } from "@/hooks/useLiveState";
-import { useWordsOut } from "@/hooks/useWordsOut";
+import { useWordsOut, wordsFade } from "@/hooks/useWordsOut";
 import { useOutputPref } from "@/hooks/useOutputPref";
 import { captionOf, streamContent } from "@/lib/streamCaption";
 import { streamOptions } from "@/lib/outputPrefs";
@@ -15,7 +15,7 @@ import StreamBand from "@/components/network/StreamBand";
 // like the others, so OBS can run on this computer or another one on the
 // church network. Its band follows Configurações › Telas na rede › Transmissão › Ajustes (OutputPref).
 export default function StreamView() {
-    const { shown, leaving, onAnimationEnd } = useWordsOut(useLiveState(streamContent));
+    const { shown, out, onAnimationEnd } = useWordsOut(useLiveState(streamContent));
     const { pref } = useOutputPref("/StreamView");
 
     // OBS composes the page over the camera: nothing behind the band. The
@@ -33,7 +33,7 @@ export default function StreamView() {
 
     return (
         <div style={{ position: "fixed", inset: 0, pointerEvents: "none", fontFamily: FONT_MAP.sans, containerType: "size" }} data-stream="">
-            <div style={{ position: "absolute", inset: 0, ...leaving }} onAnimationEnd={onAnimationEnd}>
+            <div style={{ position: "absolute", inset: 0, ...(out && wordsFade("ks-out", out)) }} onAnimationEnd={onAnimationEnd}>
                 <StreamBand caption={captionOf(shown)} opts={streamOptions(pref)} scale={pref.scale} />
             </div>
             <style>{"@keyframes kx-stream-in { from { opacity: 0 } to { opacity: 1 } }"}</style>
