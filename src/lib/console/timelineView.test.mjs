@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { spanOf, clampFrom, fracOf, timeOf, followView, zoomTo, stepAfter, spanWord, ticks, DEFAULT_SPAN } from "./timelineView.js";
+import { spanOf, clampFrom, fracOf, timeOf, followView, showTime, zoomTo, stepAfter, spanWord, ticks, DEFAULT_SPAN } from "./timelineView.js";
 import { peaks, columns } from "./waveform.js";
 
 test("the window: never past the song, never before 0", () => {
@@ -19,6 +19,12 @@ test("playing, the window turns a page at 85 % and brings the time to 15 %", () 
     assert.equal(followView(0, 30, 26, 250), 26 - 4.5);
     assert.equal(followView(100, 30, 50, 250), 50 - 4.5, "the time went back before it");
     assert.equal(followView(200, 30, 249, 250), 220, "kept inside the song");
+    // A slide chosen with the music stopped: only a mark out of the window moves it.
+    assert.equal(showTime(0, 30, 29, 250), 0, "in the window, even past 85 %");
+    assert.equal(showTime(0, 30, 104, 250), 104 - 4.5);
+    assert.equal(showTime(90, 30, 10, 250), 5.5);
+    assert.equal(showTime(0, 30, 249, 250), 220, "kept inside the song");
+    assert.equal(showTime(0, 250, 104, 250), 0, "the whole song is already there");
 });
 
 test("zoom keeps the anchor where it is; steps up to the whole song", () => {

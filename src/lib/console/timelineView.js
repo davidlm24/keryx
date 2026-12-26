@@ -28,6 +28,12 @@ export function followView(from, span, t, duration) {
     return from;
 }
 
+// A slide chosen in the list, the music stopped: its mark comes into the
+// window, which stays as it is when the mark is already in it.
+export function showTime(from, span, t, duration) {
+    return t < from || t > from + span ? clampFrom(t - span * 0.15, span, duration) : from;
+}
+
 // Zooming keeps the time under the pointer (or the playhead) where it is.
 export function zoomTo(from, span, nextSpan, anchor, duration) {
     const frac = span > 0 ? (anchor - from) / span : 0;

@@ -6,7 +6,7 @@ import Icon from "./Icon";
 import { Panel, Btn, IconBtn, Seg, NumBox, WinBar, useUnloadGuard, Empty } from "./kx";
 import { lastInputWasKeyboard } from "./useDialogFocus";
 import SyncTimeline, { useWaveform } from "./SyncTimeline";
-import { DEFAULT_SPAN, SPANS, spanOf, clampFrom, fracOf, timeOf, followView, zoomTo, stepAfter, spanWord } from "@/lib/console/timelineView";
+import { DEFAULT_SPAN, SPANS, spanOf, clampFrom, fracOf, timeOf, followView, showTime, zoomTo, stepAfter, spanWord } from "@/lib/console/timelineView";
 import { endGain, START_FADE_MS } from "@/lib/console/songEnd";
 import { leadStart } from "@/lib/console/waveform";
 import { useConfirm } from "./ConfirmDialog";
@@ -1052,7 +1052,15 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
     // The slide the bar over the list acts on: the gold one (Depois da letra: none,
     // and a new slide goes before it).
     const barK = onAfter ? rows.length - 1 : chosenK;
-    const goToRow = ({ k, i, value }) => { if (picked.size) setPicked(new Set()); rangeFrom.current = k; pointAt(i); if (isMark(value)) seek(value); };
+    const goToRow = ({ k, i, value }) => {
+        if (picked.size) setPicked(new Set());
+        rangeFrom.current = k;
+        pointAt(i);
+        if (!isMark(value)) return;
+        seek(value);
+        // While it plays the timeline turns its page by itself.
+        if (!playing) setFrom((f) => showTime(f, span, value, duration));
+    };
     const listRef = useRef(null);
     const [walked, setWalked] = useState(0);
     useKeepInView(listRef, ".sync-row:has(> .sync-slide[aria-pressed='true'])", [walked], { enabled: walked > 0 });
