@@ -23,10 +23,13 @@ import { columnOf, litGroups, litAt, nextLine, isNear, glideMs, placeRows, hasWo
 // it was, leaving: it draws what was drawn last (`left`), for the position is
 // gone with the song. `late`: it came while this very slide was drawn whole, that
 // many ms after it, and goes on with its way in from there. `look`: { text, extra, vars, nudge, size, pos, align }.
+// `clock`: { t, goes, rate }, the page Marcar os tempos drawing its draft at the
+// time it plays: the live state is not looked at, and who gives it draws the
+// column again at each line.
 const EASE = "cubic-bezier(.22, .7, .2, 1)";
 const AROUND = 3; // rows kept ready past the steps before and after
 
-export default function Karaoke({ content, look, titled, still = false, calm = false, ghost = false, late = 0, left }) {
+export default function Karaoke({ content, look, titled, still = false, calm = false, ghost = false, late = 0, left, clock = null }) {
     const raw = useLiveState();
     const titleRef = useRef(null), areaRef = useRef(null), boxRef = useRef(null), probeRef = useRef(null), emRef = useRef(null), rowsRef = useRef(null);
     const [view, setView] = useState(() => (ghost && left.current.karaoke?.of === content.startedAt ? left.current.karaoke : null));
@@ -36,12 +39,12 @@ export default function Karaoke({ content, look, titled, still = false, calm = f
     const [, tick] = useState(0);
 
     // ---- which step is lit ----
-    const song = raw?.content?.startedAt === content.startedAt ? raw : null;
+    const song = !clock && raw?.content?.startedAt === content.startedAt ? raw : null;
     const follow = song?.content.follow;
     const now = keryx.live.now();
     const pos = still || !follow || follow.paused || !content.stage.karaoke.at ? null : followPosition(song, now);
-    const t = pos === null ? null : pos + (follow.offset || 0);
-    const goes = t !== null && followPosition(song, now + 1000) > pos;
+    const t = clock ? clock.t : pos === null ? null : pos + (follow.offset || 0);
+    const goes = clock ? clock.goes : t !== null && followPosition(song, now + 1000) > pos;
     const led = still || t !== null;
     // The song by what it says: every change of the live state brings it anew.
     const words = useMemo(() => JSON.stringify([content.slides, content.stage.karaoke, content.ends]), [content]);
@@ -53,10 +56,10 @@ export default function Karaoke({ content, look, titled, still = false, calm = f
     // The sound ended on the last line of the song: it stays lit until the next
     // slide, the Fim or Esc, never the whole stanza again.
     const last = was.current;
-    if (!led && last?.led && last.of === content.startedAt && last.step.slide === content.index && !content.intro
+    if (!clock && !led && last?.led && last.of === content.startedAt && last.step.slide === content.index && !content.intro
         && !byLine.steps.slice(last.lit + 1).some((s) => !s.wall) && !followed(song)) { column = byLine; lit = last.lit; }
     const step = column.steps[lit];
-    const next = goes ? nextLine(column, lit) : null;
+    const next = goes && !clock ? nextLine(column, lit) : null;
     const nextAt = goes ? column.steps[lit + 1]?.at ?? null : null;
     useEffect(() => {
         if (next === null) return undefined;
@@ -136,7 +139,7 @@ export default function Karaoke({ content, look, titled, still = false, calm = f
         const same = before && before.of === here.of && before.led === here.led && before.lit === here.lit;
         const nearby = before && before.of === here.of && isNear(before, here);
         // Laid out again where it was (a resize, a font): at once.
-        const ms = still || calm || same || !nearby ? 0 : glideMs(nextAt === null ? null : nextAt - t);
+        const ms = still || calm || same || !nearby ? 0 : glideMs(nextAt === null ? null : (nextAt - t) / (clock?.rate || 1));
         was.current = here;
         const drawn = { of: here.of, rows, back, ms, at: performance.now(), from: ms && view ? view.rows : null, turn: (view?.turn || 0) + (view && !same && !nearby ? 1 : 0) };
         if (left && !ghost) left.current.karaoke = drawn;

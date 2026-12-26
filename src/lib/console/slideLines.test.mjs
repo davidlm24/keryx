@@ -8,6 +8,7 @@ import { withText, lyricsOf, guessedStarts, splitText, joinText, copyText } from
 import { putAgain, moveSlides, firstChange, shareOut } from "./slideRepeat.js";
 import { songContent } from "./content.js";
 import { recWords, recHelp } from "./blankSlide.js";
+import { columnOf } from "../karaoke.js";
 import { STYLES, AT_A_TIME, lineStep, lineStops, draftContent, litNow, recordedAt, linesRead, countLines, lineWhy, putLine, dragLine, recordLine, lineWord, markedWords, styleNote } from "./slideLines.js";
 
 const _ = null;
@@ -122,11 +123,11 @@ test("recording, the picture waits for the hand; a repetition goes on by itself"
 
 test("the line lit now, by the same column the screens draw", () => {
     const d = open(songOf());
-    const c = draftContent(d, songOf());
+    const c = columnOf(draftContent(d, songOf()), true);
     assert.equal(litNow(c, 0, 15).row, 1);
     assert.equal(litNow(c, 0, 19).row, 2);
     assert.equal(litNow(c, 1, 33).row, null, "the refrão is lit whole");
-    assert.equal(litNow(c, 0, null).row, null, "by hand, the whole stanza");
+    assert.equal(litNow(columnOf(draftContent(d, songOf()), false), 0, null).row, null, "by hand, the whole stanza");
     assert.equal(litNow(c, 0, 5, true).step.wall, true);
     assert.notEqual(litNow(c, 0, 15).key, litNow(c, 0, 19).key);
 });

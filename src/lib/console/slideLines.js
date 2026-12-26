@@ -11,7 +11,7 @@ import { snap, fmtTime, STEP } from "./lyricSync.js";
 import { lineTimes, againTimes, slideStarts, withStarts, repeatStarts, isBlank } from "./slideDraft.js";
 import { hasText, lyricsOf } from "./slideText.js";
 import { songContent } from "./content.js";
-import { columnOf, litAt } from "../karaoke.js";
+import { litAt } from "../karaoke.js";
 
 const isMark = (v) => Number.isFinite(v);
 const exact = (v) => Math.round(v * 1e6) / 1e6;
@@ -42,10 +42,10 @@ export function draftContent(draft, song) {
     });
 }
 
-// The step of the column lit at `t` (null: nothing leads) with slide `index` on, and
-// the line it begins with inside that slide. -> { key, step, row: its first line | null }
-export function litNow(content, index, t, intro = false) {
-    const column = columnOf(content, t !== null);
+// The step of the column (columnOf) lit at `t` (null: nothing leads) with slide
+// `index` on, and the line it begins with inside that slide.
+// -> { key, step, row: its first line | null }
+export function litNow(column, index, t, intro = false) {
     const lit = litAt(column, index, t, intro);
     const step = column.steps[lit];
     const own = column.steps.filter((s) => s.slide === step.slide && s.pass === step.pass);
