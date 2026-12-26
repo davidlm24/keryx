@@ -4,7 +4,7 @@ import { keryx } from "@/api/keryxClient";
 import { useLiveState } from "@/hooks/useLiveState";
 import { watchFit } from "@/hooks/useBoxFit";
 import { fitScale, fitSearch, lineRoom, LINE_MIN } from "@/lib/screenFit";
-import { columnOf, litAt, nextLine, isNear, glideMs, placeRows, groupsOf, hasWords, GAP } from "@/lib/karaoke";
+import { columnOf, litGroups, litAt, nextLine, isNear, glideMs, placeRows, hasWords, GAP } from "@/lib/karaoke";
 
 // A song in Karaokê on a screen (owner 2026-12-26, request 4; the rules are
 // src/lib/karaoke.js): the lit line, pair or stanza where the theme puts its
@@ -21,16 +21,17 @@ import { columnOf, litAt, nextLine, isNear, glideMs, placeRows, groupsOf, hasWor
 // `still`: the slide's first line lit, nothing moves (a preview); `calm`: it
 // cuts (the console's Programa asked for less motion). `ghost`: this screen as
 // it was, leaving: it draws what was drawn last (`left`), for the position is
-// gone with the song. `late`: it came after the slide was drawn whole, and takes
-// its place at once. `look`: { text, extra, vars, nudge, size, pos, align }.
+// gone with the song. `late`: it came while this very slide was drawn whole, that
+// many ms after it, and goes on with its way in from there. `look`: { text, extra, vars, nudge, size, pos, align }.
 const EASE = "cubic-bezier(.22, .7, .2, 1)";
 const AROUND = 3; // rows kept ready past the steps before and after
 
-export default function Karaoke({ content, look, titled, still = false, calm = false, ghost = false, late = false, left }) {
+export default function Karaoke({ content, look, titled, still = false, calm = false, ghost = false, late = 0, left }) {
     const raw = useLiveState();
-    const areaRef = useRef(null), boxRef = useRef(null), probeRef = useRef(null), emRef = useRef(null), rowsRef = useRef(null);
+    const titleRef = useRef(null), areaRef = useRef(null), boxRef = useRef(null), probeRef = useRef(null), emRef = useRef(null), rowsRef = useRef(null);
     const [view, setView] = useState(() => (ghost && left.current.karaoke?.of === content.startedAt ? left.current.karaoke : null));
     const kept = ghost && view !== null; // the ghost of what was on the screen
+    const [began] = useState(late);
     const [geo, setGeo] = useState(0);
     const [, tick] = useState(0);
 
@@ -64,18 +65,19 @@ export default function Karaoke({ content, look, titled, still = false, calm = f
     });
 
     // ---- where everything stands ----
-    const sizes = useRef(new Map()); // slide -> its lines measured (sizeOf)
+    const sizes = useRef(new Map()); // slide, led or by hand -> its lines measured (sizeOf)
     const lookKey = JSON.stringify(look);
     useLayoutEffect(() => {
         if (kept) return undefined;
         return watchFit(() => { sizes.current = new Map(); setGeo((n) => n + 1); }, areaRef.current, emRef.current);
-    }, [kept, lookKey, words]);
-    const n = content.stage.karaoke.n;
+    }, [kept, lookKey, words, titled]);
     // Measured on a hidden copy: the slide at the size its widest line fits in
     // (one size for the whole slide: the letters never change from line to line),
-    // wrapped only under LINE_MIN; then the group lit fits the height.
-    const sizeOf = useCallback((i, area) => {
-        const seen = sizes.current.get(i);
+    // wrapped only under LINE_MIN; then the lines it lights together fit the height
+    // (a stanza lit whole is smaller than its lines one by one, when it is long).
+    const sizeOf = useCallback((column, i, area) => {
+        const key = `${column.led}:${i}`;
+        const seen = sizes.current.get(key);
         if (seen) return seen;
         const probe = probeRef.current;
         const texts = hasWords(content.slides[i]) ? content.slides[i].text.split("\n") : ["mmm"];
@@ -89,14 +91,15 @@ export default function Karaoke({ content, look, titled, still = false, calm = f
         const wide = Math.max(...els.map((el) => el.offsetWidth));
         const scale = fitScale(area.width, wide, LINE_MIN);
         const wrap = wide * scale > area.width + 1;
+        const groups = litGroups(column, i);
         const h = fitSearch((f) => {
             at(scale * f, wrap);
-            return groupsOf(els.length, n).every(([a, b]) => els.slice(a, b).reduce((sum, el) => sum + el.offsetHeight, 0) <= area.room + 1);
+            return groups.every(([a, b]) => els.slice(a, b).reduce((sum, el) => sum + el.offsetHeight, 0) <= area.room + 1);
         });
         at(scale * h, wrap);
         const out = { size: scale * h, wrap, h: els.map((el) => el.offsetHeight), w: Math.max(...els.map((el) => el.offsetWidth)) };
         probe.replaceChildren();
-        sizes.current.set(i, out);
+        sizes.current.set(key, out);
         return out;
     }, [words]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -111,18 +114,21 @@ export default function Karaoke({ content, look, titled, still = false, calm = f
         const padX = px(cs.paddingLeft) + px(cs.marginLeft), padY = px(cs.paddingTop);
         const screen = el.closest(".ks")?.clientWidth || el.clientWidth;
         const area = { width: lineRoom(el.clientWidth, { maxWidth: look.extra.maxWidth, paddingLeft: cs.paddingLeft, paddingRight: cs.paddingRight, marginLeft: cs.marginLeft, marginRight: cs.marginRight }), room: el.clientHeight - 2 * padY };
+        // Where the song's title ends, from the top of the area.
+        const title = titleRef.current;
+        const head = title ? title.offsetTop + title.offsetHeight - el.parentElement.offsetTop - el.offsetTop : 0;
         const steps = column.steps;
         const from = Math.max(0, steps[Math.max(0, lit - 1)].a - AROUND);
         const to = Math.min(column.rows.length, steps[Math.min(steps.length - 1, lit + 1)].b + AROUND);
-        const near = column.rows.slice(from, to).map((r) => { const m = sizeOf(Math.max(0, r.slide), area); return { ...r, m, h: m.h[r.line || 0] }; });
-        const { y, show, top, height } = placeRows(near, [step.a - from, step.b - from], { room: el.clientHeight, pos: look.pos, pad: padY, gap: (GAP * screen) / 100, nudge: ((look.nudge || 0) * 0.5625 * screen) / 100 });
+        const near = column.rows.slice(from, to).map((r) => { const m = sizeOf(column, Math.max(0, r.slide), area); return { ...r, m, h: m.h[r.line || 0] }; });
+        const { y, show, top, height } = placeRows(near, [step.a - from, step.b - from], { room: el.clientHeight, pos: look.pos, pad: padY, gap: (GAP * screen) / 100, head, nudge: ((look.nudge || 0) * 0.5625 * screen) / 100 });
         const x = look.align === "left" ? padX : look.align === "right" ? el.clientWidth - padX - area.width : (el.clientWidth - area.width) / 2;
         const rows = near.map((r, i) => {
             // Justified text (the theme's): the block stands where it is aligned, its lines start together.
             const inset = look.extra.textAlign !== "justify" || look.align === "left" ? 0 : (area.width - r.m.w) / (look.align === "right" ? 1 : 2);
             return { key: r.key, text: r.text, note: r.note, y: Math.round(y[i]), o: show[i], x: x + inset, w: area.width - inset, size: r.m.size, wrap: r.m.wrap };
         });
-        const wide = sizeOf(Math.max(0, step.slide), area).w;
+        const wide = sizeOf(column, Math.max(0, step.slide), area).w;
         const bx = look.align === "left" ? padX : look.align === "right" ? el.clientWidth - padX - wide : (el.clientWidth - wide) / 2;
         const back = { y: top - padY, h: height + 2 * padY, x: look.band ? 0 : bx - px(cs.paddingLeft), w: look.band ? el.clientWidth - px(cs.marginLeft) - px(cs.marginRight) : wide + 2 * px(cs.paddingLeft), o: step.wall ? 0 : 1 };
         const before = was.current;
@@ -160,17 +166,17 @@ export default function Karaoke({ content, look, titled, still = false, calm = f
 
     const transition = view?.ms ? `transform ${view.ms}ms ${EASE}, opacity ${view.ms}ms ${EASE}` : "none";
     const { maxWidth: _w, backgroundColor, padding, borderRadius, marginInline, alignSelf: _s, boxDecorationBreak: _d, WebkitBoxDecorationBreak: _k, ...extra } = look.extra;
-    const fades = still || calm || ghost || (late && !view?.turn) ? "" : "ks-kk-in";
+    const fades = still || calm || ghost ? "" : "ks-kk-in";
     const silent = step.wall;
     return (
         <>
-            {titled && content.title && <div className="ks-title ks-kk-title" style={{ fontFamily: look.text.fontFamily, opacity: silent ? 0 : undefined, transition }}>{content.title}</div>}
+            {titled && content.title && <div ref={titleRef} className="ks-title ks-kk-title" style={{ fontFamily: look.text.fontFamily, opacity: silent ? 0 : undefined, transition }}>{content.title}</div>}
             <div className={`ks-content ks-kk ks-al-${look.align} ks-pos-${look.pos}`} style={{ "--ks-size": `${look.size}cqw`, ...look.vars }}>
                 <div ref={areaRef} className="ks-text ks-kk-area" style={{ ...look.text, ...extra }}>
                     <i ref={emRef} className="ks-kk-em" />
                     <i ref={boxRef} className="ks-kk-box" style={{ padding, borderRadius, marginInline, ...(back ? { backgroundColor, width: back.w, height: back.h, transform: move(back.x, back.y), opacity: back.o, transition: view.ms ? `opacity ${view.ms}ms linear` : "none" } : { opacity: 0 }) }} />
                     {view && (
-                        <div key={view.turn} ref={rowsRef} className={fades}>
+                        <div key={view.turn} ref={rowsRef} className={fades} style={began && !view.turn ? { animationDelay: `${-began}ms` } : undefined}>
                             {view.rows.map((r) => (
                                 <div key={r.key} className={`ks-kk-row ${r.o === 1 ? "is-lit" : ""}`} aria-hidden={r.o ? undefined : "true"} style={{ left: r.x, width: r.w, transform: move(0, r.y), opacity: r.o, transition }}>
                                     <span className={r.wrap ? "is-wrap" : undefined} style={{ fontSize: `${r.size}em` }}>{r.note ? <Notes /> : r.text || " "}</span>

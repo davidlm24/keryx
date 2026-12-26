@@ -63,6 +63,14 @@ export function columnOf(content, led) {
     return { steps, rows, led: Boolean(led) };
 }
 
+// The lines of slide `i` that light together in this column, [[from, to)]: what
+// must fit the screen's height. A slide lit whole (by hand, paused, a count with
+// no repetition marked) is one group, whatever the song's own lines at a time.
+export function litGroups(column, i) {
+    const steps = column.steps.filter((s) => s.slide === i && !s.pass);
+    return steps.map((s) => [s.a - steps[0].a, s.b - steps[0].a]);
+}
+
 // The step lit at `t` seconds (null: nothing leads), never outside the slide on
 // air (`index`): the console moves the slide, up to 150 ms after its time. Before
 // the first slide (`intro`) the introduction's.
@@ -98,8 +106,9 @@ export const glideMs = (left = null) => (left > 0 ? Math.round(Math.max(120, Mat
 // the faint ones, which show only whole, up to FAINT_LINES each side. Short of
 // room, the gap between two slides shrinks first, then the faint lines go. `pad`:
 // what the theme's Faixa or Bloco stands past the lit lines, above and below.
+// `head`: how far down the song's title comes into the area; no faint line goes there.
 // rows: [{ h, first, wall }], lit [a, b). -> { y: [], show: [] (1 lit, FAINT, 0), top, height }
-export function placeRows(rows, [a, b], { room, pos = "middle", nudge = 0, pad = 0, gap = 0 }) {
+export function placeRows(rows, [a, b], { room, pos = "middle", nudge = 0, pad = 0, gap = 0, head = 0 }) {
     const sum = (from, to) => { let t = 0; for (let i = from; i < to; i++) t += rows[i].h; return t; };
     const height = sum(a, b);
     let top = pos === "top" ? pad : pos === "bottom" ? room - pad - height : (room - height) / 2;
@@ -128,7 +137,7 @@ export function placeRows(rows, [a, b], { room, pos = "middle", nudge = 0, pad =
             if (k < fit) show[row(k)] = FAINT;
         }
     };
-    side(a, top - pad, (k) => a - 1 - k, (k) => rows[a - k].first, (i, d) => { y[i] = top - d - rows[i].h; });
+    side(a, top - pad - Math.max(0, head), (k) => a - 1 - k, (k) => rows[a - k].first, (i, d) => { y[i] = top - d - rows[i].h; });
     side(rows.length - b, room - top - height - pad, (k) => b + k, (k) => rows[b + k].first, (i, d) => { y[i] = top + height + d; });
     return { y, show, top, height };
 }

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { groupsOf, columnOf, litAt, nextLine, isNear, glideMs, placeRows, FAINT, GLIDE_MS } from "./karaoke.js";
+import { groupsOf, columnOf, litGroups, litAt, nextLine, isNear, glideMs, placeRows, FAINT, GLIDE_MS } from "./karaoke.js";
 
 const slide = (text, start, more) => ({ text, start, ...more });
 const song = (slides, karaoke, more) => ({ slides, stage: { karaoke }, index: 0, ...more });
@@ -55,6 +55,21 @@ test("a count with no repetition marked lights the whole stanza", () => {
     assert.deepEqual(c.steps.map((_, i) => lit(c, i)), ["", "a/b", "c", "d"]);
 });
 
+// The height a slide must fit is the one of the lines it really lights together:
+// a stanza lit whole in a song of 1 linha ran past the top and the bottom.
+test("what must fit the screen: the lines a slide lights together", () => {
+    const slides = [slide("a\nb\nc", 10), slide("d\ne\nf", 20), slide("", 30), slide("g\nh", 40, { again: [50] })];
+    const content = song(slides, { n: 1, at: [[10, 12, 14], [20], [30], [40, 43]], notes: [2] });
+    const led = columnOf(content, true), byHand = columnOf(content, false);
+    assert.deepEqual(litGroups(led, 0), [[0, 1], [1, 2], [2, 3]]);
+    assert.deepEqual(litGroups(led, 1), [[0, 3]], "//5x with no repetition marked");
+    assert.deepEqual(litGroups(led, 2), [[0, 1]]);
+    assert.deepEqual(litGroups(led, 3), [[0, 1], [1, 2]], "a repetition is no other group");
+    // By hand, paused, the sound stopped, before Iniciar.
+    assert.deepEqual([0, 1, 2, 3].map((i) => litGroups(byHand, i)), [[[0, 3]], [[0, 3]], [[0, 1]], [[0, 2]]]);
+    assert.deepEqual(litGroups(columnOf(song(slides.slice(0, 1), { n: 2, at: [[10, 12, 14]] }), true), 0), [[0, 2], [2, 3]]);
+});
+
 test("the notes are lit in the column; a blank slide is a wall no faint line crosses", () => {
     const c = columnOf(song([slide("a", 1), slide("", 5), slide("b", 9), slide("", 12), slide("c", 15)], { n: 1, at: [[1], [5], [9], [12], [15]], notes: [1] }), true);
     assert.deepEqual(c.steps.map((_, i) => lit(c, i)), ["", "a", "♪", "b", "", "c"]);
@@ -105,6 +120,24 @@ test("the gap between two slides shrinks before a faint line goes", () => {
     assert.ok(gap >= 0 && gap < 18, String(gap));
     assert.equal(tight.show[11], FAINT);
     assert.ok(tight.y[11] + rows[11].h <= 36 * PX + 0.5);
+});
+
+// The theme's Margem at P or Sem brings the area up to the song's title.
+test("no faint line runs over the song's title, and the lit ones do not move for it", () => {
+    const rows = rowsOf(20, 4.8, 4), h = rows[0].h;
+    const at = (head) => placeRows(rows, [8, 12], { room: 540, gap: 18, head });
+    const free = at(0), under = at(50);
+    assert.equal(free.show[7], FAINT);
+    assert.ok(free.y[7] < 50);
+    assert.equal(under.show[7], 0);
+    assert.equal(under.top, free.top);
+    assert.deepEqual(under.show.slice(8), free.show.slice(8), "the ones below stay");
+    // One that fits under it only with a narrower gap keeps showing.
+    const tight = at(free.y[7] + 10);
+    assert.equal(tight.show[7], FAINT);
+    assert.ok(tight.y[7] >= free.y[7] + 10 - 0.5 && tight.y[7] + h <= tight.top + 0.5);
+    // The title over the area (the theme's own Margem): nothing changes.
+    assert.deepEqual(at(-40), free);
 });
 
 test("the lit lines stand where the theme puts its text, and the nudge keeps them inside", () => {

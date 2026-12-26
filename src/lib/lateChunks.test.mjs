@@ -33,6 +33,10 @@ test("a song in Karaokê is drawn slide by slide until its drawing is here, and 
     const renderer = read("components/screen/ScreenRenderer.jsx");
     assert.match(renderer, /import\("\.\/Karaoke"\)\.then\(.*\)\.catch\(\(\) => \{ karaokeComing = null; \}\)/, "asked for again at the next slide");
     assert.match(renderer, /if \(!on \|\| !Karaoke \|\| .*\) return <Content \{\.\.\.props\} \/>;/);
+    // The slide on the screen when it came is taken over as it stands; the title
+    // before it, or a song sent after it, never: their first line came with no fade.
+    assert.match(renderer, /redraw\(\{ key: drawn\.current\.key, /);
+    assert.match(renderer, /late=\{late\.key === key \? late\.ms : 0\}/);
     // Never a static import: the first load of every screen would carry it.
     for (const f of files.filter((x) => x !== "components/screen/Karaoke.jsx")) assert.doesNotMatch(read(f), /from "[^"]*(Karaoke|lib\/karaoke)"/, f);
     // A change of the live state brings the same song in new objects: the column

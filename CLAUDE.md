@@ -3615,8 +3615,9 @@ exportado; o Progresso continua por slide.
 `Song.karaoke` "" | "1" | "2" | "all" = Slides, 1 linha, 2 linhas, Estrofe):
 Projeção, Letras, Vídeo e Avisos desenham a letra numa coluna que sobe 0,6 s a
 cada passo, a linha (o par, a estrofe) acesa no lugar, tamanho, fonte, cor e
-margem do tema, até 2 linhas apagadas de cada lado a 35 %, só inteiras e que
-nunca encolhem as acesas. O console manda `content.stage.karaoke` = { n, at,
+margem do tema, até 2 linhas apagadas de cada lado a 35 %, só inteiras, que
+nunca encolhem as acesas nem passam sobre o título da música; o que acende junto
+sempre cabe na tela (uma estrofe longa acesa inteira diminui, `litGroups`). O console manda `content.stage.karaoke` = { n, at,
 notes } (`src/lib/console/karaokeStage.js`: os segundos de cada linha, os sem
 marca por estimativa, 8 s no máximo) e cada tela acha a linha pela posição do
 estado ao vivo cru (`src/lib/karaoke.js`; os dois testados), nunca fora do slide
