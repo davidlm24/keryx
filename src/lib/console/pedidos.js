@@ -59,22 +59,24 @@ export function sentTime(r) {
     return t ? new Date(t).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) : "";
 }
 
+const SAY_MAX = 160;
 // What the toast says of a new row.
 export function messageSay(r) {
     const who = String(r?.sender || "").trim() || "alguém da equipe";
-    if (!isPedido(r)) return `Mensagem de ${who}`;
+    if (!isPedido(r)) {
+        // The message itself (owner 2026-12-26), in one line and cut: the bar
+        // is narrow, and its whole text is one press away.
+        const text = String(r?.text || "").replace(/\s+/g, " ").trim();
+        if (text) return `${who}: ${text.length > SAY_MAX ? `${text.slice(0, SAY_MAX).trimEnd()}…` : text}`;
+        return String(r?.link || "").trim() ? `${who}: Vídeo do YouTube` : `Mensagem de ${who}`;
+    }
     const song = String(r.song || "").trim();
     return song ? `Pedido de ${who}: ${song}` : `Pedido de ${who}`;
 }
 
-// A new pedido in the bell (owner 2026-10-27: the toast goes, the bell
-// keeps it), one per row; its Ver opens the Pedidos tab. Chat stays out.
-export function pedidoNote(r) {
-    if (!isPedido(r) || !r.id) return null;
-    const singer = String(r.singer || "").trim();
-    const note = String(r.text || "").trim();
-    return { key: `pedido:${r.id}`, kind: "pedido", title: messageSay(r), body: [singer && `Quem canta: ${singer}`, note].filter(Boolean).join(" · "), action: "painel:pedidos" };
-}
+// The pedidos still to answer: the number on the Pedidos tab (and in the
+// balloon's name) — neither atendido nor closed in the GERAR.
+export const openPedidos = (rows = []) => pedidosOf(rows).filter((r) => !isDone(r) && !gerarClosed(r)).length;
 
 // The rows to announce now: sent within FRESH_MS and not announced before
 // (`told`: the ids already said, kept by the caller). Oldest first. What
@@ -85,7 +87,8 @@ export function freshMessages(rows = [], told = new Set(), now = Date.now()) {
 
 // A tab's dot: a row of the Equipe sent after the last one the operator
 // saw (`seen`, an ISO time; none = everything is new).
-export const hasUnread = (rows = [], seen = "") => rows.some((r) => !isOperator(r) && at(r) > String(seen || ""));
+export const unreadCount = (rows = [], seen = "") => rows.filter((r) => !isOperator(r) && at(r) > String(seen || "")).length;
+export const hasUnread = (rows, seen) => unreadCount(rows, seen) > 0;
 
 // The newest sentAt, what "seen" becomes while the tab is open.
 export const newestAt = (rows = []) => rows.reduce((m, r) => (at(r) > m ? at(r) : m), "");

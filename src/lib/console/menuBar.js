@@ -93,11 +93,12 @@ export function buildMenus(ctx) {
             ? { label: "Sair do treino", icon: "x", title: "O console volta a mudar as telas; nada do treino fica no ar", onSelect: call("training", false) }
             : { label: "Treinar o culto", icon: "play", title: "Use o console à vontade: as telas da igreja e os celulares não recebem nada", onSelect: call("training", true) },
         { label: "Exportar a setlist em PDF", icon: "download", disabled: !ctx.serviceId || !ctx.itemsCount, title: ctx.itemsCount ? undefined : "A Setlist está vazia", onSelect: call("exportPdf") },
-        // The culto's team (owner 2026-11-09, Equipe = A): its tab in the
-        // Ferramentas panel, a gold dot while something came that was not seen there.
+        // The culto's team (owner 2026-11-09, Equipe = A): Pedidos e chat under
+        // the Setlist, on that tab (the balloon's pane, owner 2026-12-26), a gold
+        // dot while something came that was not seen there.
         sep,
-        { label: "Pedidos da equipe", icon: "user", dot: unread.pedidos ? "pedidos novos" : undefined, title: "Os pedidos de louvor que a equipe manda pelo celular · aba Pedidos do painel Ferramentas", onSelect: call("teamTab", "pedidos") },
-        { label: "Chat da equipe", icon: "chat", dot: unread.chat ? "mensagens novas" : undefined, title: "A conversa com a equipe pelo celular · aba Chat do painel Ferramentas", onSelect: call("teamTab", "chat") },
+        { label: "Pedidos da equipe", icon: "user", dot: unread.pedidos ? "pedidos novos" : undefined, title: "Os pedidos de louvor que a equipe manda pelo celular · abre embaixo da Setlist", onSelect: call("teamTab", "pedidos") },
+        { label: "Chat da equipe", icon: "chat", dot: unread.chat ? "mensagens novas" : undefined, title: "A conversa com a equipe pelo celular · abre embaixo da Setlist", onSelect: call("teamTab", "chat") },
     ];
 
     // Letra automática (owner 2026-11-10: the items said neither what they

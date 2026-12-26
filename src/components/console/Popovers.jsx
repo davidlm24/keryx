@@ -42,7 +42,7 @@ const DEVICE_ICON = { projector: "projector", tv: "tv", tablet: "tablet", pc: "m
 // bar's and, where it folds away, the Menu button's (MenuBar.jsx); Ajuda keeps
 // Sobre and Atualizar too, so either habit finds them. Ver is the panels
 // glyph beside the bell.
-export function Menu({ open, setOpen, layout, setLayout, restoreLayout, presets = [], presetId = null, presetDirty = false, onPickPreset, editing, onEditLayout, dockLocked = false, onDockLock, onSettings, update, onUpdateNow, newIn = null, modules = MODULES, envName = "" }) {
+export function Menu({ open, setOpen, layout, setLayout, restoreLayout, presets = [], presetId = null, presetDirty = false, onPickPreset, editing, onEditLayout, dockLocked = false, onDockLock, onSettings, update, onUpdateNow, modules = MODULES, envName = "" }) {
     if (open !== "menu" && open !== "ver") return null;
     // Every list here is the console's one menu (Menu.jsx MenuList): it takes
     // the focus, the arrows walk it, Esc and Tab close it (C-14, C-15).
@@ -52,9 +52,7 @@ export function Menu({ open, setOpen, layout, setLayout, restoreLayout, presets 
         const items = [
             // The panels of the environment on screen (the Culto's, or the Bíblia's).
             { head: envName ? `Ver · ${envName}` : "Ver" },
-            // `newIn`: the module with something new in it (the Ferramentas panel's
-            // pedidos, Rodada Q S9 = B) wears the gold dot.
-            ...modules.map(([key, name]) => ({ label: name, role: "menuitemcheckbox", checked: !layout.hidden[key], kbd: newIn === key ? <><i className="ver-new-dot" aria-hidden="true" /><span className="kx-sr">pedidos novos</span></> : layout.detached?.[key] ? <><Icon name="external" /><span className="kx-sr">em janela</span></> : undefined, title: layout.detached?.[key] ? "Numa janela própria · desmarque para tirar para a bandeja" : undefined, onSelect: () => setLayout({ ...layout, hidden: { ...layout.hidden, [key]: !layout.hidden[key] } }) })),
+            ...modules.map(([key, name]) => ({ label: name, role: "menuitemcheckbox", checked: !layout.hidden[key], kbd: layout.detached?.[key] ? <><Icon name="external" /><span className="kx-sr">em janela</span></> : undefined, title: layout.detached?.[key] ? "Numa janela própria · desmarque para tirar para a bandeja" : undefined, onSelect: () => setLayout({ ...layout, hidden: { ...layout.hidden, [key]: !layout.hidden[key] } }) })),
             "sep",
             { head: "Densidade" },
             ...DENSITIES.map(([key, name]) => ({ label: name, role: "menuitemcheckbox", checked: densityOf(layout) === key, onSelect: () => setLayout({ ...layout, density: key }), title: key === "auto" ? "Compacta numa tela baixa (notebook), Confortável nas outras" : key === "comfortable" ? "Linhas de 32 px, títulos em até duas linhas" : "Linhas de 28 px, uma linha por item" })),

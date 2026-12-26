@@ -118,8 +118,9 @@ export function useToast() {
     // automática's countdown lasts its pause); { replace } a plain toast that
     // takes an action toast's place (its Cancelar answered another way);
     // { important } a new pedido or chat message: 6 s at least, a gold wave
-    // round it, and a plain toast never takes its place.
-    const say = useCallback((text, action = null, opts = null) => setToasts((s) => pushToast(s, { id: ++ids.current, text, action, ...(opts?.ms ? { ms: opts.ms } : {}), ...(opts?.replace ? { replace: true } : {}), ...(opts?.important ? { important: true } : {}) })), []);
+    // round it, and a plain toast never takes its place; { tail } its end that
+    // stays when the bar is short (noticeParts).
+    const say = useCallback((text, action = null, opts = null) => setToasts((s) => pushToast(s, { id: ++ids.current, text, action, ...(opts?.ms ? { ms: opts.ms } : {}), ...(opts?.replace ? { replace: true } : {}), ...(opts?.important ? { important: true } : {}), ...(opts?.tail ? { tail: opts.tail } : {}) })), []);
     const done = useCallback(() => setToasts(nextToast), []);
     const [clock] = useState(() => createToastClock(done));
     // The toast showing goes now, if it is this one (a countdown overtaken).
@@ -159,7 +160,7 @@ export function useToast() {
     }, [cur?.id]); // eslint-disable-line react-hooks/exhaustive-deps
     const holdToast = clock.hold;
     const toastAction = useMemo(() => (cur?.action ? { ...cur.action, run: () => { done(); cur.action.run(); } } : null), [cur, done]);
-    return { toast: cur?.text || null, toastId: cur?.id ?? 0, toastImportant: Boolean(cur?.important), toastWave: wave, toastAction, say, unsay, holdToast, forgetAirUndo };
+    return { toast: cur?.text || null, toastId: cur?.id ?? 0, toastImportant: Boolean(cur?.important), toastTail: cur?.tail || "", toastWave: wave, toastAction, say, unsay, holdToast, forgetAirUndo };
 }
 
 // The operations on what is on air that need nothing of the console's own
@@ -295,7 +296,7 @@ export function useConsole() {
         return () => window.removeEventListener("storage", on);
     }, []);
     const { stamp, bgPrefs, bgPrefsRead, bgPrefsAsked, fitFor } = useStamp(themeId);
-    const { toast, toastId, toastImportant, toastWave, toastAction, say, unsay, holdToast, forgetAirUndo: dropAirToast } = useToast();
+    const { toast, toastId, toastImportant, toastTail, toastWave, toastAction, say, unsay, holdToast, forgetAirUndo: dropAirToast } = useToast();
     // What the last Encerrar can put back (the phone and a panel in its own
     // window ask for it by undoAir; the toast's Desfazer is the same).
     const [airUndo] = useState(() => createAirUndo());
@@ -654,5 +655,5 @@ export function useConsole() {
             .catch(() => {});
     }, [liveOp, say]);
 
-    return { live, cur: live, bgPrefs, bgPrefsAsked, fitFor, themeId, setThemeId, projPref, locked, setLocked, training, startTraining, stopTraining, lostTraining, prev, setPrev, library, last: lastStays(last, live, handHeld) ? last : null, moveLast, send, ask, mayGo, inHand, moveSlide, goTo, jumpTo, toggleScreen, clearText, end, undoEnd, undoAir, callOp, liveOp, liveOps, stamp, toast, toastId, toastImportant, toastWave, toastAction, say, unsay, holdToast };
+    return { live, cur: live, bgPrefs, bgPrefsAsked, fitFor, themeId, setThemeId, projPref, locked, setLocked, training, startTraining, stopTraining, lostTraining, prev, setPrev, library, last: lastStays(last, live, handHeld) ? last : null, moveLast, send, ask, mayGo, inHand, moveSlide, goTo, jumpTo, toggleScreen, clearText, end, undoEnd, undoAir, callOp, liveOp, liveOps, stamp, toast, toastId, toastImportant, toastTail, toastWave, toastAction, say, unsay, holdToast };
 }

@@ -30,10 +30,13 @@ export const replaysWave = (playedAt, now) => !playedAt || now - playedAt >= WAV
 // Programa; the others where they were. `barFree`: nothing covers the bar
 // (THE window, a question, the background library), so its Ver can be reached.
 export const toastPlace = (toast, barFree) => (toast?.important && barFree ? "bar" : "float");
-// In the bar the louvor gives way first, with its "…"; where to look (the
-// Ferramentas panel in the tray, usePedidos) after it. One line: a name typed with a line
+// In the bar the louvor or the message gives way first, with its "…"; the
+// end the toast was given as its `tail` (another culto's name, "e mais 2",
+// usePedidos) stays. Told apart by the sender, never read from the words: a
+// message may have any " · " of its own. One line: a name typed with a line
 // break in it is not two.  -> [head, tail]
-export const noticeParts = (text) => { const t = String(text).replace(/\s+/g, " "); const at = t.lastIndexOf(" · veja em "); return at > 0 ? [t.slice(0, at), t.slice(at)] : [t, ""]; };
+const oneLine = (text) => String(text || "").replace(/\s+/g, " ");
+export const noticeParts = (text, tail = "") => { const [t, end] = [oneLine(text), oneLine(tail)]; return end && t.length > end.length && t.endsWith(end) ? [t.slice(0, -end.length), end] : [t, ""]; };
 // Plain toasts waiting behind an action: the last few, the oldest dropped.
 export const TOAST_QUEUE = 3;
 

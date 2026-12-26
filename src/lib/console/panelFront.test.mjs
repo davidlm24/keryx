@@ -32,7 +32,7 @@ test("a panel behind another tab is not on screen: its pedidos are neither read 
     assert.deepEqual(frontModules(null), []);
 });
 
-test("Ver on a pedido's toast shows the Ferramentas panel whatever hides it, in one layout (DEZ-365)", () => {
+test("a menu that leads to a tab shows the Ferramentas panel whatever hides it, in one layout (DEZ-365)", () => {
     const base = { ...DEFAULT_LAYOUT, folded: { camadas: true, abas: true }, tabs: { ...DEFAULT_LAYOUT.tabs, panel: ["notas"] } };
     const wide = fromArrangement({}, WIDE);
     const frameOf = (dock, layout) => fitDock(dock, WIDE.width, WIDE.height, { gone: ["onair"], folded: Object.keys(layout.folded) });
@@ -59,7 +59,7 @@ test("Ver on a pedido's toast shows the Ferramentas panel whatever hides it, in 
     assert.ok(frontModules(fitNb(nb), tab.shown).includes("abas"));
     // Already there: the same layout, so nothing is written.
     const seen = { ...DEFAULT_LAYOUT, folded: {} };
-    assert.equal(revealPanel(seen, { dock: wide, frame: frameOf(wide, seen), id: "abas", row: "panel", tab: "pedidos" }).layout, seen);
+    assert.equal(revealPanel(seen, { dock: wide, frame: frameOf(wide, seen), id: "abas", row: "panel", tab: "avisos" }).layout, seen);
 });
 
 test("folded on a notebook, the Ferramentas panel opened by Ver comes in front of the Prévia it then joins (DEZ-365)", () => {

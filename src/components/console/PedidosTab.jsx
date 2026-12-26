@@ -14,7 +14,8 @@ import { stageDragProps } from "./dragGhost";
 import { youtubeTitle } from "@/lib/console/youtubeTitle";
 import { pedidosOf, isPedido, isDone, sentTime, songOfPedido, mediaOfPedido, pedidoThumb, pedidoMediaTag, pedidoMediaWarn, pedidoBy, operatorPedido, pickRows, PICK_TABS, pedidoItem, PEDIDO_MAX, withPedido, pedidoYouTube, isGerar, gerarClosed, gerarNotMusic, gerarGlyph, gerarEventLabel } from "@/lib/console/pedidos";
 
-// The Pedidos tab of the panel beside the Prévia (Rodada Q, PR2; the
+// The Pedidos tab of Pedidos e chat, under the Setlist (TeamPane.jsx, owner
+// 2026-12-26), and of Ferramentas when it is checked there (Rodada Q, PR2; the
 // owner's mockup "Q8 · Aba Pedidos no console", S6 = A, S8 = A; S12 = B
 // and S14 = A, "Pedidos x chat"): the song requests of the culto, oldest
 // first and the newest at the bottom — the chat is a tab of its own
@@ -35,9 +36,9 @@ import { pedidosOf, isPedido, isDone, sentTime, songOfPedido, mediaOfPedido, ped
 // the two lines and never taller (pedidoThumb; owner 2026-11-10). Two lines a card
 // (owner 2026-10-28, C1 = A): "X canta Y", its marks and the hour; then who
 // noted it and the note, cut with "…" (whole in the tooltip), and the
-// actions as glyphs, always on screen. Novo pedido is the (+) beside the
-// eye in the Ferramentas panel's header (owner 2026-11-10; TabsPanel holds `noting`):
-// the form takes the tab's place until Anotar pedido or Cancelar (the
+// actions as glyphs, always on screen; in a narrow column the first line is
+// the louvor's alone (console.css, the `ped` container). Novo pedido is the (+)
+// of the header over it (TeamPane, TabsPanel; `noting`): the form takes the tab's place until Anotar pedido or Cancelar (the
 // phone's fields; the card says "Anotado por você" with an "operador"
 // badge, and the Equipe sees it too).
 // Every text came from a phone or a field and is rendered as plain text.
@@ -60,7 +61,7 @@ export default function PedidosTab({ c, data, messages, onPrepare, onAddSong, on
             {noting
                 ? <NewPedido songs={data.songs || []} media={data.media || []} onWrite={onWrite} onDone={(ok) => { setNoting(false); if (ok) c.say("Pedido anotado."); }} />
                 : !rows.length
-                    ? <Empty icon="user" title="Nenhum pedido">O que a equipe pedir pelo celular, com o código da Equipe, ou você anotar no +, aparece aqui.</Empty>
+                    ? <Empty icon="user" title="Nenhum pedido">O que a equipe pedir, ou você anotar no +, aparece aqui.</Empty>
                     : (
                         <div className="ped-list" ref={listRef} role="log" aria-label="Pedidos de louvor">
                             {rows.map((r) => {
@@ -108,7 +109,7 @@ export default function PedidosTab({ c, data, messages, onPrepare, onAddSong, on
                                                         : !ready && r.song && !ask ? <span className="ped-badge is-warn" title="Não está na biblioteca">fora da biblioteca</span> : null}
                                             <span className="ped-c-time">{sentTime(r)}</span>
                                         </span>
-                                        <span className="ped-c-l2" title={noFile ? `Arquivo não veio · ${sub}` : sub}>{noFile && <><span className="kx-warn">Arquivo não veio</span>{" · "}</>}{sub}</span>
+                                        <span className="ped-c-l2" title={[noFile && "Arquivo não veio", sub, sentTime(r)].filter(Boolean).join(" · ")}>{noFile && <><span className="kx-warn">Arquivo não veio</span>{" · "}</>}{sub}</span>
                                         <span className="ped-c-acts">
                                             {noFile && <Btn small kind="outline" onClick={() => retryGerarFile(r.external_id, c.say)} title="Buscar de novo no GERAR o arquivo deste pedido" aria-label={`Tentar de novo o arquivo do pedido de ${what}`}>Tentar de novo</Btn>}
                                             {!done && ready && <>
@@ -269,7 +270,10 @@ export function usePinnedList(count) {
         if (!el) return undefined;
         const on = () => { atEnd.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24; };
         el.addEventListener("scroll", on, { passive: true });
-        return () => el.removeEventListener("scroll", on);
+        // The box changed (the pane's splitter, a line over the field).
+        const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => { if (atEnd.current) el.scrollTop = el.scrollHeight; });
+        ro?.observe(el);
+        return () => { el.removeEventListener("scroll", on); ro?.disconnect(); };
     }, [count > 0]); // eslint-disable-line react-hooks/exhaustive-deps
     return listRef;
 }

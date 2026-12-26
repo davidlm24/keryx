@@ -6,7 +6,7 @@ test("the panel beside the Prévia and the Biblioteca: what each offers and show
     assert.deepEqual(PANEL_TABS.panel.map((t) => t.id), ["notas", "avisos", "timers", "pedidos", "chat", "ferramentas", "historico"]);
     // The panel is Ferramentas (owner 2026-12-26): no tab of its own has that name.
     assert.equal(PANEL_TABS.panel.find((t) => t.id === "ferramentas").name, "Relógio");
-    assert.deepEqual(DEFAULT_TABS.panel, ["notas", "avisos", "timers", "pedidos", "chat"]);
+    assert.deepEqual(DEFAULT_TABS.panel, ["notas", "avisos", "timers"], "Pedidos and Chat have the balloon (2026-12-26), still in the eye");
     assert.deepEqual(DEFAULT_TABS.lib, ["letras", "imagens", "videos"], "the Biblioteca is songs and media only (2026-11-09)");
     assert.deepEqual(PANEL_TABS.lib.map((t) => t.id), ["letras", "imagens", "videos", "audios", "apresentacoes"], "Áudios and Apresentações in the (+), off at first");
 });
@@ -37,7 +37,7 @@ test("a saved row is made safe: known ids, the list's order, never empty", () =>
 });
 
 test("the (+): unchecking hides a tab, checking puts it back in its place, the last one stays", () => {
-    assert.deepEqual(toggleTab("panel", DEFAULT_TABS.panel, "avisos"), ["notas", "timers", "pedidos", "chat"]);
+    assert.deepEqual(toggleTab("panel", DEFAULT_TABS.panel, "avisos"), ["notas", "timers"]);
     assert.deepEqual(toggleTab("panel", ["notas", "timers"], "historico"), ["notas", "timers", "historico"]);
     assert.deepEqual(toggleTab("panel", ["timers", "historico"], "avisos"), ["avisos", "timers", "historico"]);
     assert.deepEqual(toggleTab("lib", ["videos"], "videos"), ["videos"], "at least one always checked");
@@ -55,19 +55,40 @@ test("the tabs on screen, and the one in front", () => {
 });
 
 test("a tab checked by default appears once on a list saved before it existed, and stays hidden once hidden", () => {
-    // Saved before Pedidos and Chat (no `seen`): both come, in their places
-    // (and Avisos, which took the hidden Aviso rápido tab's place).
+    // Saved before `seen`: Avisos, which took the hidden Aviso rápido tab's
+    // place, comes. Pedidos and Chat are no default any more (2026-12-26).
     const old = normalizeTabs({ panel: ["notas", "historico"], lib: ["letras"] });
-    assert.deepEqual(old.panel, ["notas", "avisos", "pedidos", "chat", "historico"]);
+    assert.deepEqual(old.panel, ["notas", "avisos", "historico"]);
     assert.deepEqual(old.lib, ["letras"], "the Biblioteca had every tab already: nothing comes back");
     assert.deepEqual(old.seen, { panel: PANEL_TABS.panel.map((t) => t.id), lib: PANEL_TABS.lib.map((t) => t.id) });
-    // The operator hides Chat afterwards: the save carries `seen`, so it stays out.
-    const hidden = { ...old, panel: toggleTab("panel", old.panel, "chat") };
-    assert.deepEqual(normalizeTabs(hidden).panel, ["notas", "avisos", "pedidos", "historico"]);
+    // The operator hides Avisos afterwards: the save carries `seen`, so it stays out.
+    const hidden = { ...old, panel: toggleTab("panel", old.panel, "avisos") };
+    assert.deepEqual(normalizeTabs(hidden).panel, ["notas", "historico"]);
     // A tab off by default never comes by itself.
     assert.ok(!normalizeTabs({ panel: ["notas"] }).panel.includes("ferramentas"));
     // A broken seen is read as an old save.
-    assert.deepEqual(normalizeTabs({ panel: ["notas"], seen: { panel: "x" } }).panel, ["notas", "avisos", "pedidos", "chat"]);
+    assert.deepEqual(normalizeTabs({ panel: ["notas"], seen: { panel: "x" } }).panel, ["notas", "avisos"]);
+});
+
+test("Pedidos and Chat leave a saved list once, for the balloon (2026-12-26)", () => {
+    const seen = { panel: PANEL_TABS.panel.map((t) => t.id), lib: PANEL_TABS.lib.map((t) => t.id) };
+    const was = { panel: ["notas", "avisos", "timers", "pedidos", "chat"], lib: ["letras"], seen };
+    const now = normalizeTabs(was);
+    assert.deepEqual(now.panel, ["notas", "avisos", "timers"]);
+    assert.equal(now.teamMoved, true);
+    // Checked again in the eye they stay: the mark rides the save.
+    const back = { ...now, panel: toggleTab("panel", now.panel, "chat") };
+    assert.deepEqual(normalizeTabs(back).panel, ["notas", "avisos", "timers", "chat"]);
+    // A list that held only them is the defaults, never empty.
+    assert.deepEqual(normalizeTabs({ ...was, panel: ["chat"] }).panel, DEFAULT_TABS.panel);
+    // Ferramentas in a window of its own keeps them, and stays unmarked: they
+    // go when it comes back.
+    const own = normalizeTabs(was, { teamStays: true });
+    assert.deepEqual(own.panel, was.panel);
+    assert.equal(own.teamMoved, undefined);
+    assert.deepEqual(normalizeTabs(own).panel, ["notas", "avisos", "timers"]);
+    // Once marked, the window changes nothing.
+    assert.equal(normalizeTabs(back, { teamStays: true }).teamMoved, true);
 });
 
 test("the Ferramentas panel's Aviso rápido tab became Avisos (2026-11-09): shown stays shown, hidden comes once", () => {

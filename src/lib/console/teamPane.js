@@ -1,0 +1,109 @@
+// Pedidos e chat under the Setlist (owner 2026-12-26, request 6): the pane
+// the balloon of the top bar opens takes the lower part of the Setlist's OWN
+// area, so nothing floats, nothing is covered and the dock keeps its
+// arrangement (never fitDock's business). Pure: how the area is shared, which
+// panels fold when it is short, the tab it opens on, the number on the
+// balloon and the keys the empty chat field gives back to the slides.
+// SetlistColumn.jsx and TeamPane.jsx draw it.
+import { foldedList, panelHead } from "./layout.js";
+import { pathKey } from "./dock.js";
+
+export const PANE_GAP = 6; // the splitter is the gap (--gutter)
+export const PANE_MIN = 180; // its header, two pedidos (or a message and the field)
+const PANE_SHARE = 0.45;
+const PANE_H = [240, 380]; // the first height: 45 % of the area, between these
+const SIDE_W = 300;
+const SIDE_MIN = 260;
+const SIDE_AREA = 560; // as wide as this, a low Setlist has the pane beside it
+const TABS_H = 32; // the strip of a group of tabs (.dock-tabs and its margin)
+const FOOT_H = 37; // the Setlist's footer and its line
+const ROW_H = { compact: 42, comfortable: 48 }; // a two-line row and the 2 px under it
+export const ROWS_KEPT = 3; // the one before, the one on air and the next
+
+// The least height of a Setlist showing `rows` whole rows.
+export const setlistMin = (density, rows = ROWS_KEPT) => panelHead(density) + rows * (ROW_H[density] || ROW_H.comfortable) + FOOT_H;
+// What the area needs for both at ease: 441 px in Compacta, 463 in Confortável.
+export const teamNeeds = (density) => setlistMin(density) + PANE_GAP + PANE_H[0];
+
+const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), Math.max(lo, hi));
+const kept = (v) => (Number.isFinite(v) && v > 0 ? v : null);
+
+// How the area { w, h } is shared: "below" (the pane under the Setlist),
+// "beside" (a low and wide Setlist) or "cover" — too small for both, only in
+// an arrangement the operator made: the pane has the Setlist's place until it
+// closes. `size` is the pane's (height, or width beside), kept between `min`
+// and `max`; what the operator chose (`teamH`, `teamW`, this computer's) wins
+// inside them, and the Setlist keeps three rows while they fit.
+export function teamFit({ w, h, density, teamH = null, teamW = null }) {
+    if (h < teamNeeds(density) && w >= SIDE_AREA) {
+        const max = w - PANE_GAP - SIDE_MIN;
+        return { mode: "beside", size: clamp(kept(teamW) ?? SIDE_W, SIDE_MIN, max), min: SIDE_MIN, max };
+    }
+    let rows = ROWS_KEPT;
+    const room = () => h - PANE_GAP - setlistMin(density, rows);
+    while (rows > 1 && room() < PANE_MIN) rows -= 1;
+    if (room() < PANE_MIN) return { mode: "cover", size: h, min: h, max: h };
+    return { mode: "below", size: clamp(kept(teamH) ?? clamp(Math.round(h * PANE_SHARE), ...PANE_H), PANE_MIN, room()), min: PANE_MIN, max: room() };
+}
+
+// The panels to fold so the pane fits: Camadas, then Temas, with their
+// ordinary fold (owner 2026-12-26), one at a time and only while the area is
+// short and folding really gives the Setlist height (another column's never
+// does). `boxOf(folded)`: the Setlist's area with those folded, or null.
+// -> the same object when there is nothing to fold.
+export function foldForTeam(folded, { density, boxOf }) {
+    const short = (box) => box && box.h < teamNeeds(density) && box.w < SIDE_AREA;
+    let now = folded || {};
+    let box = boxOf(now);
+    for (const id of ["camadas", "temas"]) {
+        if (!short(box)) break;
+        if (now[id]) continue;
+        const next = { ...now, [id]: true };
+        const then = boxOf(next);
+        if (then && then.h > box.h) { now = next; box = then; }
+    }
+    return foldedList(now).length === foldedList(folded).length ? folded : now;
+}
+
+// The area of the group that holds a module in a fitted dock (fitDock),
+// without the strip of a group of tabs. Null: not there, or folded.
+export function areaOf(frame, id) {
+    if (!frame) return null;
+    if (frame.kind !== "group") {
+        for (const ch of frame.children || []) {
+            const box = ch.gone ? null : areaOf(ch.frame, id);
+            if (box) return box;
+        }
+        return null;
+    }
+    if (!frame.tabs.includes(id) || frame.fold?.on) return null;
+    return { w: frame.w, h: frame.h - (frame.tabs.length > 1 ? TABS_H : 0), key: pathKey(frame.path) };
+}
+
+// The tab the balloon and the menus open: the one asked for, else the one
+// with something new, else the last one used.
+export function openingTab({ ask = null, last = "pedidos", unread = {} }) {
+    if (ask) return ask === "chat" ? "chat" : "pedidos";
+    const other = last === "chat" ? "pedidos" : "chat";
+    return !unread[last] && unread[other] ? other : last;
+}
+
+// The number on the balloon: it stays inside its 32 px.
+export const countLabel = (n) => (n > 9 ? "9+" : n > 0 ? String(n) : "");
+// Its name: the news, and the pedidos still open.
+export function teamTitle({ count = 0, open = 0 } = {}) {
+    return [
+        "Pedidos e chat",
+        count > 0 && (count === 1 ? "1 novo" : `${count} novos`),
+        open > 0 && (open === 1 ? "1 pedido em aberto" : `${open} pedidos em aberto`),
+    ].filter(Boolean).join(" · ");
+}
+
+// The chat field while it is empty gives back the slides' keys: ← → PageUp
+// PageDown move what is on air, for the cursor stays in the field after
+// Enviar. -> +1, -1 or null (typing). Never in liveKeys.js: the outputs load it.
+const STEP = { ArrowRight: 1, PageDown: 1, ArrowLeft: -1, PageUp: -1 };
+export function emptyFieldStep(e, value) {
+    if (value || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || e.isComposing) return null;
+    return STEP[e.key] ?? null;
+}

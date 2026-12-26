@@ -169,11 +169,14 @@ export function placeWords(r, view, now = Date.now()) {
 // before, for all of them.
 const seenOf = (id, { base = "", by = {} } = {}) => (String(by[id] || "") > base ? by[id] : base);
 const unreadIn = (rows, seen) => rows.filter((r) => r?.side !== "operator" && String(r.sentAt || "") > seenOf(eventId(r), seen));
-// -> { any, cultos: [ids] }: what waits in the conversations that can be
-// opened now; one whose culto is not near lights nothing.
+// -> { any, cultos: [ids], count, others }: what waits in the conversations
+// that can be opened now — how many messages, and how many of them in a
+// culto Trocar leads to; one whose culto is not near lights nothing and
+// counts nowhere.
 export function chatUnread(rows, view, seen) {
     const fresh = unreadIn(rows, seen).filter((r) => messagePlace(r, view) !== "away");
-    return { any: fresh.length > 0, cultos: [...new Set(fresh.filter((r) => messagePlace(r, view) === "other").map(eventId))] };
+    const others = fresh.filter((r) => messagePlace(r, view) === "other");
+    return { any: fresh.length > 0, cultos: [...new Set(others.map(eventId))], count: fresh.length, others: others.length };
 }
 // The marks once the conversation on screen was read; null = nothing new.
 const KEEP = 20;

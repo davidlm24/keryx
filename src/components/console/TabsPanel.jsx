@@ -20,7 +20,8 @@ import ChatTab from "./ChatTab";
 // cultos, Rodada O, O9): each tab's × (out of the Tab order: Delete on the
 // focused tab closes it), an optional dot before its name (`dot`: what it
 // means, said to screen readers too) and its right click (`onMenu(e, tab)`).
-// Without it a tab may carry a dot too, after its name (Pedidos' "novos").
+// Without it a tab may carry a dot too, after its name (Pedidos' "novos"), and
+// a quiet number before it (`count`: the pedidos still open, TeamPane.jsx).
 export function TabRow({ tabs, active, onPick, onClose = null, onMenu = null, label }) {
     const anyOn = tabs.some((t) => t.id === active);
     if (onClose) return (
@@ -50,11 +51,11 @@ export function TabRow({ tabs, active, onPick, onClose = null, onMenu = null, la
         </div>
     );
     return (
-        <div className="kx-tabs tabrow" role="tablist" onKeyDown={onTabsKey}>
+        <div className="kx-tabs tabrow" role="tablist" aria-label={label} onKeyDown={onTabsKey}>
             {tabs.map((t, i) => (
                 <button type="button" role="tab" aria-selected={active === t.id} tabIndex={tabStop(i, active === t.id, anyOn)} key={t.id} className={`kx-t ${active === t.id ? "is-on" : ""}`}
-                    aria-label={t.dot ? `${t.name} · ${t.dot}` : undefined} onClick={() => onPick(t.id)}>
-                    {t.name}{t.dot && <span className="kx-tc-dot" aria-hidden="true" />}
+                    aria-label={t.dot || t.count > 0 ? [t.name, t.count > 0 && `${t.count} em aberto`, t.dot].filter(Boolean).join(" · ") : undefined} onClick={() => onPick(t.id)}>
+                    {t.name}{t.count > 0 && <span className="tabrow-n">{t.count}</span>}{t.dot && <span className="kx-tc-dot" aria-hidden="true" />}
                 </button>
             ))}
         </div>

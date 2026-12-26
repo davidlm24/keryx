@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {
     messagesInOrder, messageSay, freshMessages, hasUnread, newestAt, songOfPedido, FRESH_MS,
     isOperator, pedidosOf, chatOf, tabOf, chatHead, pedidoBy, operatorChat, operatorPedido, pedidoItem, singerOf, PEDIDO_MAX,
-    pedidoMediaKind, pedidoMediaTag, pedidoMediaWarn, mediaOfPedido, pedidoThumb, pickRows, PICK_TABS, pedidoNote, withPedido, pedidoYouTube,
+    pedidoMediaKind, pedidoMediaTag, pedidoMediaWarn, mediaOfPedido, pedidoThumb, pickRows, PICK_TABS, openPedidos, unreadCount, withPedido, pedidoYouTube,
 } from "./pedidos.js";
 
 const row = (id, sentAt, extra = {}) => ({ id, sentAt, kind: "chat", sender: "Ana", text: "oi", status: "open", ...extra });
@@ -15,10 +15,14 @@ test("the rows in the order they came, the newest last", () => {
 });
 
 test("what the toast says of a chat and of a pedido", () => {
-    assert.equal(messageSay(row("a", "x", { sender: "Marcos" })), "Mensagem de Marcos");
+    assert.equal(messageSay(row("a", "x", { sender: "Marcos" })), "Marcos: oi");
+    assert.equal(messageSay(row("a", "x", { text: "pode subir\n\n  o tom? " })), "Ana: pode subir o tom?", "one line");
+    assert.equal(messageSay(row("a", "x", { text: "", link: "https://youtu.be/dQw4w9WgXcQ" })), "Ana: Vídeo do YouTube");
+    assert.equal(messageSay(row("a", "x", { text: " ", sender: "Marcos" })), "Mensagem de Marcos");
+    assert.equal(messageSay(row("a", "x", { text: "x".repeat(900) })), `Ana: ${"x".repeat(160)}…`);
     assert.equal(messageSay(row("a", "x", { kind: "pedido", sender: "Lucas", song: "Bondade de Deus" })), "Pedido de Lucas: Bondade de Deus");
     assert.equal(messageSay(row("a", "x", { kind: "pedido", sender: "Lucas", song: "" })), "Pedido de Lucas");
-    assert.equal(messageSay(row("a", "x", { sender: " " })), "Mensagem de alguém da equipe");
+    assert.equal(messageSay(row("a", "x", { sender: " " })), "alguém da equipe: oi");
 });
 
 test("only a row sent in the last 2 minutes and never said is announced", () => {
@@ -197,11 +201,13 @@ test("a pedido's stage carries who sings and the note to the Setlist (M2); its l
     assert.equal(pedidoYouTube({ ...p, link: "" }), null);
 });
 
-test("a pedido in the bell: who asked, who sings and the note, its Ver the Pedidos tab", () => {
-    assert.deepEqual(pedidoNote(row("p1", "x", { kind: "pedido", sender: "Lucas", song: "Santo", singer: "Ana", text: "tom de Ré" })),
-        { key: "pedido:p1", kind: "pedido", title: "Pedido de Lucas: Santo", body: "Quem canta: Ana · tom de Ré", action: "painel:pedidos" });
-    assert.equal(pedidoNote(row("p2", "x", { kind: "pedido", sender: "Lucas", song: "Santo", text: "" })).body, "");
-    assert.equal(pedidoNote(row("c1", "x")), null, "the chat stays out of the bell");
+test("the numbers: the pedidos still open, and what was not seen", () => {
+    const p = (id, extra) => row(id, `2026-10-23T19:0${id}:00.000Z`, { kind: "pedido", ...extra });
+    const rows = [p(1), p(2, { status: "done" }), p(3, { source: "gerar", gerar_status: "cancelled" }), p(4, { side: "operator" }), row("c", "2026-10-23T19:05:00.000Z")];
+    assert.equal(openPedidos(rows), 2);
+    assert.equal(openPedidos(), 0);
+    assert.equal(unreadCount(pedidosOf(rows), "2026-10-23T19:01:00.000Z"), 2, "never what the operator noted");
+    assert.equal(unreadCount(pedidosOf(rows), newestAt(rows)), 0);
 });
 
 test("a pedido the operator notes may carry a YouTube link, rebuilt from its id (2026-11-10)", () => {

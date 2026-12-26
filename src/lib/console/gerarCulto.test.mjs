@@ -147,12 +147,12 @@ test("a message of another culto: its name in the toast; Ver only when it can be
 test("the dots: reading one culto leaves the other's; one not near lights nothing", () => {
     const v = chatView({ status: status(), rows, now: NOW });
     const all = [...rows, from("9", { id: "x", title: "Natal", date: "2026-12-24T20:00:00Z" }, "2026-12-20T07:30:00Z")];
-    assert.deepEqual(chatUnread(all, v, { base: "", by: {} }), { any: true, cultos: ["n"] });
+    assert.deepEqual(chatUnread(all, v, { base: "", by: {} }), { any: true, cultos: ["n"], count: 2, others: 1 });
     const seen = chatSeen(v, { base: "", by: {} });
     assert.deepEqual(seen, { base: "", by: { m: "2026-12-20T07:00:00Z" } });
-    assert.deepEqual(chatUnread(all, v, seen), { any: true, cultos: ["n"] });
+    assert.deepEqual(chatUnread(all, v, seen), { any: true, cultos: ["n"], count: 1, others: 1 });
     assert.equal(chatSeen(v, seen), null, "nothing new: nothing written");
     const other = chatView({ status: status({}, { chosen: "n" }), rows, now: NOW });
-    assert.deepEqual(chatUnread(all, other, chatSeen(other, seen)), { any: false, cultos: [] });
-    assert.deepEqual(chatUnread(all, v, { base: "2026-12-20T07:15:00Z", by: {} }), { any: false, cultos: [] }, "the one mark of before still counts");
+    assert.deepEqual(chatUnread(all, other, chatSeen(other, seen)), { any: false, cultos: [], count: 0, others: 0 });
+    assert.deepEqual(chatUnread(all, v, { base: "2026-12-20T07:15:00Z", by: {} }), { any: false, cultos: [], count: 0, others: 0 }, "the one mark of before still counts");
 });

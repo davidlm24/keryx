@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import Icon from "./Icon";
 import { Btn, Empty } from "./kx";
 import { chatHead, isOperator, operatorChat, PEDIDO_MAX, isGerar } from "@/lib/console/pedidos";
@@ -10,9 +10,12 @@ import { useGerarChat, useBackSoon } from "@/hooks/useGerarChat";
 import { useLiveNow } from "@/hooks/useLiveState";
 import { MenuButton } from "./Menu";
 import { useDraft } from "./useDraft";
+import { emptyFieldStep } from "@/lib/console/teamPane";
+import { HELD_STEP_MS } from "@/lib/console/liveKeys";
 import { usePinnedList, useMessageTools, TrashBtn, YouTubeCard } from "./PedidosTab";
 
-// The Chat tab of the panel beside the Prévia: the conversation with the team
+// The Chat tab of Pedidos e chat, under the Setlist (TeamPane.jsx, owner
+// 2026-12-26), and of Ferramentas when checked there: the conversation with the team
 // of ONE culto of the GERAR (owner 2026-12-22, mockup "Mesa e KERYX", quadro
 // 5): the strip says which, KERYX chooses it (gerarCulto.js) and Trocar,
 // there only with another one near, changes it until that one is over. The
@@ -26,6 +29,8 @@ import { usePinnedList, useMessageTools, TrashBtn, YouTubeCard } from "./Pedidos
 // messages have no culto and always show, a message from the GERAR then wears
 // its badge, and a phone that wrote today keeps the field on with no culto,
 // no connection or no internet, a line saying where the message goes.
+// After Enviar, by the mouse too, the cursor is back in the field; while the
+// field is empty ← → PageUp PageDown move the slide on air (emptyFieldStep).
 // `novos`: the cultos Trocar has something new in (usePedidos.js).
 export default function ChatTab({ c, data, messages, onPrepare, onWrite, novos = [], onSettings }) {
     const now = useLiveNow(30000);
@@ -37,6 +42,19 @@ export default function ChatTab({ c, data, messages, onPrepare, onWrite, novos =
     const tools = useMessageTools(c, data);
     const [text, setText, draft] = useDraft("chat");
     const [busy, setBusy] = useState(false);
+    const field = useRef(null);
+    const steppedAt = useRef(-Infinity);
+    const onKey = (e) => {
+        if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); return; }
+        const step = emptyFieldStep(e, text);
+        if (!step) return;
+        e.preventDefault();
+        // A held key moves a slide each HELD_STEP_MS, as anywhere in the console.
+        const at = performance.now();
+        if (e.repeat && at - steppedAt.current < HELD_STEP_MS) return;
+        steppedAt.current = at;
+        c.moveSlide?.(step);
+    };
     const send = async () => {
         const fields = operatorChat(text);
         if (!fields || busy || !view.canSend) return;
@@ -78,9 +96,9 @@ export default function ChatTab({ c, data, messages, onPrepare, onWrite, novos =
             {view.line && <p className={`ped-dest-off ${view.line.tone === "quiet" ? "is-quiet" : ""}`} role="status">{view.line.words}</p>}
             {/* Not connected and no phone to answer: nowhere to write. */}
             {view.link === "off" && !view.phones ? rows.length > 0 && <span className="ped-dest-foot">{connect}</span> : (
-                <form className="ped-compose" onSubmit={(e) => { e.preventDefault(); send(); }}>
-                    <input className="kx-input" value={text} onChange={(e) => setText(e.target.value)} maxLength={PEDIDO_MAX.chat} disabled={!view.canWrite} placeholder="Escreva uma mensagem…" aria-label="Mensagem para a equipe" spellCheck
-                        onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }} />
+                <form className="ped-compose" onSubmit={(e) => { e.preventDefault(); field.current?.focus(); send(); }}>
+                    <input ref={field} className="kx-input" value={text} onChange={(e) => setText(e.target.value)} maxLength={PEDIDO_MAX.chat} disabled={!view.canWrite} placeholder="Escreva uma mensagem…" aria-label="Mensagem para a equipe" spellCheck
+                        onKeyDown={onKey} />
                     <Btn kind="brand" type="submit" disabled={!text.trim() || busy || !view.canSend} title="Enviar · Enter" aria-label="Enviar"><Icon name="send" /></Btn>
                 </form>
             )}
