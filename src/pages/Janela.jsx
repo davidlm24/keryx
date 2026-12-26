@@ -61,6 +61,7 @@ import { usePackageHost } from "@/components/console/PackageDialogs";
 import { PackageContext } from "@/components/console/packages";
 import { useFocusReturn } from "@/components/console/Menu";
 import { usePrefs } from "@/hooks/useUser";
+import "@/hooks/useMigratePrefs"; // an old row reads as in the console: this computer's old values fill it
 import { blurSelectsAfterPick } from "@/lib/console/selectPick";
 import { setVideoFiles } from "@/lib/videoFiles";
 import { copyingNow } from "@/lib/mediaImport";

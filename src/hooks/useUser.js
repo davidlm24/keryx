@@ -1,8 +1,7 @@
-import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
+import { useMemo, useSyncExternalStore } from "react";
 import { keryx } from "@/api/keryxClient";
 import { prefsOf } from "@/lib/prefs/schema";
 import { liveRead } from "@/lib/liveRead";
-import { migrateLocalPrefs, migrateTransition, migrateItemTitle, migrationFrom, needsMigration, PREFS_VERSION } from "@/lib/prefs/migrate";
 
 // The local profile (the one User row: the church, its look, its
 // preferences), read once per window and kept current by the entity's
@@ -45,10 +44,15 @@ export function useUser(selector) {
     return selector ? selector(u) : u;
 }
 
-// What the preferences are on a row not migrated yet: the database's values,
-// else this computer's old ones (so nothing flickers before useMigratePrefs).
-const effective = (u) => prefsOf(needsMigration(u) ? { ...migrateLocalPrefs(u, safeStorage()), ...(u || {}) } : u);
-function safeStorage() { try { return localStorage; } catch { return null; } }
+// What the preferences are read from: the row, and in the console's windows a
+// row not migrated yet filled with this computer's old values, so nothing
+// flickers before useMigratePrefs. That filling lives in useMigratePrefs.js,
+// which the console (and a detached page) loads before it draws: an output or
+// a screen on the network never loads it and reads none of the fields it fills
+// (prefs/outputsPath.test.mjs).
+let filled = (u) => u;
+export const fillPrefsWith = (fn) => { filled = fn; };
+const effective = (u) => prefsOf(filled(u));
 
 // The preferences, every one filled (src/lib/prefs/schema.js).
 export function usePrefs() {
@@ -83,36 +87,4 @@ export async function updateUser(patch) {
         set(before);
         throw err;
     }
-}
-
-// The console window moves this computer's old preferences into the
-// database once (src/lib/prefs/migrate.js). Outputs and network screens
-// never do: they only read.
-export function useMigratePrefs() {
-    const u = useUser();
-    const busy = useRef(false);
-    useEffect(() => {
-        if (busy.current || !loaded || !u || !needsMigration(u)) return;
-        busy.current = true;
-        (async () => {
-            // The theme moves go BEFORE the row is marked, so a failed write
-            // retries on the next launch instead of losing the church's
-            // values. Each runs only from below its version (migrationFrom):
-            // a church already at 2 whose default theme lost its transition
-            // since must not get the old one back.
-            const themes = await keryx.entities.ProjectionTheme.list();
-            if (migrationFrom(u) < 2) {
-                // Version 2: the old Aparência transition goes into the
-                // default theme.
-                const move = migrateTransition(u, themes);
-                if (move?.id) await keryx.entities.ProjectionTheme.update(move.id, move.patch);
-                else if (move) await keryx.entities.ProjectionTheme.create(move.create);
-            }
-            // Version 3: the church's "Título do item nas telas" goes into
-            // every theme without a choice of its own.
-            const titles = migrateItemTitle(u, themes);
-            if (titles.length) await keryx.entities.ProjectionTheme.bulkUpdate(titles);
-            await updateUser({ ...migrateLocalPrefs(u, safeStorage()), prefs_version: PREFS_VERSION });
-        })().catch(() => { busy.current = false; /* tried again on the next launch */ });
-    }, [u]);
 }
