@@ -1948,7 +1948,7 @@ the warnings stay). **Menus
   2026-10-27: the "Saiu do ar" band is gone), no green row, the slide it
   stopped on in the grey `--next-ring` with "parou aqui" (`is-stopped`); a
   click prepares a slide (the Prévia stays empty until then), a double
-  click sends it, the footer's arrows move the "parou aqui"; it goes when
+  click sends it, the footer's Marcar anterior and Marcar próximo (owner 2026-12-27) move the "parou aqui"; it goes when
   anything new is on air (`airKey`: Desfazer included) or the Prévia
   holds an item; No ar (`OnAirPanel.jsx`,
   dock id `onair`, in Ver's module switches) always shows the item on air
