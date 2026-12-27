@@ -2179,6 +2179,8 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 .console .nv-media { display: flex; gap: var(--space-1); flex-wrap: wrap; }
 .console .nv-chip { display: flex; align-items: center; gap: var(--space-1); height: 26px; padding: 0 2px 0 var(--space-2); background: var(--bg-2); border-radius: var(--radius-control); font-size: var(--fs-ui); color: var(--fg-1); }
 .console .nv-chip > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.console .nv-chip.is-copying { padding-right: var(--space-2); color: var(--fg-2); }
+.console .nv-chip > .nv-chip-s { flex: none; font-size: var(--fs-meta); }
 .console .nv-secs { width: 44px; height: 20px; text-align: center; background: var(--bg-1); }
 .console .nv-pick { border-radius: var(--radius-control); box-shadow: inset 0 0 0 1px var(--line); max-height: 240px; overflow: auto; }
 .console .nv-foot { flex: none; display: flex; justify-content: flex-end; gap: var(--space-1); padding: var(--space-2); border-top: 1px solid var(--line); }

@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { unsavedQuestion } from "@/lib/console/confirm";
+import { COPYING_SAY } from "@/lib/console/libraryRows";
 import { usePrefs } from "@/hooks/useUser";
 import { keryx } from "@/api/keryxClient";
 import Icon from "./Icon";
@@ -193,7 +194,7 @@ export default function NoticeEditor({ c, noticeId, logoUrl, media, onClose, onS
                 addFile({ url, type, duration: type === "video" ? await mediaLength(url) : 0 });
             }
             setPick((p) => (p === kind ? null : p));
-        });
+        }, kind);
     };
 
     // Esc comes routed from the console (keys.js ESC_ORDER "window", so
@@ -312,6 +313,12 @@ export default function NoticeEditor({ c, noticeId, logoUrl, media, onClose, onS
                                     <Icon name={f.type === "video" ? "film" : "image"} /><span>{i + 1}. {nameOf(f.url)}</span>
                                     {f.type !== "video" && <NumInput type="text" inputMode="numeric" className="pl-input nv-secs" min={1} value={f.duration || 5} aria-label="Segundos" title="Segundos na tela" onChange={(n) => set({ files: draft.files.map((x, k) => (k === i ? { ...x, duration: n } : x)) })} />}
                                     <IconBtn name="x" small title="Tirar da sequência" onClick={() => set({ files: draft.files.filter((_, k) => k !== i) })} />
+                                </div>
+                            ))}
+                            {/* On its way in, as in the Mídia (owner 2026-12-27): the file takes this place when the copy ends. */}
+                            {copies.rows.filter((r) => r.tag === "files").map((r) => (
+                                <div key={`c${r.key}`} className="nv-chip is-copying" role="status">
+                                    <Icon name={r.type.startsWith("video/") ? "film" : "image"} /><span title={r.name}>{r.name}</span><span className="nv-chip-s">{COPYING_SAY}</span>
                                 </div>
                             ))}
                             {pick && (
