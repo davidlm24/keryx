@@ -1,4 +1,5 @@
 import { useDraftRecovery } from "./useDraftRecovery";
+import { draftTouched } from "@/lib/console/draftRecovery";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { unsavedQuestion } from "@/lib/console/confirm";
@@ -22,7 +23,7 @@ import { FOLLOW_LABEL, FOLLOW_MODES, followModeOf, slideSeconds, SLIDE_SECONDS_R
 import { cutFor, cutSummary } from "@/lib/console/mediaEdit";
 import { isVideoUrl } from "@/lib/console/content";
 import { fmtTime, indexAt, nextUnmarked, nextToMark, nextSlideStart, firstUnmarkedSlide, pickRange, clampEnd, clampStart, snap, setMark, recordMark, distribute, markedCount, sameMarks, SPEEDS, SEEK_SECONDS, STEP, END_STEP } from "@/lib/console/lyricSync";
-import { anchorIndex, anchorMarks, fmtDelta } from "@/lib/console/lrcPick";
+import { anchorIndex, anchorMarks, fmtDelta, marksGive } from "@/lib/console/lrcPick";
 import { useVideoCuts, CutsButton, CutsNotes, CropBox } from "./VideoCuts";
 import { snapToCut, snapWord, cutsInRange, cutsPlan, SNAP, CROP_START } from "@/lib/console/videoCuts";
 import { syncKey, stepRow, heldByEmpty } from "@/lib/console/syncKeys";
@@ -35,11 +36,11 @@ import { SlideBar, SlideField, SlideCut, TimeField } from "./SlideField";
 import { RepeatChips, RepeatDialog } from "./SlideRepeat";
 import KaraokePreview, { bringKaraoke } from "./KaraokePreview";
 import { columnOf } from "@/lib/karaoke";
-import { STYLES, AT_A_TIME, lineStep, lineStops, draftContent, litNow, recordedAt, linesRead, countLines, lineWhy, putLine, dragLine, recordLine, lineWord, markedWords, styleNote, stopTimes } from "@/lib/console/slideLines";
+import { STYLES, AT_A_TIME, lineStep, lineStops, draftContent, litNow, recordedAt, linesRead, countLines, lineWhy, putLine, dragLine, recordLine, lineWord, markedWords, innerNames, styleNote, stopTimes } from "@/lib/console/slideLines";
 import { setTimes, againRead, againWhy, putAgain, dragAgain, placeSlide, placeWhy, moveSlides, recordAgain, shareOut, firstChange, COUNTS, timesWord, barWord, REPEAT_TIP, repeatsWords, countBack, ordinal, repeatNote, repeatWhy } from "@/lib/console/slideRepeat";
 import { menuItem } from "@/lib/console/menuLabels";
 import { withText, hasText, lyricsOf, editText, splitText, splitWhy, joinText, joinWhy, addText, copyText, dropText, dropWhy, guessedStarts, guessWords, editWhy, dropQuestion, turnedWords, APART, EMPTY_WORDS } from "@/lib/console/slideText";
-import { PARTS, BLANK_HERE, blankAt, leaveWhy, blankSpans, afterWords, blankWords, recWords, recHelp, leftBand, endCuts, bandOf } from "@/lib/console/blankSlide";
+import { PARTS, BLANK_HERE, blankAt, leaveWhy, blankSpans, afterWords, blankWords, recWords, recHelp, recFrom, recFromWords, recFromHelp, leftBand, endCuts, bandOf } from "@/lib/console/blankSlide";
 
 const isMark = (v) => Number.isFinite(v);
 const firstLine = (text) => String(text || "").split("\n").find((l) => l.trim()) || "";
@@ -237,7 +238,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
     const checkpoint = React.useMemo(() => ({
         draft, start, end, cameEnd, endFade, intro, karaoke, options, split, edited, field, media, owner, info: host?.infoDraft,
     }), [draft, start, end, cameEnd, endFade, intro, karaoke, options, split, edited, field, media, owner, host?.infoDraft]);
-    const recovery = useDraftRecovery(host?.recoveryId, host?.stamp, dirtyAll, checkpoint, (d) => {
+    const recovery = useDraftRecovery(host?.recoveryId, host?.stamp, draftTouched(dirty, host), checkpoint, (d) => {
         if (d.media && d.media !== media) {
             const row = libMedia.find((m) => m.file_url === d.media);
             if (!row || row.missing) { say?.("Localize o arquivo do rascunho na Mídia."); return false; }
@@ -560,7 +561,9 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
     // Estilo and Por vez: a step of the undo; the gold goes back to the slide itself.
     const lastStyle = useRef(karaoke || "1");
     const changeStyle = (v) => { if (v === karaoke) return; snapshot(); if (v) lastStyle.current = v; setKaraoke(v); setRep((r) => (r?.row ? null : r)); };
-    const startRecording = () => { shutRow(); setSug(null); setDone(null); setFinished(false); setRep(null); setRec(sel); if (!playing) play(); };
+    // From the gold: its line, its repetition, else the slide's entry (recFrom).
+    const goldFrom = recFrom(draft[slideAt(sel)], { again: repNow, row: rowNow });
+    const startRecording = () => { shutRow(); setSug(null); setDone(null); setFinished(false); if (goldFrom.again === null && !goldFrom.row) setRep(null); setRec(sel); if (!playing) play(); };
 
     // From the keyboard the focus goes to Tocar, not back to the button that
     // started it: there the next Espaço would press it again, not pause.
@@ -597,7 +600,9 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
         setDone(null);
     };
     const skipAnchor = () => setSug(null);
-    const stopRecording = () => setRec(null);
+    // The gold stays where Espaço would mark next, for Gravar to go on from there: back
+    // on a slide just finished, the next press moved it with all that is in it.
+    const stopRecording = () => { if (rec !== null) setSel(rec); setRec(null); };
     // Espaço snaps to the nearest cut within half a second (Alt + Espaço:
     // exactly), never back onto or before an earlier slide's mark.
     const snapNow = (i, exact) => {
@@ -630,8 +635,8 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
         const k = slideAt(rec);
         if (repNow !== null) {
             const at = snap(now()); // never to a cut: only the slides are
-            const next = recordAgain(draft, k, repNow, at);
-            if (!next) { say?.(againWhy(draft, k, repNow, at)); return; }
+            const next = recordAgain(draft, k, repNow, at, step);
+            if (!next) { say?.(againWhy(draft, k, repNow, at, step)); return; }
             changeTo(next, [[rec, repNow]]);
             if (!goAfter(next, slideStarts(next), rec, repNow)) { focusPlay(); setFinished(true); }
             return;
@@ -692,7 +697,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
     const setSlide = (g, v) => { const why = placeWhy(draft, g.first, v); change(placeSlide(draft, g.first, v)); if (why) say?.(why); };
     // Repetition `i` of slide `k` at `v` (its chip's field, Aqui; null: ×), or refused.
     const setAgain = (k, i, v = now()) => {
-        const why = v === null ? "" : againWhy(draft, k, i, v);
+        const why = v === null ? "" : againWhy(draft, k, i, v, step);
         if (why) { say?.(why); return; }
         const next = putAgain(draft, k, i, v);
         changeTo(next, [[firsts[k], i]]);
@@ -843,7 +848,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
         setAlignDlg(false);
         let marks = draft;
         if (source === "lrclib") {
-            if (marked && !(await ask({ title: "Trocar as marcas?", text: `As ${marked} marcas de agora dão lugar às de "${recording.title}", levadas ao playback. Desfazer volta atrás.`, ok: "Trocar" }))) return;
+            if (marked && !(await ask({ title: "Trocar as marcas?", text: `${marksGive(marked, innerNames(draft, step))} às de "${recording.title}", levadas ao playback. Desfazer volta atrás.`, ok: "Trocar" }))) return;
             marks = takeLines(draft, recording.marks, recording.again);
         }
         startAlign({ ref: { url: row.file_url, name: row.title || fileName(row.file_url, libMedia) }, from: marks, door: "other" });
@@ -851,8 +856,9 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
     const fromComputer = async (file) => { try { const row = await mediaFromComputer(file); if (row) chooseMedia(row); } catch (err) { say?.(err?.message || "Não foi possível enviar o arquivo."); } };
     const spread = async () => {
         if (!duration) return;
-        const count = total;
-        if (markedNow && !(await ask({ title: "Distribuir os slides?", text: `As ${markedNow} marcas de agora dão lugar a ${count} marcas espalhadas por ${fmtTime(duration).slice(0, -3)}. Desfazer volta atrás.`, ok: "Distribuir" }))) return;
+        // One for each time a slide is sung (shareOut).
+        const count = total + (countsAgain ? draft.slice(0, counted.length).reduce((sum, s) => sum + s.again.length, 0) : 0);
+        if (markedNow && !(await ask({ title: "Distribuir os slides?", text: `${marksGive(markedNow, innerNames(draft, step))} a ${count} marcas espalhadas por ${fmtTime(duration).slice(0, -3)}. Desfazer volta atrás.`, ok: "Distribuir" }))) return;
         // Up to the Fim when there is one (owner 2026-11-12, F4).
         // From the Início, when there is one (2026-11-28).
         // Up to where the lyrics leave, which stays (owner 2026-12-26).
@@ -870,7 +876,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
         const count = total;
         const plan = cutsPlan(cutsHere, count, { left: zero, right: isMark(end) ? end : duration });
         if (plan.kind === "none") return;
-        if (markedNow && !(await ask({ title: "Trocar as marcas?", text: `${markedNow === 1 ? "A marca de agora dá lugar" : `As ${markedNow} marcas de agora dão lugar`} às dos cortes do vídeo. Desfazer volta atrás.`, ok: "Trocar" }))) return;
+        if (markedNow && !(await ask({ title: "Trocar as marcas?", text: `${marksGive(markedNow)} às dos cortes do vídeo. Desfazer volta atrás.`, ok: "Trocar" }))) return;
         const at = (k) => (byLine ? firsts[k] : k);
         const next = Array.from({ length: n }, () => null);
         plan.values.forEach((v, k) => { next[at(k)] = v; });
@@ -1125,7 +1131,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
             setDragTip({ text: `linha ${d.row + 1} · ${fmtTime(at)}`, left: pct(at) });
             return;
         }
-        const next = dragAgain(d.draft, d.k, d.i, timeAtX(e.clientX));
+        const next = dragAgain(d.draft, d.k, d.i, timeAtX(e.clientX), step);
         const at = againTimes(next)[d.k][d.i];
         setDraft(next);
         setDragTip({ text: `${ordinal(d.i)} · ${fmtTime(at)}`, left: pct(at) });
@@ -1405,7 +1411,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
             { label: barWord(onAfter ? 1 : timesOf(barK)), icon: "repeat", title: REPEAT_TIP, menu: true, on: !onAfter && timesOf(barK) > 1, why: repeatOff(barK), run: (e) => openRepeat(barK, e.currentTarget) },
         ]} />
     );
-    const openFind = () => { setRec(null); setFind(true); };
+    const openFind = () => { stopRecording(); setFind(true); };
     // Buscar marcas ▾ (B1 = B): the two ways to marks ready-made, as a menu
     // under the button, and the slides spread evenly at its end.
     const whyOther = otherWhy({ media, slides: n, rows: libMedia }) || (align?.phase === "run" ? "Espere o ajuste terminar" : "");
@@ -1413,7 +1419,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
         const at = e.currentTarget;
         menu({ preventDefault() {}, stopPropagation() {}, currentTarget: at, clientX: 0, clientY: 0 }, { items: [
             { label: "Na internet (LRCLIB)…", icon: "globe", onSelect: openFind },
-            { label: "De outra gravação da Mídia…", icon: "media", disabled: Boolean(whyOther), title: whyOther || "As marcas de outro vídeo ou áudio da Mídia, levadas a este arquivo pela harmonia", onSelect: () => { setRec(null); setAlignDlg(true); } },
+            { label: "De outra gravação da Mídia…", icon: "media", disabled: Boolean(whyOther), title: whyOther || "As marcas de outro vídeo ou áudio da Mídia, levadas a este arquivo pela harmonia", onSelect: () => { stopRecording(); setAlignDlg(true); } },
             "sep",
             { label: "Distribuir pelo tempo…", icon: "alignJustify", disabled: !duration, title: duration ? `Espalha as ${byLine ? "linhas" : "marcas"} igualmente pela duração da música · depois ajuste as que destoarem` : "Preencha a duração da música no editor", onSelect: spread },
         ] });
@@ -1421,9 +1427,11 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
     // Tirar todas as marcações (owner 2026-11-14): one undo step; the Fim stays.
     const clearAll = async () => {
         if (!marked) return;
-        if (!(await ask({ title: "Tirar todas as marcações?", text: `Os ${marked} tempos marcados de "${title}" saem. O Fim fica. Desfazer (Backspace) traz de volta.`, ok: "Tirar todas", danger: true }))) return;
+        const inner = innerNames(draft, step);
+        if (!(await ask({ title: "Tirar todas as marcações?", text: `${marked === 1 ? `O tempo marcado de "${title}" sai` : `Os ${marked} tempos marcados de "${title}" saem`}${inner ? `, com os ${inner}` : ""}.${isMark(end) ? " O Fim fica." : ""} Desfazer (Backspace) traz de volta.`, ok: "Tirar todas", danger: true }))) return;
         change(starts.map(() => null));
         setRec(null);
+        setRep(null);
         setSel(firsts[0] ?? 0);
     };
     // A slide with no words put in before slide `k` of the draft (insertSlide),
@@ -1585,7 +1593,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
                                         </span>
                                         </>}
                                         {!last && timesOf(k) > 1 && <RepeatChips k={k} word={timesWord(timesOf(k))} why={repeatOff(k)} onMenu={(at) => openRepeat(k, at)} onBad={badTime}
-                                            note={repeatNote({ live, counts: countsAgain, marked: again[k].some(isMark), n: timesOf(k) })}
+                                            note={repeatNote({ live, counts: countsAgain, marked: again[k].some(isMark), lines: lined, n: timesOf(k) })}
                                             chips={countsAgain ? again[k].map((at, i) => ({ i, at, guess: isMark(at) || rec !== null ? null : reads[k]?.[i], cls: repLook(k, i) })) : []}
                                             onPlay={(i) => playAgain(k, i, again[k][i] ?? reads[k]?.[i])} onTime={(i, v) => setAgain(k, i, v)} />}
                                     </div>
@@ -1666,7 +1674,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
         <div className="sync-strip">
             <Btn small kind={markedNow || rec !== null ? "outline" : "brand"} onClick={openFindMenu} aria-haspopup="menu" title="Marcas prontas: da internet (LRCLIB) ou de outra gravação da Mídia">Buscar marcas ▾</Btn>
             {rec === null
-                ? <Btn small kind="outline" onClick={startRecording} title={step ? `Toca e, a cada Espaço, marca o começo de ${step === 1 ? "uma linha" : "duas linhas"} e pula para ${step === 1 ? "a próxima" : "as próximas"} · as outras marcas ficam` : byLine ? "Toca e, a cada Espaço, marca o começo de um slide e pula para o próximo · as outras marcas ficam" : "Toca e, a cada Espaço, marca o próximo slide a partir do escolhido · as outras marcas ficam"}>{onAfter ? "Gravar onde a letra sai" : `Gravar a partir do slide ${byLine ? chosenK + 1 : Math.min(sel + 1, n)}`}</Btn>
+                ? <Btn small kind="outline" onClick={startRecording} title={recFromHelp({ after: onAfter, live, again: goldFrom.again, step, repeats: countsAgain && timesOf(chosenK) > 1 })}>{recFromWords(byLine ? chosenK : Math.min(sel, n - 1), { after: onAfter, ...goldFrom })}</Btn>
                 : <Btn small kind="brand" onClick={stopRecording} title="Parar de gravar · Esc">{recWords(byLine ? goldRow : rec, { after: onAfter, again: repNow, count: timesOf(goldRow), row: rowNow, rows: draft[goldRow]?.lines.length })}</Btn>}
             {byLine && <Btn small kind="outline" disabled={Boolean(blankWhy)} onClick={blankHere} title={blankWhy || "A letra sai das telas aqui: fica só o fundo, e o som continua"}>{follow === "time" ? `Slide em branco depois do ${chosenK + 1}` : "Slide em branco aqui"}</Btn>}
             <span className="kx-meta sync-count" role="status" title={markedNow > 0 && markedNow < total && follow === "marks" ? "Os demais entram por estimativa" : undefined}>{markedWords(markedNow, total, lineCount)}</span>
@@ -1905,7 +1913,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
             </div>
             {alignDlg && <AlignDialog media={libMedia} current={media} was={marksOwner(owner, { media, starts })} playName={fileName(media, libMedia)} title={title} artist={artist} slides={slides} firsts={byLine ? firsts : null} repeats={byLine ? draft.map((s) => s.again.length) : null} total={total} marked={markedNow} onRun={runOther} onClose={() => setAlignDlg(false)} />}
             {counting !== null && <RepeatDialog value={timesOf(counting)} onUse={(v) => repeatAt(counting, v)} onClose={() => setCounting(null)} />}
-            {find && <SyncMarks title={title} artist={artist} duration={mediaDur || songDuration || null} slides={slides} firsts={byLine ? firsts : null} repeats={byLine ? draft.map((s) => s.again.length) : null} marked={markedNow} onUse={takeRecording} onClose={() => setFind(false)} />}
+            {find && <SyncMarks title={title} artist={artist} duration={mediaDur || songDuration || null} slides={slides} firsts={byLine ? firsts : null} repeats={byLine ? draft.map((s) => s.again.length) : null} marked={markedNow} inner={innerNames(draft, step)} onUse={takeRecording} onClose={() => setFind(false)} />}
         </>
     );
 }

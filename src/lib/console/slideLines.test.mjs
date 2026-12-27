@@ -5,7 +5,7 @@ import { startsFromLines } from "./lyricSync.js";
 import { syncInputFor, marksPatch } from "./songMarks.js";
 import { draftOf, lineTimes, repeatStarts, stopAfter, withStarts } from "./slideDraft.js";
 import { withText, lyricsOf, guessedStarts, splitText, joinText, copyText } from "./slideText.js";
-import { putAgain, moveSlides, firstChange, shareOut } from "./slideRepeat.js";
+import { setTimes, putAgain, dragAgain, moveSlides, firstChange, shareOut } from "./slideRepeat.js";
 import { songContent } from "./content.js";
 import { recWords, recHelp, leaveWhy } from "./blankSlide.js";
 import { snap, clampEnd } from "./lyricSync.js";
@@ -15,7 +15,7 @@ import { columnOf } from "../karaoke.js";
 import { songSavedOnAir } from "./mediaPreview.js";
 import { slideOnAirAfterEdit } from "./slideEdit.js";
 import { applyOp, emptyState } from "../../../shared/live-state.mjs";
-import { STYLES, AT_A_TIME, lineStep, lineStops, draftContent, litNow, recordedAt, linesRead, stopTimes, countLines, lineWhy, putLine, dragLine, recordLine, lineWord, markedWords, styleNote } from "./slideLines.js";
+import { STYLES, AT_A_TIME, lineStep, lineStops, draftContent, litNow, recordedAt, linesRead, stopTimes, countLines, lineWhy, putLine, dragLine, recordLine, lineWord, markedWords, styleNote, innerNames } from "./slideLines.js";
 
 const _ = null;
 const LYRICS = "[Estrofe]\numa\nduas\ntrês\nquatro\n\n[Refrão]\nr um\nr dois\n//3x\n\n[Instrumental]\n\n[Ponte]\np um";
@@ -245,6 +245,57 @@ test("a stanza of older lyrics cut by 2 linhas that repeats lights here as it wi
     const sent = (extra = {}) => songContent({ ...song, ...marksPatch(song, lineTimes(d), extra) }).stage.karaoke.at;
     assert.deepEqual(draftContent(d, song).stage.karaoke.at, sent());
     assert.deepEqual(draftContent(d, song, { lyrics: lyricsOf(d) }).stage.karaoke.at, sent({ lyrics: lyricsOf(d) }));
+});
+
+test("a repetition's time comes after the last line marked of the first pass, or says why not", () => {
+    // The estrofe with 10, 14, —, 22 repeats too: its lines were sung before the 2nd time.
+    const d = setTimes(open(songOf()), 0, 3).draft;
+    assert.equal(againWhy(d, 0, 0, 20, 1), "A 2ª vez fica entre a 4ª linha (0:22.0) e a entrada do slide 2 (0:30).");
+    assert.equal(againWhy(d, 0, 1, 22, 1), "A 3ª vez fica entre a 4ª linha (0:22.0) e a entrada do slide 2 (0:30).");
+    assert.equal(againWhy(d, 0, 0, 23, 1), "");
+    // Only what the page shows holds it: in pairs the 4th line's time is kept, unseen; in Slides and Estrofe all are.
+    assert.equal(againWhy(d, 0, 0, 20, 2), "");
+    assert.equal(againWhy(d, 0, 0, 20), "");
+    const pairs = putLine(d, 0, 2, 18, 2);
+    assert.equal(againWhy(pairs, 0, 0, 17, 2), "A 2ª vez fica entre a 3ª linha (0:18.0) e a entrada do slide 2 (0:30).");
+    // With nothing after it.
+    const last = setTimes(open(songOf([10, 14, _, _])), 0, 2).draft;
+    assert.equal(againWhy(last, 0, 0, 12, 1), "A 2ª vez fica depois da 2ª linha (0:14.0).");
+    // Its own time does not hide the lines it is over, typed again nor dragged.
+    const over = putAgain(d, 0, 0, 20);
+    assert.equal(lineTimes(over)[3], _);
+    assert.match(againWhy(over, 0, 0, 21, 1), /4ª linha/);
+    // Once one before it is marked, that one is what it comes after.
+    const second = putAgain(d, 0, 0, 24);
+    assert.equal(againWhy(second, 0, 1, 23, 1), "A 3ª vez fica entre 0:24 e a entrada do slide 2 (0:30).");
+    // Dragged, it stops a tenth after the line; recorded before it, it is refused.
+    assert.deepEqual(repeatStarts(dragAgain(second, 0, 0, 5, 1)), [{ of: 10, again: [22.1, _] }]);
+    assert.deepEqual(lineTimes(dragAgain(second, 0, 0, 5, 1)), lineTimes(second));
+    assert.equal(recordAgain(d, 0, 0, 20, 1), null);
+    assert.deepEqual(lineTimes(recordAgain(d, 0, 0, 25, 1)), lineTimes(d));
+});
+
+test("Gravar goes on from the gold, and no press before it takes a mark out", () => {
+    const d = setTimes(open(songOf([10, 14, _, _, 30, _, 50, 60])), 0, 3).draft;
+    // From the 3rd line: what is marked before it stays where it is, or the press is refused.
+    for (const t of [9, 13.9, 14]) assert.equal(recordLine(d, 0, 2, t, 1), null, String(t));
+    assert.deepEqual(lineTimes(recordLine(d, 0, 2, 17, 1)), [10, 14, 17, _, 30, _, 50, 60]);
+    // From the 3rd time, the slide and the 2nd one the same.
+    const again = putAgain(d, 0, 0, 20);
+    for (const t of [9, 12, 20]) assert.equal(recordAgain(again, 0, 1, t, 1), null, String(t));
+    const to = recordAgain(again, 0, 1, 25, 1);
+    assert.deepEqual([lineTimes(to), repeatStarts(to)], [lineTimes(again), [{ of: 10, again: [20, 25] }]]);
+});
+
+test("the questions that take every mark name the times inside the slides, when there are any", () => {
+    const d = open(songOf());
+    assert.equal(innerNames(d, 1), "das linhas");
+    assert.equal(innerNames(d, 2), "", "in pairs only the 2nd line of one is marked: unseen");
+    assert.equal(innerNames(d, 0), "", "Slides and Estrofe show none");
+    const again = putAgain(d, 1, 0, 38);
+    assert.equal(innerNames(again, 1), "das linhas e das repetições");
+    assert.equal(innerNames(again, 0), "das repetições");
+    assert.equal(innerNames(open(songOf([10, _, _, _, 30, _, 50, 60])), 1), "", "one time per slide");
 });
 
 test("a press refused always says why, in the same tenth as the line before it too", () => {

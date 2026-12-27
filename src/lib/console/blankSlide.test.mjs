@@ -2,7 +2,7 @@
 // Slide em branco and Depois da letra in Marcar os tempos (owner 2026-12-26).
 import test from "node:test";
 import assert from "node:assert/strict";
-import { PARTS, blankAt, leaveWhy, blankSpans, afterWords, blankWords, recWords, recHelp, leftBand, endCuts, bandOf } from "./blankSlide.js";
+import { PARTS, blankAt, leaveWhy, blankSpans, afterWords, blankWords, recWords, recHelp, recFrom, recFromWords, recFromHelp, leftBand, endCuts, bandOf } from "./blankSlide.js";
 import { isNoLyrics } from "../songParts.js";
 
 const slide = (text, at = null) => ({ text, label: text ? "" : "Instrumental", at, lines: [at === null ? null : 0], again: [], seconds: null });
@@ -55,6 +55,28 @@ test("the words of the row, the picture and the recording", () => {
     assert.equal(recWords(9, { after: true }), "Gravando · Espaço tira a letra");
     assert.match(recHelp(), /^Espaço marca · ↓ pula/);
     assert.match(recHelp({ after: true }), /o som continua/);
+});
+
+test("Gravar goes on from the gold: a line or a repetition of a slide already marked, else its entry", () => {
+    const [on, off] = [slide("a", 10), slide("a")];
+    assert.deepEqual(recFrom(on, { row: 2 }), { again: null, row: 2 });
+    assert.deepEqual(recFrom(on, { again: 2 }), { again: 2, row: 0 });
+    assert.deepEqual(recFrom(on), { again: null, row: 0 });
+    assert.deepEqual([recFrom(off, { row: 2 }), recFrom(off, { again: 2 })], [{ again: null, row: 0 }, { again: null, row: 0 }], "nothing inside a slide has a time before its entry");
+    // The words of the recording: "Gravando · slide 1 · linha 3 de 4".
+    assert.equal(recFromWords(0, { row: 2 }), "Gravar a partir do slide 1 · linha 3");
+    assert.equal(recFromWords(6, { again: 2 }), "Gravar a partir do slide 7 · vez 4");
+    assert.equal(recFromWords(0), "Gravar a partir do slide 1");
+    assert.equal(recFromWords(9, { after: true }), "Gravar onde a letra sai");
+    const over = " · as marcas por onde a gravação passa dão lugar às novas";
+    assert.equal(recFromHelp(), `Toca e, a cada Espaço, marca o começo de um slide e pula para o próximo${over}`);
+    assert.equal(recFromHelp({ step: 1 }), `Toca e, a cada Espaço, marca o começo de uma linha e pula para a próxima${over}`);
+    assert.equal(recFromHelp({ step: 2 }), `Toca e, a cada Espaço, marca o começo de duas linhas e pula para as próximas${over}`);
+    assert.equal(recFromHelp({ step: 1, again: 0 }), `Toca e, a cada Espaço, marca o começo de uma vez e pula para a próxima${over}`);
+    assert.equal(recFromHelp({ repeats: true }), recFromHelp({ again: 0 }), "after a slide that repeats comes its 2nd time");
+    assert.equal(recFromHelp({ step: 1, repeats: true }), recFromHelp({ step: 1 }));
+    assert.equal(recFromHelp({ after: true }), "Toca, e o Espaço tira a letra, o som continua");
+    assert.equal(recFromHelp({ after: true, live: true }), "Toca, e o Espaço tira a letra");
 });
 
 test("the band at the end, with a Fim of the old habit", () => {

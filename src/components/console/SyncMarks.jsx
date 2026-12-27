@@ -14,7 +14,7 @@ import { rankRecordings, firstPick, lengthChip, linesChip, missingChip, sungWord
 // What goes wrong has its own face: LRCLIB busy or offline (Tentar de novo),
 // nothing with times (search again), the lyrics of another song (Usar mesmo
 // assim, Voltar à lista). Windows order: the action, then Cancelar.
-export default function SyncMarks({ title = "", artist = "", duration = null, slides = [], firsts = null, repeats = null, marked = 0, onUse, onClose }) {
+export default function SyncMarks({ title = "", artist = "", duration = null, slides = [], firsts = null, repeats = null, marked = 0, inner = "", onUse, onClose }) {
     const bridge = useRef(window.keryxDesktop?.lyrics || null);
     const [q, setQ] = useState(() => (artist ? `${title} – ${artist}` : title));
     const [state, setState] = useState({ loading: true });
@@ -62,7 +62,7 @@ export default function SyncMarks({ title = "", artist = "", duration = null, sl
         if (step) setPick(usable[(usable.indexOf(chosen) + step + usable.length) % usable.length].id);
         else if (!e.repeat) takeChosen();
     };
-    const leave = marksLeave(marked);
+    const leave = marksLeave(marked, inner);
     const searchRow = (first) => (
         <div className="sm-q">
             <Field value={q} onChange={setQ} placeholder="Título – artista" label="Título e artista" inputProps={{ autoFocus: first }} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); search(q); } }} />
