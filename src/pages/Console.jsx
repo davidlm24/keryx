@@ -45,7 +45,7 @@ import { useActiveService, useActiveServiceNews } from "@/components/console/use
 import { consoleSetlistRow, mergePlan, cultosOf } from "@/lib/console/consoleSetlist";
 import { createSetlistJoiner } from "@/lib/console/joinSetlists";
 import { Panel, PanelGuard, IconBtn, Measure, TrainingContext, WinCtx, useLiveRegion, SelectManyBtn } from "@/components/console/kx";
-import { airAnnouncement } from "@/lib/console/caption";
+import { airAnnouncement, coverNow } from "@/lib/console/caption";
 import { toastPlace } from "@/lib/console/toastQueue";
 import TopBar from "@/components/console/TopBar";
 import { MenuBarPop, MenusPop } from "@/components/console/MenuBar";
@@ -1671,9 +1671,9 @@ export default function Console() {
     // in their header while it lasts — a tag of its own on the right, so a
     // long title's "…" never cuts it; the Programa's pill is not the only
     // place that tells.
-    const coveredBy = c.cur?.screen === "black" ? "Tela preta" : c.cur?.screen === "logo" ? "Logo" : "";
-    const coverCls = coveredBy ? "is-covered" : "";
-    const coverTag = coveredBy ? <span className="kx-covered" title={`As telas mostram ${coveredBy === "Logo" ? "o logo" : "a tela preta"}: o que está no ar fica coberto`}>coberto · {coveredBy}</span> : null;
+    const cover = coverNow(c.cur);
+    const coverCls = cover ? "is-covered" : "";
+    const coverTag = cover ? <span className="kx-covered" title={cover.title}>{cover.word}</span> : null;
     // The Setlist: its header (title, count, Planejar, +) and the whole
     // rundown, scrolled to the item in hand (Rundown).
     // The Setlist's + (setlistMenus.jsx): the palette first, then a section,
@@ -1688,7 +1688,7 @@ export default function Console() {
         // active culto's name; a click opens the menu that switches it.
         <Panel title="Setlist" caption={setlistHead} className={`setlist-panel ${coverCls}`}
             actions={<><AutoplayTag on={Boolean(service?.autoplay)} />{coverTag}{setlistPicking && <SelectManyBtn on onToggle={setSetlistPicking} />}<IconBtn name="planner" title="Planejar o culto" small onClick={() => openPlanner(view.active ? serviceId : null)} /><IconBtn name="plus" title="Adicionar à setlist: buscar, seção, aviso, timer" small onClick={setlistMenu} /></>}>
-            <Rundown onEditSong={openSong} songs={data.songs} coveredBy={coveredBy} service={service} items={items} media={data.media} askText={askText} onOpenMedia={openMedia} onEditMedia={openMediaEdit} loaded={rundownLoaded} airItemId={airItemId} airNow={airNow} prevItemId={prevItemId} onPrepare={prepareItem} onGo={goItem} onAddStage={addStageToSetlist} onPlan={view.active ? (it) => openPlanner(serviceId, it?.id || null) : null} onSay={c.say}
+            <Rundown onEditSong={openSong} songs={data.songs} coverWord={cover?.word} service={service} items={items} media={data.media} askText={askText} onOpenMedia={openMedia} onEditMedia={openMediaEdit} loaded={rundownLoaded} airItemId={airItemId} airNow={airNow} prevItemId={prevItemId} onPrepare={prepareItem} onGo={goItem} onAddStage={addStageToSetlist} onPlan={view.active ? (it) => openPlanner(serviceId, it?.id || null) : null} onSay={c.say}
                 autoplay={{ on: Boolean(service?.autoplay), pending: autoplay.pending, cancel: autoplay.cancel, endsAlone }} picking={setlistPicking} setPicking={setSetlistPicking} />
             <SetlistFooter count={setlistCount} autoplay={{ on: Boolean(service?.autoplay), onChange: setAutoplay, gap: { service, onChange: setAutoplayGap } }} prev={stepNb.prev} next={stepNb.next} onStep={stepSetlist} />
         </Panel>

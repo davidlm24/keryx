@@ -55,6 +55,9 @@ test("where each output is on screen now: problems first, nothing open said plai
 test("in the modo treino no quadrant says a real screen shows the practice (DEZ-300)", () => {
     const rows = [{ local: true, key: "/Projection", state: "connected" }, { local: false, screen: "/Projection", state: "connected" }, { local: true, key: "/StageView", state: "wrong", problem: true }];
     assert.deepEqual(tileStatus("/Projection", rows, true), { text: "treino", state: "" });
+    assert.deepEqual(tileStatus("/Projection", rows, true, true), { text: "treino", state: "" });
+    assert.deepEqual(tileStatus("/Projection", rows, false, true), { text: "Texto oculto", state: "" }, "Camadas' eye: this quadrant shows the Fundo alone");
+    assert.deepEqual(tileStatus("/LyricProjection", rows, false, true), { text: "sem tela aberta", state: "idle" });
     assert.deepEqual(tileStatus("/StageView", rows, true), { text: "1 com problema", state: "warn" }, "a problem is a real screen's");
     assert.deepEqual(tileStatus("/LyricProjection", rows, true), { text: "sem tela aberta", state: "idle" });
 });

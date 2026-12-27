@@ -10,7 +10,7 @@ import { covered, noClip } from "../clipOver.js";
 import { videoOnAir } from "../layouts.js";
 import { PREF_OUTPUTS, defaultRule, ruleOf, normalizePref, prefState, designOf, screenDesign, outputLook, ruleLabel, showsAlert } from "../outputPrefs.js";
 import { mainLayer, layerHidden } from "../../../shared/live-state.mjs";
-import { captionParts } from "./caption.js";
+import { captionParts, textHidden, TEXT_HIDDEN } from "./caption.js";
 
 // What a screen shows instead of what its rule leaves out.
 const RULE_INSTEAD = { wall: "o papel de parede", black: "a tela preta", logo: "o logo" };
@@ -89,7 +89,9 @@ function designShows(layout, live, church = false) {
 // Which pages show what is on air now, for the screens that are open or
 // connected (outputHealth's `screens`): { [page]: { shows, words } }, `words`
 // what a page draws (none = its usual ones, showsOn). "" is the network's
-// start page. Empty with nothing on air and under Tela preta or the Logo:
+// start page. With the text hidden in Camadas the screens of the church say so,
+// and so does the Transmissão; the Palco and the Pastor go on showing it
+// (owner 2026-12-27). Empty with nothing on air and under Tela preta or the Logo:
 // then every screen follows, as ever. `layoutRows`: the ScreenLayout rows an
 // old save's layout_id may still name (designOf).
 export function pagesOfAir(live, rows = [], layoutRows = []) {
@@ -98,7 +100,7 @@ export function pagesOfAir(live, rows = [], layoutRows = []) {
     const out = { "": { shows: false, words: "página inicial" } };
     for (const page of Object.keys(OUTPUT_NAMES)) {
         const pref = normalizePref(rowFor(rows, page));
-        if (page === "/StreamView") out[page] = { shows: layer === "content" && TEXT_KINDS.includes(airKind(live)) };
+        if (page === "/StreamView") out[page] = { shows: layer === "content" && TEXT_KINDS.includes(airKind(live)), ...(textHidden(live) ? { words: TEXT_HIDDEN } : {}) };
         else if (!PREF_OUTPUTS.includes(page) && !pref.content) out[page] = { shows: designShows(screenDesign(page, pref, layoutRows).layout, live) };
         else {
             // As the page draws it (OutputScreen): a clip over the public ones
@@ -111,7 +113,7 @@ export function pagesOfAir(live, rows = [], layoutRows = []) {
             if (drawing && !designShows(drawing, view, church)) view = { ...view, media: null, tool: null, communication: null };
             const own = drawing && !designShows(drawing, view, church) ? null : onTop(view);
             const { title, pos } = captionParts(view);
-            out[page] = { shows: own === layer, words: own ? [title, pos].filter(Boolean).join(" · ") : bare(RULE_INSTEAD[ruleOf(pref, page).empty] || RULE_INSTEAD.wall) };
+            out[page] = { shows: own === layer, words: own && textHidden(view) ? TEXT_HIDDEN : own ? [title, pos].filter(Boolean).join(" · ") : bare(RULE_INSTEAD[ruleOf(pref, page).empty] || RULE_INSTEAD.wall) };
         }
     }
     return out;

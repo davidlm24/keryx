@@ -105,6 +105,21 @@ test("no screen that shows the item: Nenhuma tela, never a green No ar (DEZ-292)
     assert.equal(healthOf(run([song, ["screen.set", { mode: "black" }]]), [PROJ, AVISOS]).onAir.short, "2 telas");
 });
 
+test("the text hidden in Camadas: the church's screens and the Transmissão say so, the Palco and the Pastor go on (owner 2026-12-27)", () => {
+    const hide = ["layers.hide", { layer: "content" }];
+    const shown = (ops, rows) => healthOf(run(ops), [PROJ, LETRAS, PALCO, PASTOR], rows).rows.map((r) => r.shows);
+    const [proj, letras, palco, pastor] = shown([song]);
+    assert.deepEqual(shown([song, hide]), ["Texto oculto", "Texto oculto", palco, pastor]);
+    assert.deepEqual([proj, letras], ["Hino · 1/2", "Hino · 1/2"]);
+    // The Projeção shows a picture over it; the Letras, with no pictures, still has the text under it. A Palco turned into a view of the church hides it too.
+    assert.deepEqual(shown([song, hide, picture]).slice(0, 2), ["Foto", "Texto oculto"]);
+    assert.equal(pagesOfAir(run([song, hide]), [{ screen_path: "/StageView", content: "lyrics" }])["/StageView"].words, "Texto oculto");
+    assert.equal(pagesOfAir(run([song, hide]))["/StreamView"].words, "Texto oculto");
+    assert.equal(pagesOfAir(run([song]))["/StreamView"].words, undefined);
+    // One whose rule leaves the lyrics out says what it shows instead.
+    assert.equal(shown([song, hide], [row("/Projection", noText)])[0], "papel de parede");
+});
+
 test("a screen that leaves the item out by its rule still says how many of those that would show it", () => {
     const rows = [row("/Projection", noText)];
     const h = healthOf(run([song]), [PROJ, LETRAS, AVISOS], rows);

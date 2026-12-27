@@ -2017,7 +2017,9 @@ the warnings stay). **Menus
   over the air** (quadro 3 = B): the on-air row of the Slides, No ar and
   the Setlist turns to the covered look (grey stripes, a `line-strong`
   ring, never green nor Travado's blue), the Setlist row says "coberto ·
-  Tela preta" under its title, the header keeps its tag. The No ar · Prévia
+  Tela preta" under its title, the header keeps its tag; the text hidden in
+  Camadas wears the same look with "Texto oculto" (`coverNow`; owner
+  2026-12-27), in Saídas and the Multiview too. The No ar · Prévia
   tabs of the Slides column stay (quadro 1 = A). **No left bars anywhere**: the
   state is a light wash plus a 1px ring of its colour (`--live-ring`,
   `--prev-ring`) — the green wash 16 %, the gold one 34 % so they differ

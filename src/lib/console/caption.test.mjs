@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { airSince, airFor, airInPlayer, titleParts, airAnnouncement, refusedNow, pillState, onAirDoc } from "./caption.js";
+import { airSince, airFor, airInPlayer, titleParts, airAnnouncement, refusedNow, pillState, onAirDoc, coverNow } from "./caption.js";
 import { applyOp, emptyState } from "../../../shared/live-state.mjs";
 import { shift } from "../../../electron/liveClock.cjs";
 
@@ -149,6 +149,19 @@ test("pillState: the Programa's pill says its state in a word (owner 2026-11-30,
     const clip = pillState({ doc: applyOp(emptyState(1), "media.show", { kind: "video", url: "keryx-media://a.mp4", title: "Clipe" }, 10), where: two });
     assert.deepEqual([clip.state, clip.word, clip.title, clip.inPlayer], ["air", "No ar", "", true], "the player names it (Rodada F1)");
     assert.equal(clip.said, "no ar · no player");
+});
+
+test("what the lists' row on air says while the church does not see it (coverNow)", () => {
+    const hino = applyOp(emptyState(1), "content.show", { kind: "lyrics", title: "Hino", slides: [{ text: "Um" }], index: 0 }, 10);
+    const hidden = applyOp(hino, "layers.hide", { layer: "content" }, 20);
+    const under = (doc, mode) => applyOp(doc, "screen.set", { mode }, 30);
+    assert.equal(coverNow(null), null);
+    assert.equal(coverNow(hino), null);
+    assert.equal(coverNow(hidden).word, "Texto oculto");
+    assert.equal(coverNow(under(hidden, "black")).word, "coberto · Tela preta", "the cover comes first");
+    assert.equal(coverNow(under(hino, "logo")).word, "coberto · Logo");
+    // A picture over it: the church sees that.
+    assert.equal(coverNow(applyOp(hidden, "media.show", { title: "Foto", kind: "image", url: "keryx-media://a.jpg" }, 40)), null);
 });
 
 // Camadas' eye closed on Texto principal (owner 2026-12-22, mark 7 = A): the

@@ -142,7 +142,7 @@ export const plannedTimes = (service, items, forecast) => plan(service, items, f
 // autoplay (the Setlist automática, Rodada N2): { on, pending, cancel,
 // endsAlone(item) } — the mark on the row on air, the countdown on the next
 // one, and each item's "Ao terminar" in its menu.
-export default function Rundown({ service, items, loaded = true, airItemId, airNow = true, prevItemId, onPrepare, onGo, onAddStage, onPlan, onSay, canReorder = true, autoplay = null, picking, setPicking, media = [], songs = [], askText = null, onOpenMedia = null, onEditMedia = null, onEditSong = null, coveredBy = "" }) {
+export default function Rundown({ service, items, loaded = true, airItemId, airNow = true, prevItemId, onPrepare, onGo, onAddStage, onPlan, onSay, canReorder = true, autoplay = null, picking, setPicking, media = [], songs = [], askText = null, onOpenMedia = null, onEditMedia = null, onEditSong = null, coverWord = "" }) {
     // A YouTube link the player refused (or the check found blocked) says so
     // on its row, with Baixar para a Mídia in its menu (owner 2026-10-27).
     const mediaById = useMemo(() => new Map((media || []).map((m) => [m.id, m])), [media]);
@@ -312,7 +312,7 @@ export default function Rundown({ service, items, loaded = true, airItemId, airN
                 const warn = itemWarn(it, linked);
                 // The versions of its playback (V3 = A): the tag only off the default, the choice in its menu.
                 const vers = itemTakes(it, { songs, media });
-                const under = warn || [last && "último", state === "is-air" && coveredBy ? `coberto · ${coveredBy}` : summary || typeLabel(it.type), it.id === prevItemId && "Na prévia", it.notes].filter(Boolean).join(" · ");
+                const under = warn || [last && "último", state === "is-air" && coverWord ? coverWord : summary || typeLabel(it.type), it.id === prevItemId && "Na prévia", it.notes].filter(Boolean).join(" · ");
                 return (
                     <Row
                         key={it.id}

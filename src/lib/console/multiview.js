@@ -6,6 +6,7 @@
 // shows, and how many show, is the operator's, saved with the layout
 // (layout.js: mvTiles keeps the WHOLE order, the first mvCount show). Pure.
 import { RAIL_VIEWS } from "../network/views.js";
+import { TEXT_HIDDEN } from "./caption.js";
 
 export const MV_PAGES = RAIL_VIEWS.map((v) => v.key);
 export const MV_COUNT = 4; // the default of MV_COUNTS
@@ -46,12 +47,12 @@ export function pickTile(tiles, index, page) {
 // (the quadrant still shows what that output would show). In the modo treino
 // the quadrant draws the practice, which no screen shows (DEZ-300). A screen
 // behind the notice of a browser too old (`old` 2) shows nothing of it.
-export function tileStatus(page, rows = [], training = false) {
+export function tileStatus(page, rows = [], training = false, hidden = false) {
     const mine = rows.filter((r) => (r.local ? r.key : r.screen) === page && r.state !== "unused");
     const showing = mine.filter((r) => r.old !== 2 && (r.state === "connected" || r.state === "reconnecting")).length;
     const problems = mine.filter((r) => r.problem).length;
     if (problems) return { text: problems === 1 ? "1 com problema" : `${problems} com problema`, state: "warn" };
-    if (showing) return { text: training ? "treino" : showing === 1 ? "em 1 tela" : `em ${showing} telas`, state: "" };
+    if (showing) return { text: training ? "treino" : hidden ? TEXT_HIDDEN : showing === 1 ? "em 1 tela" : `em ${showing} telas`, state: "" };
     return { text: "sem tela aberta", state: "idle" };
 }
 
