@@ -74,7 +74,6 @@ test("Gravar goes on from the gold: a line or a repetition of a slide already ma
     assert.equal(recFromHelp({ step: 2 }), `Toca e, a cada Espaço, marca o começo de duas linhas e pula para as próximas${over}`);
     assert.equal(recFromHelp({ step: 1, again: 0 }), `Toca e, a cada Espaço, marca o começo de uma vez e pula para a próxima${over}`);
     assert.equal(recFromHelp({ repeats: true }), recFromHelp({ again: 0 }), "after a slide that repeats comes its 2nd time");
-    assert.equal(recFromHelp({ step: 1, repeats: true }), recFromHelp({ step: 1 }));
     assert.equal(recFromHelp({ after: true }), "Toca, e o Espaço tira a letra, o som continua");
     assert.equal(recFromHelp({ after: true, live: true }), "Toca, e o Espaço tira a letra");
 });

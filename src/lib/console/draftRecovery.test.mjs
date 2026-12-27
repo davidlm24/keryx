@@ -134,7 +134,7 @@ test("draftStep: a result waiting to be used keeps the draft there was (DEZ-127)
 test("Marcar os tempos: only what its own draft holds counts as changed there", () => {
     const words = { dirty: true }; // the Editor de música: it keeps a draft of its own
     const file = { dirty: true, infoDraft: { title: "Outro nome" } }; // Editar vídeo: kept in this one
-    // The song's words just recovered never shut the marks' own draft out, nor write an empty one over it.
+    // The song's words just recovered never shut the marks' own draft out, nor write a newer one with no marks.
     assert.equal(draftTouched(false, words), false);
     assert.equal(draftStep({ dirty: draftTouched(false, words) }), "clear");
     assert.equal(draftTouched(true, words), true);

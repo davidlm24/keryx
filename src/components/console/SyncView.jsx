@@ -856,13 +856,13 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
     const fromComputer = async (file) => { try { const row = await mediaFromComputer(file); if (row) chooseMedia(row); } catch (err) { say?.(err?.message || "Não foi possível enviar o arquivo."); } };
     const spread = async () => {
         if (!duration) return;
-        // One for each time a slide is sung (shareOut).
-        const count = total + (countsAgain ? draft.slice(0, counted.length).reduce((sum, s) => sum + s.again.length, 0) : 0);
-        if (markedNow && !(await ask({ title: "Distribuir os slides?", text: `${marksGive(markedNow, innerNames(draft, step))} a ${count} marcas espalhadas por ${fmtTime(duration).slice(0, -3)}. Desfazer volta atrás.`, ok: "Distribuir" }))) return;
         // Up to the Fim when there is one (owner 2026-11-12, F4).
         // From the Início, when there is one (2026-11-28).
         // Up to where the lyrics leave, which stays (owner 2026-12-26).
         const until = Math.min(isMark(end) ? end : duration, isMark(afterAt) ? afterAt : Infinity);
+        // One for each time a slide is sung (shareOut).
+        const count = total + (countsAgain ? draft.slice(0, counted.length).reduce((sum, s) => sum + s.again.length, 0) : 0);
+        if (markedNow && !(await ask({ title: "Distribuir os slides?", text: `${marksGive(markedNow, innerNames(draft, step))} a ${count} marcas espalhadas por ${fmtTime(Math.max(0, until - zero)).slice(0, -3)}. Desfazer volta atrás.`, ok: "Distribuir" }))) return;
         // A slide that repeats gets a share for each time (owner 2026-12-26).
         changeTo(byLine ? shareOut(draft, counted.length, until, { from: zero, after: isMark(afterAt) ? afterAt : null, repeats: countsAgain }) : spreadStarts(draft, distribute(n, until, zero)));
         marksAreHere();
@@ -1674,7 +1674,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
         <div className="sync-strip">
             <Btn small kind={markedNow || rec !== null ? "outline" : "brand"} onClick={openFindMenu} aria-haspopup="menu" title="Marcas prontas: da internet (LRCLIB) ou de outra gravação da Mídia">Buscar marcas ▾</Btn>
             {rec === null
-                ? <Btn small kind="outline" onClick={startRecording} title={recFromHelp({ after: onAfter, live, again: goldFrom.again, step, repeats: countsAgain && timesOf(chosenK) > 1 })}>{recFromWords(byLine ? chosenK : Math.min(sel, n - 1), { after: onAfter, ...goldFrom })}</Btn>
+                ? <Btn small kind="outline" onClick={startRecording} title={recFromHelp({ after: onAfter, live, again: goldFrom.again, step, repeats: countsAgain && timesOf(chosenK) > 1 && goldStops.length < 2 })}>{recFromWords(byLine ? chosenK : Math.min(sel, n - 1), { after: onAfter, ...goldFrom })}</Btn>
                 : <Btn small kind="brand" onClick={stopRecording} title="Parar de gravar · Esc">{recWords(byLine ? goldRow : rec, { after: onAfter, again: repNow, count: timesOf(goldRow), row: rowNow, rows: draft[goldRow]?.lines.length })}</Btn>}
             {byLine && <Btn small kind="outline" disabled={Boolean(blankWhy)} onClick={blankHere} title={blankWhy || "A letra sai das telas aqui: fica só o fundo, e o som continua"}>{follow === "time" ? `Slide em branco depois do ${chosenK + 1}` : "Slide em branco aqui"}</Btn>}
             <span className="kx-meta sync-count" role="status" title={markedNow > 0 && markedNow < total && follow === "marks" ? "Os demais entram por estimativa" : undefined}>{markedWords(markedNow, total, lineCount)}</span>

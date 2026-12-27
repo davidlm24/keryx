@@ -80,11 +80,12 @@ export const recHelp = ({ after = false, live = false, again = null, row = 0 } =
 
 // Gravar goes on from the gold: from the line (`row`) or the repetition (`again`) of
 // its slide, or from the slide's entry while that has no time (nothing in it can
-// have one before). The button says where, in the words of the recording.
+// have one before). The button says where, in the words of the recording. `repeats`:
+// after the slide itself comes its 2nd time (no line of its own to mark between).
 export const recFrom = (slide, { again = null, row = 0 } = {}) => (isMark(slide?.at) ? { again, row } : { again: null, row: 0 });
 export const recFromWords = (k, { after = false, again = null, row = 0 } = {}) => (after ? "Gravar onde a letra sai" : `Gravar a partir do slide ${k + 1}${again !== null ? ` · vez ${again + 2}` : row ? ` · linha ${row + 1}` : ""}`);
 export const recFromHelp = ({ after = false, live = false, again = null, step = 0, repeats = false } = {}) => (after ? `Toca, e o Espaço tira a letra${live ? "" : ", o som continua"}`
-    : `Toca e, a cada Espaço, marca o começo de ${again !== null || (repeats && !step) ? "uma vez e pula para a próxima" : step === 1 ? "uma linha e pula para a próxima" : step ? "duas linhas e pula para as próximas" : "um slide e pula para o próximo"} · as marcas por onde a gravação passa dão lugar às novas`);
+    : `Toca e, a cada Espaço, marca o começo de ${again !== null || repeats ? "uma vez e pula para a próxima" : step === 1 ? "uma linha e pula para a próxima" : step ? "duas linhas e pula para as próximas" : "um slide e pula para o próximo"} · as marcas por onde a gravação passa dão lugar às novas`);
 
 // The band once the recording reached its end or the lyrics got a time to
 // leave (`at`). A Fim (`end`) marked to take the lyrics off, as it was the only

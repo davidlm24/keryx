@@ -58,7 +58,7 @@ export const draftStep = ({ dirty, hold = false }) => (hold ? "keep" : dirty ? "
 // host's own changes count only when they are kept in this draft (Editar vídeo's
 // `infoDraft`). The Editor de música keeps the song's words in a draft of its own:
 // counting them shut the marks' draft out as soon as the words were recovered, and
-// wrote one with no marks over it.
+// wrote a newer one with no marks, which hid it.
 export const draftTouched = (dirty, host) => dirty || Boolean(host?.dirty && host.infoDraft);
 
 // Keeping them: every key typed wrote the whole song to localStorage, on the
