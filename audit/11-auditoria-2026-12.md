@@ -156,3 +156,28 @@ Do registro antigo havia 83 linhas abertas. Só duas estavam resolvidas por inte
 - Um som começado por cima de um aviso que já tem música toca junto com ele.
 - Com o relógio no ar, o Palco mostra a hora duas vezes.
 - Configurações › Bíblia e músicas ainda tem a etiqueta "da igreja", embora a versão da Bíblia agora seja de cada computador.
+
+## 9. As respostas do dono (27/12)
+
+**Os 14 pontos que as seções 7 e 8 deixaram em aberto têm resposta.** Falta só saber se a função `relato` já foi publicada de novo no Supabase.
+
+**Construídos, no mesmo PR desta seção:**
+
+- O Aviso rápido aparece por cima do Logo; a Tela preta continua escondendo (DEZ-390).
+- O texto escondido em Camadas aparece como "Texto oculto", em cinza, na Setlist, nos Slides, em No ar, em Saídas e no Multiview. O Palco continua com a letra.
+- O botão da pílula diz "Aviso rápido · nenhuma tela" quando nenhuma tela pública o mostra (DEZ-298).
+- Com o Relógio no ar, o Palco mostra a hora uma vez só.
+- Depois do Esc, o rodapé dos Slides diz "Marcar anterior" e "Marcar próximo" (UX-020).
+- Bíblia e músicas tem uma etiqueta por grupo.
+- A Sequência de um aviso mostra "Copiando o arquivo…" (DEZ-164).
+
+**Decididos, ainda por construir:**
+
+- Um som começado por cima de um aviso com música tira a música do aviso; o aviso fica na tela, e Tocar junto continua valendo.
+- O Timer de discussão da Escola toca o sino no fim, só ele (DEZ-350).
+- Renomear uma categoria para o nome de outra pergunta e junta as duas (DEZ-445).
+- Um fundo em uso não pode ser excluído, e o KERYX diz o que o usa. Troca a regra do #556 (DEZ-380).
+- Quem entra na Escala sem função fica só com o nome; um "Equipe" já salvo fica.
+- A presença é guardada uma a uma, numa tabela nova que sincroniza, com plano próprio (DEZ-336).
+
+**Sem código:** abaixo de 1400 px, Ferramentas começa na bandeja e abre pelo Ver (UX-007).
