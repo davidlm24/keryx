@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { airKind, leavesOut, leftOutNow, outputsLeavingAir, ruleDrops, pagesOfAir, outputsLeavingAlert, alertLeftWords, alertTeller } from "./airScreens.js";
+import { airKind, leavesOut, leftOutNow, outputsLeavingAir, ruleDrops, pagesOfAir, outputsLeavingAlert, alertNowhere, alertLeftWords, alertTeller } from "./airScreens.js";
 import { outputHealth, remember } from "./outputs.js";
 import { pillState } from "./caption.js";
 import { alertCovered } from "./airActions.js";
@@ -212,6 +212,21 @@ test("an aviso under Tela preta is one toast, which names them too (DEZ-298, DEZ
 test("a TV still on the network's start page shows nothing of the air", () => {
     const h = healthOf(run([song]), [PROJ], [], [{ ip: "192.168.0.7", screen: "" }]);
     assert.deepEqual([h.connected, h.onAir.short, h.rows[1].shows], [2, "1 tela", "página inicial"]);
+});
+
+test("an Aviso rápido no screen of the church shows (DEZ-298, owner 2026-12-27)", () => {
+    const alert = ["alert.show", { message: "Carro com o farol aceso" }];
+    const off = (page) => ({ screen_path: page, content_rule: { kinds: RULE_KIND_IDS, top: { alert: false, logo: true }, empty: "wall" } });
+    const at = (outputs, rows = [], clients = [], ops = [song, alert]) => alertNowhere(run(ops), rows, healthOf(run(ops), outputs, rows, clients).rows);
+    assert.equal(at([PROJ, PALCO]), false);
+    assert.equal(at([PROJ, PALCO], [off("/Projection")]), true, "the Palco is the musicians': the church reads it nowhere");
+    assert.equal(at([PROJ, LETRAS], [off("/Projection")]), false, "one of the church's still shows it");
+    assert.equal(at([PALCO]), true, "none open");
+    assert.equal(at([local("/Projection", "Projeção", false)]), true);
+    const tv = { ip: "192.168.0.9", screen: "/Projection", label: "TV" };
+    assert.equal(at([], [], [tv]), false, "a TV on the network counts");
+    assert.equal(at([], [], [{ ...tv, old: 2 }]), true);
+    assert.equal(at([], [], [], [song]), false, "no aviso, nothing to say");
 });
 
 test("the open screens whose rule leaves the Aviso rápido out are named (DEZ-298)", () => {

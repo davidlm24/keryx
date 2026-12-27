@@ -76,7 +76,7 @@ const wordBtn = ({ className = "", ...props }, icon, word) => <button type="butt
 // console.css): first "2 telas" goes, then every button but Multiview goes
 // into a "…" that opens the Programa's menu (`onMore`, the same as its right
 // click), never beside the buttons it holds.
-export function ProgramaPill({ c, projectorDown, where, alertLeft = "", camadas, histOpen, onHist, multiviewOn, onMultiview, onMore, onEnd }) {
+export function ProgramaPill({ c, projectorDown, where, alertLeft = "", alertUnseen = false, camadas, histOpen, onHist, multiviewOn, onMultiview, onMore, onEnd }) {
     const { cur, locked, training } = c;
     // An output that leaves the item out (where.filtered), one failing or none
     // open: amber, the count says how many show it (owner 2026-10-27, P2 = A).
@@ -99,8 +99,9 @@ export function ProgramaPill({ c, projectorDown, where, alertLeft = "", camadas,
                 leave it, so it stays in sight here, and a click takes it off
                 (it works locked). Never folded into the "…". Its tooltip says when
                 Tela preta covers it (alertCovered) and names the open
-                screens that leave it out by their rule (`alertLeft`). */}
-            {cur?.alert && <button type="button" className="kx-t pp-alert" title={`Aviso rápido no ar: “${cur.alert.message}”${alertCovered(cur) ? ` · aparece ${alertCovered(cur).when}` : ""} · clique para tirar${alertLeft ? `\n${alertLeft}` : ""}`} aria-label="Tirar o Aviso rápido" onClick={() => c.callOp("alert.clear").catch(() => {})}>Aviso rápido<Icon name="x" size={12} /></button>}
+                screens that leave it out by their rule (`alertLeft`); with no screen of the
+                church showing it (`alertUnseen`) the button says so (DEZ-298). */}
+            {cur?.alert && <button type="button" className={`kx-t pp-alert ${alertUnseen ? "is-unseen" : ""}`} title={`Aviso rápido no ar: “${cur.alert.message}”${alertCovered(cur) ? ` · aparece ${alertCovered(cur).when}` : ""} · clique para tirar${alertLeft ? `\n${alertLeft}` : ""}`} aria-label={`Tirar o Aviso rápido${alertUnseen ? " · nenhuma tela mostra" : ""}`} onClick={() => c.callOp("alert.clear").catch(() => {})}>Aviso rápido{alertUnseen && <span className="pp-unseen">&nbsp;· nenhuma tela</span>}<Icon name="x" size={12} /></button>}
             {st.saysWhere && <span className={`kx-meta prog-where ${where.warn ? "kx-warn" : ""}`} title={where.why?.length ? [`O Programa está ${where.text} agora`, ...where.why, "Mude em Saídas › Recebe"].join("\n") : `O Programa está ${where.text} agora · detalhes em Saídas`}>{where.short}</span>}
             <span className="pp-sep kx-pill-sep pp-full" aria-hidden="true" />
             <span className="pp-btns kx-pill-btns pp-full">

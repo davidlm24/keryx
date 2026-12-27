@@ -335,6 +335,13 @@
 @container prog-screen (min-width: 580px) and (max-width: 600px) { .console .prog-pill:has(.pp-seq):has(.pp-camadas) .kx-btn.pp-wbtn { width: var(--control-sm); padding: 0; } .console .prog-pill:has(.pp-seq):has(.pp-camadas) .kx-btn.pp-wbtn .pp-w { display: none; } }
 @container prog-screen (max-width: 700px) { .console .prog-pill:has(.pp-seq + .pp-alert) :is(.pp-title, .pp-w) { display: none; } .console .prog-pill:has(.pp-seq + .pp-alert) .kx-btn.pp-wbtn { width: var(--control-sm); padding: 0; } }
 @container prog-screen (max-width: 560px) { .console .prog-pill:has(.pp-seq + .pp-alert) .pp-full { display: none; } .console .prog-pill:has(.pp-seq + .pp-alert) .pp-more { display: inline-flex; } }
+/* "Aviso rápido · nenhuma tela" (no screen of the church shows it; owner
+   2026-12-27) is 75 px longer: the buttons' words, the count of screens and
+   the fold give way sooner, and on the smallest screens the tooltip says it. */
+@container prog-screen (min-width: 580px) and (max-width: 850px) { .console .prog-pill:has(.is-unseen) .kx-btn.pp-camadas { width: var(--control-sm); padding: 0; } .console .prog-pill:has(.is-unseen) .kx-btn.pp-camadas .pp-w, .console .prog-pill:has(.is-unseen) .prog-where { display: none; } }
+@container prog-screen (min-width: 580px) and (max-width: 760px) { .console .prog-pill:has(.is-unseen) .kx-btn.pp-wbtn { width: var(--control-sm); padding: 0; } .console .prog-pill:has(.is-unseen) .kx-btn.pp-wbtn .pp-w { display: none; } }
+@container prog-screen (max-width: 610px) { .console .prog-pill:has(.is-unseen) .pp-full { display: none; } .console .prog-pill:has(.is-unseen) .pp-more { display: inline-flex; } }
+@container prog-screen (max-width: 445px) { .console .prog-pill .pp-unseen { display: none; } }
 /* Over the Multiview the pill sits on the fourth screen: folded, title and
    all, so that screen's own label stays readable. */
 .console .mx .prog-pill :is(.pp-full, .pp-title, .prog-where) { display: none; }

@@ -133,6 +133,14 @@ export function outputsLeavingAlert(live, rows = [], open = []) {
         return draws && !ruleOf(pref, page).top.alert ? [{ page, name: outputLook(page, row).name }] : [];
     });
 }
+// Whether no screen of the church shows it now: none open, or every open one
+// leaves it out by its rule. The button on the Programa says it while the aviso
+// is on, for the console's line goes after a few seconds (owner 2026-12-27).
+export function alertNowhere(live, rows = [], open = []) {
+    if (!live?.alert) return false;
+    const left = new Set(outputsLeavingAlert(live, rows, open).map((o) => o.page));
+    return !open.some((r) => r.state === "connected" && r.old !== 2 && PREF_OUTPUTS.includes(r.local ? r.key : r.screen) && !left.has(r.local ? r.key : r.screen));
+}
 export function alertLeftWords(outs) {
     const names = outs.map((o) => o.name);
     if (!names.length) return "";

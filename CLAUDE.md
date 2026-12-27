@@ -1907,7 +1907,9 @@ the warnings stay). **Menus
   characters) in a popover (`qa-pop`), and while one is on air the
   Programa's pill has an amber "Aviso rápido ×" (`pp-alert`, A5 = A) that
   takes it off (Esc and Limpar leave it; over the Logo it shows, owner
-  2026-12-27; under Tela preta its toast says it waits, `alertCovered`). What is written in that panel's
+  2026-12-27; under Tela preta its toast says it waits, `alertCovered`;
+  with no screen of the church showing it the button reads "Aviso rápido · nenhuma
+  tela", `alertNowhere`). What is written in that panel's
   fields and not sent outlives its tab (`useDraft`, this window's memory). Novo
   aviso started from the Setlist's + or the planner opens the editor with
   `addTo` ("setlist" or `{ serviceId }`): once saved the aviso becomes an

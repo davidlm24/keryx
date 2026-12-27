@@ -136,7 +136,7 @@ import { loadLayout, saveLayout, DEFAULT_LAYOUT, MODULES as VER_LIST, BIBLE_MODU
 import { MODULES as DOCK_MODULES, fromArrangement, fromBibleArrangement, defaultDock, normalizeDock, fitDock, goneModules, onAirHeight, moveModules, hideModule, returnModule, idlePlayerIn, bibleStepped, BIBLE_STEP_MODULES, isPinned, trayFlags, applyTrayFlags, canTray, leaves, pathOf , moveBand, dockMode, setDockMode, dockLocked, setDockLock, withLockOf, nodeAt, isSplit, setSplitWeights, presetsForSplit, weightsLabel, parseWeights, bibleLocks, bibleBooksRoom } from "@/lib/console/dock";
 import { pickTile, MV_COUNTS } from "@/lib/console/multiview";
 import { ruleWithKind } from "@/lib/outputPrefs";
-import { outputsLeavingAir, pagesOfAir, outputsLeavingAlert, alertLeftWords, alertTeller } from "@/lib/console/airScreens";
+import { outputsLeavingAir, pagesOfAir, outputsLeavingAlert, alertNowhere, alertLeftWords, alertTeller } from "@/lib/console/airScreens";
 import useOutputRules from "@/components/console/useOutputRules";
 import { useRailViews } from "@/hooks/useOutputPref";
 import { useLayoutRows } from "@/hooks/useLayout";
@@ -949,6 +949,7 @@ export default function Console() {
     // when one goes on air, from wherever it was sent (once: alertTeller), and
     // on its chip.
     const alertLeft = useMemo(() => alertLeftWords(outputsLeavingAlert(realAir, outputRules.rows, health.rows)), [realAir, outputRules.rows, health.rows]);
+    const alertUnseen = useMemo(() => alertNowhere(realAir, outputRules.rows, health.rows), [realAir, outputRules.rows, health.rows]);
     const [tellAlert] = useState(alertTeller);
     const alertAt = realAir?.alert?.since || 0;
     useEffect(() => {
@@ -1818,7 +1819,7 @@ export default function Console() {
     // Camadas' Fundo pencil (Rodada B 2026-10-14); with Camadas in the tray
     // the pill's Camadas button opens the drawer that keeps it a click away.
     const programaPill = (
-        <ProgramaPill c={c} projectorDown={projectorDown} where={health.onAir} alertLeft={c.training ? "" : alertLeft}
+        <ProgramaPill c={c} projectorDown={projectorDown} where={health.onAir} alertLeft={c.training ? "" : alertLeft} alertUnseen={!c.training && alertUnseen}
             camadas={camadasOn ? null : { open: drawer, onToggle: () => setDrawer((d) => !d) }}
             histOpen={open === "hist"} onHist={() => setOpen(open === "hist" ? null : "hist")}
             multiviewOn={Boolean(layout.multiview)} onMultiview={toggleMultiview} onMore={progMenu} onEnd={() => setOpen("encerrar")} />
