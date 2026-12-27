@@ -4174,9 +4174,9 @@ editor's 2/4 linhas, the count becomes "// estrofe 5x", said in the toast (`turn
 **Estilo** (owner 2026-12-26, request 4; `slideLines.js`, tested; `KaraokePreview.jsx`): under Avanço,
 Slides | Karaokê and, in Karaokê, **Por vez** 1 linha | 2 linhas | Estrofe (`Song.karaoke`; what the screens
 draw is **Karaokê** above). Still one row per slide; with 1 or 2 linhas each line, or pair by its first one, has
-its small time inside that row ("≈" = the screens' own estimate, `draftContent`), the gold line the field, − +,
+its small time inside that row ("≈" = the screens' own estimate, `draftContent`; saved, the song takes its file's length), the gold line the field, − +,
 Aqui and ×, a time out of its place refused with the reason; on the lane a thin stroke with no flag, none for an
-estimate; the strip says "14/15 slides · 34/56 linhas". Espaço marks the slide, its other lines, its repetitions
+estimate; a click on a line goes to its second, the "≈" too; the strip says "14/15 slides · 34/56 linhas". Espaço marks the slide, its other lines, its repetitions
 (whose lines are not marked again), then the next slide ("Gravando · slide 8 · linha 2 de 4"; ↓ skips to it),
 never to a cut. In Slides, in Estrofe and Por tempo none of it shows and the times stay kept. One small sentence,
 only when needed (`styleNote`). The picture draws the DRAFT with the screens' component (its `clock` prop: the

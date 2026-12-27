@@ -391,8 +391,9 @@ export const timedLength = (slides, each) => round((slides || []).reduce((t, s) 
 // first marked one count from it, not from the file's 0.
 // The slides with no words at the end have no share: with no mark they never
 // come by themselves, so the last words stay to the end of the sound (owner
-// 2026-12-26, "Depois da letra").
-export function followStarts(slides, { each = null, length = null, from = 0 } = {}) {
+// 2026-12-26, "Depois da letra"). `lasts`: in Karaokê, each slide's last line
+// marked (lastLines, karaokeStage.js); the slides with no mark wait for it.
+export function followStarts(slides, { each = null, length = null, from = 0, lasts = null } = {}) {
     const list = slides || [];
     if (each > 0) {
         let t = 0;
@@ -405,7 +406,8 @@ export function followStarts(slides, { each = null, length = null, from = 0 } = 
         // A slide that repeats (`again`, repeatTimes.js) leaves after its last
         // time: the ones with no mark share what comes after it, one more at its
         // pace each when the length is before it (another recording's).
-        const [last, before = t0] = [...(list[from]?.again || [])].reverse();
+        let [last, before = t0] = [...(list[from]?.again || [])].reverse();
+        if (lasts?.[from] > (last ?? t0)) [last, before] = [lasts[from], t0];
         if (last > t0) { t1 = t1 > last ? t1 : last + (last - before) * (to - from); t0 = last; }
         for (let k = from + 1; k < to; k++) out[k] = round(t0 + ((t1 - t0) * (k - from)) / (to - from));
     };
@@ -428,9 +430,9 @@ export function followStarts(slides, { each = null, length = null, from = 0 } = 
 }
 
 // The slides a song sends with its follow: every slide's start filled in.
-export function withFollowStarts(slides, follow, from = 0) {
+export function withFollowStarts(slides, follow, from = 0, lasts = null) {
     if (!follow) return slides;
-    const at = followStarts(slides, { each: follow.source === "time" ? follow.each : null, length: follow.length, from });
+    const at = followStarts(slides, { each: follow.source === "time" ? follow.each : null, length: follow.length, from, lasts });
     return slides.map((s, i) => (isMark(at[i]) ? { ...s, start: at[i] } : s));
 }
 

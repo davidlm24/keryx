@@ -205,6 +205,8 @@ export function marksPatch(song, lineStarts, extra = null, { total = null, byLin
     if (lyrics !== before) patch.lyrics = lyrics;
     if (lines !== linesWas) patch.lines_per_slide = lines;
     for (const k of OWN) if (k in x && x[k] !== undefined) patch[k] = x[k];
+    // In Karaokê the file's length goes too (SyncView): the last slide's lines share it.
+    if (x.duration > 0) patch.duration = x.duration;
     // The times of repetitions with no slide at theirs go (owner 2026-12-26).
     const repeats = listOf(patch.repeat_starts ?? song?.repeat_starts);
     if (repeats.length) patch.repeat_starts = repeats.filter((r) => slides.some((s) => sameTime(s.start, r?.of)));

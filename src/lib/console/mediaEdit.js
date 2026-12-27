@@ -147,7 +147,7 @@ export async function mediaChanges({ row, info = {}, cut = {}, marks = [], extra
         const patch = {
             ...(cut.marksDirty ? marksPatch(fresh, at.marks, at.extra, { total: row.duration || null, byLine: at.byLine }) : {}),
             ...cutPatch(fresh, over.cut),
-            ...(links ? { audio_url: now.includes(row.file_url) ? row.file_url : file.file_url } : {}),
+            ...(links ? { audio_url: now.includes(row.file_url) ? row.file_url : file.file_url, ...(own.duration > 0 ? { duration: own.duration } : {}) } : {}),
         };
         if (Object.keys(patch).length) changes.push({ entity: "Song", id: fresh.id, stamp: fresh.updated_date, patch });
     }

@@ -5,3 +5,5 @@
 - **A imagem da página já mostra o Karaokê** enquanto o playback toca, antes de salvar.
 - **Passando à mão**, a seta vai ao próximo slide e a estrofe inteira acende.
 - **O Palco continua com a estrofe inteira**, e o vídeo exportado com a letra sai slide a slide.
+
+![Na projeção, a linha cantada acesa e as outras apagadas em volta](img/karaoke-projecao.jpg)

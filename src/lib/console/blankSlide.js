@@ -7,7 +7,8 @@
 // Fim is another thing: where the SOUND ends. What the page may do and what
 // it says, pure (blankSlide.test.mjs); the page is SyncView.jsx.
 import { fmtTime, indexAt } from "./lyricSync.js";
-import { isBlank, againTimes } from "./slideDraft.js";
+import { isBlank, againTimes, lineTimes } from "./slideDraft.js";
+import { lineStops } from "./slideLines.js";
 
 const isMark = (v) => Number.isFinite(v);
 const secs = (v) => fmtTime(v).slice(0, -3);
@@ -17,7 +18,7 @@ export const PARTS = ["Instrumental", "Ministração", "Solo", "Interlúdio"];
 // Nobody takes the words off within this of their coming in: the key pressed twice.
 export const JUST_IN = 0.5;
 
-const early = (k) => `O slide ${k + 1} acabou de entrar: toque até onde a letra deve sair e aperte de novo.`;
+const early = (k, row = 0) => `${row ? `A ${row + 1}ª linha do slide ${k + 1}` : `O slide ${k + 1}`} acabou de entrar: toque até onde a letra deve sair e aperte de novo.`;
 export const BLANK_HERE = "Aqui já está em branco.";
 const MARK_FIRST = "Marque um slide antes.";
 
@@ -37,16 +38,22 @@ export function blankAt(draft, t, { intro = "" } = {}) {
 
 // The lyrics leaving at `t` for good (Espaço after the last slide, Aqui on
 // Depois da letra): "" when they can, else why not. `after`: that row's slide (-1: none yet).
-export function leaveWhy(draft, t, after = -1) {
+// `step`: in Karaokê, how many lines light together (lineStep): the last one marked counts too.
+export function leaveWhy(draft, t, after = -1, step = 0) {
     const ats = draft.map((s, i) => (i === after ? null : s.at));
     const last = ats.findLastIndex(isMark);
     if (last < 0) return MARK_FIRST;
     if (t < ats[last]) return `O slide ${last + 1} entra em ${secs(ats[last])}: toque até onde a letra deve sair.`;
     // Still being repeated then: the last time it is sung with a mark. (The row's own time does not hide one.)
-    const again = againTimes(after < 0 ? draft : draft.map((s, i) => (i === after ? { ...s, at: null } : s)))[last];
+    const open = after < 0 ? draft : draft.map((s, i) => (i === after ? { ...s, at: null } : s));
+    const again = againTimes(open)[last];
     const i = again.findLastIndex(isMark);
     if (i >= 0 && t < again[i]) return `A ${i + 2}ª vez do slide ${last + 1} entra em ${secs(again[i])}: toque até onde a letra deve sair.`;
-    return t - ats[last] < JUST_IN ? early(last) : "";
+    const first = open.slice(0, last).reduce((n, s) => n + s.lines.length, 0);
+    const lines = lineTimes(open).slice(first, first + open[last].lines.length);
+    const row = step ? lineStops(open[last], step).findLast((r) => isMark(lines[r])) : 0;
+    if (t < lines[row]) return `A ${row + 1}ª linha do slide ${last + 1} entra em ${secs(lines[row])}: toque até onde a letra deve sair.`;
+    return t - lines[row] < JUST_IN ? early(last, row) : "";
 }
 
 // The stretches with no lyrics, hatched on the timeline: each marked slide with no
