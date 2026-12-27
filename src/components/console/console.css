@@ -3044,8 +3044,12 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 .console .sync .sync-mk.is-blank > .sync-mk-n { background: var(--bg-1); color: var(--fg-1); box-shadow: inset 0 0 0 1.5px var(--fg-2); }
 .console .sync .sync-mk.is-blank.is-sel > .sync-mk-n { box-shadow: inset 0 0 0 1.5px var(--fg-1); }
 .console .sync .sync-mk.is-blank.is-air > .sync-mk-n { box-shadow: inset 0 0 0 1.5px var(--air); }
-/* Line by line (2026-11-10): a line that is not a slide's start is a thin tick; the slide starts keep their numbered marker. */
-.console .sync .sync-mk.is-line { top: 40px; bottom: 28px; background: var(--line-strong); }
+/* Karaokê with 1 or 2 lines at a time (owner 2026-12-26): a line inside a slide is a thin stroke, no flag, less than a ring. */
+.console .sync .sync-mk.is-line { top: 40px; bottom: 22px; width: 1px; margin-left: 0; background: var(--fg-2); box-shadow: 0 0 0 1px var(--bg-1); }
+.console .sync .sync-mk.is-line.is-sel { width: 2px; background: var(--fg-1); }
+.console .sync .sync-mk.is-line.is-air { background: var(--air); }
+.console .sync .sync-mk.is-line.is-sug { background: transparent; border-left-width: 1px; box-shadow: none; }
+.console .sync .sync-mk.is-line::after { left: -4px; right: -4px; }
 /* The Fim (2026-11-12): a red flag with its time. */
 .console .sync .sync-mk.is-end { background: var(--danger); font-size: var(--fs-meta); }
 .console .sync .sync-mk.is-end > .sync-mk-n { background: var(--danger); color: var(--fg-1); font-weight: 700; }
@@ -3190,6 +3194,28 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 .console .sync .sync-chip-acts { display: inline-flex; align-items: center; padding-right: 3px; }
 .console .sync .sync-chip-acts > * { height: 20px; border-radius: 10px; }
 .console .sync .sync-again-note { flex: 1 1 100%; font-size: var(--fs-meta); color: var(--fg-2); }
+/* Karaokê (owner 2026-12-26, request 4): the slide keeps its one row, each line or pair in it with its small time;
+   gold and green are the line's, the row round them stays grey. The picture is the screens' own component. */
+.console .sync .sync-row.has-lines { padding-block: var(--space-1); }
+.console .sync .sync-row.has-lines > .sync-slide { flex: none; }
+.console .sync .sync-row.has-air > .sync-slide > .n { color: var(--live-fg); font-weight: 600; }
+.console .sync .sync-lns { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.console .sync .sync-lns > .sync-lab { font-weight: 500; color: var(--fg-3); }
+.console .sync .sync-ln { display: flex; align-items: center; gap: var(--space-2); min-height: 20px; margin-left: calc(-1 * var(--space-1)); padding-left: var(--space-1); border-radius: var(--radius-control); }
+.console .sync .sync-ln > .sync-txt { align-self: stretch; justify-content: center; text-align: left; border-radius: var(--radius-control); color: var(--fg-2); }
+.console .sync .sync-ln > .sync-lines > span { overflow: hidden; text-overflow: ellipsis; color: inherit; }
+.console .sync .sync-ln:hover > .sync-txt, .console .sync .sync-ln:is(.is-air, .is-prev) > .sync-txt { color: var(--fg-1); }
+.console .sync .sync-ln.is-air { background: var(--live-bg); }
+.console .sync .sync-ln.is-prev { min-height: 26px; background: var(--prev-bg); }
+.console .sync .sync-ln.is-air.is-prev { box-shadow: var(--live-ring); }
+.kx.console .sync .sync-ln.is-prev > .sync-txt:focus-visible { outline-color: var(--fg-1); }
+.console .sync .sync-lnt { flex: none; padding-right: 6px; font-size: var(--fs-ui); font-variant-numeric: tabular-nums; color: var(--fg-2); }
+.console .sync .sync-lnt[title] { color: var(--fg-3); }
+.console .sync .sync-lnt.is-sug { color: var(--prev-fg); }
+.console .sync .sync-ln.is-air > .sync-lnt { color: var(--fg-1); }
+.console .sync .sync-says { line-height: 1.4; }
+.console .sync .sync-kara { position: absolute; inset: 0; margin: auto; z-index: var(--z-screen); width: min(100cqw, max(270px, 177.78cqh)); height: min(100cqh, 56.25cqw); container-type: inline-size; background: transparent; pointer-events: none; }
+.console .sync .sync-stage.is-side-by-side > .sync-kara { left: 50%; width: 50cqw; height: min(100cqh, 28.13cqw); }
 .console .confirm-dialog .kx-num { background: var(--bg-3); }
 .console .sync .sync-again-l { position: absolute; top: 43.5px; height: 1px; background: var(--fg-3); }
 .console .sync .sync-ring { position: absolute; top: 34px; height: 20px; min-width: 20px; padding: 0 3px; box-sizing: border-box; transform: translateX(-50%); display: grid; place-items: center; border-radius: 10px; background: var(--bg-1); box-shadow: inset 0 0 0 1px var(--fg-3); color: var(--fg-1); font-size: var(--fs-meta); font-weight: 600; font-variant-numeric: tabular-nums; cursor: ew-resize; z-index: var(--z-screen); }
@@ -3226,7 +3252,7 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 .console .sync .sync-cuttick { position: absolute; bottom: 0; width: 0; height: 0; margin-left: -5px; border-left: 5px solid transparent; border-right: 5px solid transparent; border-bottom: 7px solid var(--fg-2); pointer-events: none; }
 .console .sync .sync-cutl { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1px dotted color-mix(in srgb, var(--fg-3) 70%, transparent); }
 .console .sync .sync-cuts-n { white-space: nowrap; font-variant-numeric: tabular-nums; }
-.console .sync .sync-stage.is-cropping > :is(.sync-lyric, .sync-empty, .sync-now) { visibility: hidden; }
+.console .sync .sync-stage.is-cropping > :is(.sync-lyric, .sync-kara, .sync-empty, .sync-now) { visibility: hidden; }
 .console .sync .sync-crop-area { position: absolute; z-index: var(--z-screen); pointer-events: none; }
 .console .sync .sync-crop { position: absolute; box-sizing: border-box; border: 2px solid var(--fg-1); border-radius: 4px; box-shadow: 0 0 0 9999px color-mix(in srgb, var(--bg-0) 55%, transparent); cursor: move; pointer-events: auto; touch-action: none; }
 .console .sync .sync-crop:focus-visible { outline: 2px solid var(--prev); outline-offset: 2px; }
@@ -3380,6 +3406,14 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
   .console .sync :is(.sync-ring, .sync-chip).is-sel { outline: 2px solid Highlight; outline-offset: -2px; }
   .console .sync :is(.sync-ring, .sync-chip):is(.is-next, .is-sug) { outline: 2px dashed LinkText; outline-offset: -2px; }
   .console .sync :is(.sync-ring, .sync-chip).is-low { outline: 2px dashed CanvasText; outline-offset: -2px; }
+  /* A line in Karaokê: its stroke a plain 1 px line, dashed while it waits; the line playing, the gold one and an estimate as a slide's. */
+  .console .sync .sync-mk.is-line { background: CanvasText; }
+  .console .sync .sync-mk.is-line.is-sug { background: Canvas; border-left-color: CanvasText; }
+  .console .sync .sync-ln.is-air { background: Highlight; }
+  .console .sync .sync-ln.is-air > :is(.sync-txt, .sync-lnt, .sync-acts), .console .sync .sync-ln.is-air > .sync-acts * { color: HighlightText; }
+  .console .sync .sync-ln.is-prev { outline: 2px dashed LinkText; outline-offset: -2px; }
+  .console .sync .sync-ln.is-air.is-prev { outline-color: HighlightText; }
+  .console .sync .sync-lnt[title] { color: GrayText; }
   /* The screens' alerts in the top bar: their tint is a background, so a Highlight ring; no wave. */
   .console .topbar .tb-alert { outline: 2px solid Highlight; outline-offset: -2px; }
   .console .topbar .tb-alert-act { outline: 1px solid ButtonText; outline-offset: -1px; }
