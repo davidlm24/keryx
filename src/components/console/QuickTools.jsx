@@ -39,8 +39,8 @@ function AlertSince({ since }) {
 // aviso out by their rule ("" none), told in this line so they are said once.
 export function QuickAlert({ c, data, alertLeft, autoFocus = false }) {
     const [alertText, setAlertText, draft] = useDraft("alert");
-    // Under Tela preta or the Logo nobody sees it yet: it says so, with the
-    // button that uncovers the screens (DEZ-390).
+    // Under Tela preta nobody sees it yet: it says so, with the button that
+    // uncovers the screens (DEZ-390).
     const show = (message) => c.callOp("alert.show", { message, type: "message" }).then(() => {
         const under = alertCovered(keryx.live.current() || c.cur);
         if (!under) return;

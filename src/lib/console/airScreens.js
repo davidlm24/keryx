@@ -139,7 +139,7 @@ export function alertLeftWords(outs) {
 
 // Who names them when an aviso goes on air, once: a line that already says
 // something of that aviso names them itself (a phone's, remoteRunner.js; the
-// box's under Tela preta or the Logo, QuickTools.jsx), so the console's own
+// box's under Tela preta, QuickTools.jsx), so the console's own
 // toast stays out of its way — the last one said takes the other's place.
 export function alertTeller(now = Date.now) {
     let told = -Infinity;

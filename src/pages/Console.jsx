@@ -955,8 +955,8 @@ export default function Console() {
         const text = alertAt ? tellAlert.console(alertLeft, keryx.live.now() - airedAt(realAir.alert)) : "";
         if (text) c.say(text);
     }, [alertAt]); // eslint-disable-line react-hooks/exhaustive-deps
-    // For a line that names them itself (a phone's; the box's under Tela preta
-    // or the Logo): the console's own toast goes, already said or not yet.
+    // For a line that names them itself (a phone's; the box's under Tela
+    // preta): the console's own toast goes, already said or not yet.
     const alertLeftInLine = () => {
         if (c.training) return "";
         if (alertLeft) c.unsay(`${alertLeft}.`);

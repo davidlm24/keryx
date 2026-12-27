@@ -171,9 +171,9 @@ test("the screens left out of an aviso are said once: by the line that tells of 
     assert.equal(teller.console("Letras não recebe o Aviso rápido", 10), "Letras não recebe o Aviso rápido.");
 });
 
-test("an aviso under Tela preta or the Logo is one toast, which names them too (DEZ-298, DEZ-390)", () => {
+test("an aviso under Tela preta is one toast, which names them too (DEZ-298, DEZ-390)", () => {
     const left = "Projeção não recebe o Aviso rápido";
-    const line = { text: `${alertCovered({ screen: "logo" }).say} ${left}.`, action: { label: "Tirar o logo" } };
+    const line = { text: `${alertCovered({ screen: "black" }).say} ${left}.`, action: { label: "Tirar a tela preta" } };
     // As Console.jsx does it: its own toast on the change of the air, the box's
     // on the answer, whichever comes first, over a toast that keeps its place.
     for (const start of [emptyToasts, pushToast(emptyToasts, { text: "Tema aplicado.", action: { label: "Desfazer" } })]) {
