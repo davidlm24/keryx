@@ -7,10 +7,10 @@
 // the screens' own rule: the draft goes through songContent (karaokeStage.js), as
 // the song will when it is sent. What the page may do with a line and what it says.
 // Pure, tested (slideLines.test.mjs); the page is SyncView.jsx. Console only.
-import { snap, fmtTime, STEP } from "./lyricSync.js";
+import { snap, fmtTime, sameTime, STEP } from "./lyricSync.js";
 import { lineTimes, againTimes, slideStarts, withStarts, repeatStarts, isBlank } from "./slideDraft.js";
-import { hasText, lyricsOf } from "./slideText.js";
 import { songContent } from "./content.js";
+import { marksPatch } from "./songMarks.js";
 import { litAt } from "../karaoke.js";
 
 const isMark = (v) => Number.isFinite(v);
@@ -28,18 +28,13 @@ const sizeAt = (slide, row, step) => Math.min(step || slide.lines.length, slide.
 
 // ---------- As it goes on air ----------
 
-// The page's draft as content.show would have it (songContent over the song that
-// Salvar would write): the preview draws it and the "≈" are read from it. `song`:
-// the host's, with the page's own settings over it.
-export function draftContent(draft, song) {
-    return songContent({
-        ...song,
-        lyrics: hasText(draft) ? lyricsOf(draft) : song?.lyrics || "",
-        lines_per_slide: 0,
-        slides: draft.map((s) => ({ text: s.text, label: s.label, ...(isMark(s.at) ? { start: s.at } : {}), ...(s.seconds > 0 ? { duration: s.seconds } : {}), ...(typeof s.body === "string" ? { chorded: s.body } : {}) })),
-        line_starts: lineTimes(draft),
-        repeat_starts: repeatStarts(draft),
-    });
+// The page's draft as content.show would have it: songContent over the very song
+// Salvar would write (marksPatch), so the preview, drawn from it, and the "≈", read
+// from it, are what goes on air. `song`: the host's, with the page's own settings
+// over it; `words`: what Salvar takes of the slides changed here (lyrics, split, parts).
+export function draftContent(draft, song, words = {}) {
+    const extra = { ...words, durations: draft.map((s) => s.seconds), repeat_starts: repeatStarts(draft) };
+    return songContent({ ...song, ...marksPatch(song, lineTimes(draft), extra) });
 }
 
 // The step of the column (columnOf) lit at `t` (null: nothing leads) with slide
@@ -73,17 +68,25 @@ export function recordedAt(draft, slides, t) {
 const linesOf = (draft, k) => { const first = draft.slice(0, k).reduce((n, s) => n + s.lines.length, 0); return lineTimes(draft).slice(first, first + draft[k].lines.length); };
 
 // Each slide's lines or pairs with their time, or where they come in by estimate
-// (`at`: content.stage.karaoke.at). A slide that lights whole has no estimate.
-// -> per slide [{ row, size, at, guess }]
+// (`at`: content.stage.karaoke.at). A slide that lights whole has no estimate. A mark
+// the screens do not follow (past the Fim) is none here, or the page would say a time
+// that is not the one on air: `kept`, for its ×.
+// -> per slide [{ row, size, at, guess, kept }]
 export function linesRead(draft, step, at = null) {
     const times = lineTimes(draft);
     let first = 0;
     return draft.map((s, k) => {
         const mine = times.slice(first, (first += s.lines.length));
         const reads = !isBlank(s) && at?.[k]?.length >= s.lines.length ? at[k] : null;
-        return lineStops(s, step).map((row) => ({ row, size: sizeAt(s, row, step), at: mine[row], guess: !isMark(mine[row]) && isMark(reads?.[row]) ? reads[row] : null }));
+        return lineStops(s, step).map((row) => {
+            const follows = isMark(mine[row]) && !(row && isMark(reads?.[row]) && !sameTime(mine[row], reads[row]));
+            return { row, size: sizeAt(s, row, step), at: follows ? mine[row] : null, guess: !follows && isMark(reads?.[row]) ? reads[row] : null, kept: follows ? null : mine[row] };
+        });
     });
 }
+// Every mark the Fim comes after (clampEnd): the slides', their repetitions' and, line
+// by line or in pairs, theirs.
+export const stopTimes = (draft, step) => [...linesRead(draft, step).flatMap((s) => s.map((r) => r.at)), ...againTimes(draft).flat()];
 
 // The lines of the slides that have words, by linesRead: a pair's time is both its
 // lines', so the total is always the song's. `guessed`: the ones on air by estimate.

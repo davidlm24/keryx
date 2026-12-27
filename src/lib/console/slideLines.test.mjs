@@ -7,12 +7,15 @@ import { draftOf, lineTimes, repeatStarts, stopAfter, withStarts } from "./slide
 import { withText, lyricsOf, guessedStarts, splitText, joinText, copyText } from "./slideText.js";
 import { putAgain, moveSlides, firstChange, shareOut } from "./slideRepeat.js";
 import { songContent } from "./content.js";
-import { recWords, recHelp } from "./blankSlide.js";
+import { recWords, recHelp, leaveWhy } from "./blankSlide.js";
+import { snap, clampEnd } from "./lyricSync.js";
+import { againWhy, recordAgain } from "./slideRepeat.js";
+import { mediaChanges } from "./mediaEdit.js";
 import { columnOf } from "../karaoke.js";
 import { songSavedOnAir } from "./mediaPreview.js";
 import { slideOnAirAfterEdit } from "./slideEdit.js";
 import { applyOp, emptyState } from "../../../shared/live-state.mjs";
-import { STYLES, AT_A_TIME, lineStep, lineStops, draftContent, litNow, recordedAt, linesRead, countLines, lineWhy, putLine, dragLine, recordLine, lineWord, markedWords, styleNote } from "./slideLines.js";
+import { STYLES, AT_A_TIME, lineStep, lineStops, draftContent, litNow, recordedAt, linesRead, stopTimes, countLines, lineWhy, putLine, dragLine, recordLine, lineWord, markedWords, styleNote } from "./slideLines.js";
 
 const _ = null;
 const LYRICS = "[Estrofe]\numa\nduas\ntrês\nquatro\n\n[Refrão]\nr um\nr dois\n//3x\n\n[Instrumental]\n\n[Ponte]\np um";
@@ -148,9 +151,9 @@ test("the slides changed in the list keep each line's time by its words", () => 
 test("Desfazer puts the gold back on the line that changed, only in Karaokê", () => {
     const d = open(songOf());
     const now = putLine(d, 0, 2, 18, 1);
-    assert.deepEqual(firstChange(d, now, true), { k: 0, again: null, row: 2 });
+    assert.deepEqual(firstChange(d, now, 1), { k: 0, again: null, row: 2 });
     assert.equal(firstChange(d, now), null);
-    assert.deepEqual(firstChange(d, withStarts(d, moveSlides(d, [0], 1)), true), { k: 0, again: null });
+    assert.deepEqual(firstChange(d, withStarts(d, moveSlides(d, [0], 1)), 1), { k: 0, again: null });
 });
 
 test("saved while it is on air, the screens follow on the same slide and second; a song in Slides goes out as ever", () => {
@@ -171,4 +174,83 @@ test("saved while it is on air, the screens follow on the same slide and second;
     assert.equal("karaoke" in live.content.stage, false);
     const said = (list) => list.map((x) => [x.text, x.label, x.start]);
     assert.deepEqual(said(live.content.slides), said(JSON.parse(plain).slides));
+});
+
+test("Desfazer in pairs: the gold goes to the pair marked, not to the time kept inside the one before", () => {
+    const d = open(songOf([10, 13, 16, 19, 30]));
+    const now = recordLine(d, 0, 2, 11.5, 2);
+    assert.deepEqual(lineTimes(now).slice(0, 4), [10, _, 11.5, 19]);
+    assert.deepEqual(firstChange(d, now, 2), { k: 0, again: null, row: 2 });
+    // Only an unseen time changed: the pair it is in; in the first one, the slide.
+    assert.deepEqual(firstChange(d, putLine(d, 0, 3, _, 1), 2), { k: 0, again: null, row: 2 });
+    assert.deepEqual(firstChange(d, putLine(d, 0, 1, _, 1), 2), { k: 0, again: null });
+    // A line recorded past a repetition takes its time out: the line is what was marked.
+    const again = putAgain(open(songOf([10, _, _, _, 30, 32])), 1, 0, 38);
+    assert.deepEqual(firstChange(again, recordLine(again, 1, 1, 40, 1), 1), { k: 1, again: null, row: 1 });
+});
+
+const SIX = "[Um]\na\nb\nc\nd\ne\nf\n\n[Dois]\ng\nh\n\n[Três]\ni";
+const sixOf = (starts, more = {}) => { const slides = slidesFromLyrics(SIX); const at = startsFromLines(slides, starts); return songOf(starts, { lyrics: SIX, slides: slides.map((s, i) => (at[i] === _ ? s : { ...s, start: at[i] })), ...more }); };
+
+test("a slide with no time waits for the last line marked of the one before", () => {
+    const song = sixOf([4, 7, 10, 13, 20, 25, _, _, 32]);
+    const c = songContent(song);
+    assert.deepEqual(c.stage.karaoke.at[0], [4, 7, 10, 13, 20, 25]);
+    assert.deepEqual(c.slides.map((s) => s.start), [4, 28.5, 32]);
+    // After the last mark too, a length said by another recording apart.
+    assert.deepEqual(songContent(sixOf([4, 7, 10, 13, 20, 25], { duration: 85 })).slides.map((s) => s.start), [4, 45, 65]);
+    assert.deepEqual(songContent(sixOf([4, 7, 10, 13, 20, 25], { duration: 12 })).stage.karaoke.at[0], [4, 7, 10, 13, 20, 25]);
+    // In Slides and in Estrofe nothing says so: as ever.
+    for (const karaoke of ["", "all"]) assert.deepEqual(songContent({ ...song, karaoke }).slides.map((s) => s.start), [4, 18, 32]);
+});
+
+test("a line's mark the screens do not follow is no mark on the page", () => {
+    const song = songOf([10, 13, 16, 19, 30, 33, 36, 39], { end_at: 34, lyrics: "a\nb\nc\nd\n\ne\nf\ng\nh", slides: [{ text: "a\nb\nc\nd", start: 10 }, { text: "e\nf\ng\nh", start: 30 }] });
+    const d = open(song);
+    const reads = linesRead(d, 1, draftContent(d, song).stage.karaoke.at);
+    assert.equal(words(reads).split(" | ")[1], "0:30.0 0:33.0 ≈ 0:33.3 ≈ 0:33.6");
+    assert.deepEqual(countLines(d, reads), { total: 8, marked: 6, guessed: 2 });
+    assert.equal(reads[1][3].kept, 39, "still there to be taken off");
+    // The Fim put here stops after them.
+    assert.equal(clampEnd(stopTimes(d, 1), 34, 100), 39.1);
+    assert.equal(clampEnd(stopTimes(d, 0), 34, 100), 34);
+});
+
+test("the lyrics leave after the last line marked", () => {
+    const d = open(songOf([10, 13, 16, 19, 30, 33], { lyrics: "a\nb\nc\nd\n\ne\nf", slides: [{ text: "a\nb\nc\nd", start: 10 }, { text: "e\nf", start: 30 }] }));
+    assert.equal(leaveWhy(d, 32, -1, 1), "A 2ª linha do slide 2 entra em 0:33: toque até onde a letra deve sair.");
+    assert.equal(leaveWhy(d, 33.1, -1, 1), "A 2ª linha do slide 2 acabou de entrar: toque até onde a letra deve sair e aperte de novo.");
+    assert.equal(leaveWhy(d, 34, -1, 1), "");
+    for (const step of [0, 2]) assert.equal(leaveWhy(d, 32, -1, step), "", "where that line has no time of its own");
+});
+
+test("the page and the air go by the same length: a song in Karaokê saved takes its file's", async () => {
+    const song = songOf([10, _, _, _, 30], { duration: null, karaoke: "", lyrics: "a\nb\nc\nd\n\ne\nf\ng\nh", slides: [{ text: "a\nb\nc\nd", start: 10 }, { text: "e\nf\ng\nh", start: 30 }] });
+    const d = open(song);
+    const page = draftContent(d, { ...song, karaoke: "1", duration: 62 });
+    const row = { id: "m", type: "audio", title: "P", file_url: "/m/a.mp3", duration: 62 };
+    const save = async (extra, marksDirty = true, of = song) => {
+        const rows = await mediaChanges({ row, marks: lineTimes(d), extra, cut: { marksDirty }, linked: { opened: of, fresh: of }, read: { media: () => row, song: () => of }, overwrite: () => true });
+        return { ...of, ...rows.find((r) => r.entity === "Song")?.patch };
+    };
+    assert.deepEqual(songContent(await save({ karaoke: "1", duration: 62 })).stage.karaoke, page.stage.karaoke);
+    assert.equal((await save({ duration: 62 }, false, { ...song, karaoke: "1", audio_url: "/m/b.mp3" })).duration, 62, "only linked to the file");
+    assert.equal((await save({})).duration, null, "in Slides nothing changes");
+});
+
+test("a stanza of older lyrics cut by 2 linhas that repeats lights here as it will on air", () => {
+    const lyrics = "a1\na2\na3\na4\n//2x\n\nb1\nb2";
+    const song = songOf([10, 13, 16, 19, 30, 33], { lyrics, lines_per_slide: 2, slides: [{ text: "a1\na2", start: 10 }, { text: "a3\na4", start: 16 }, { text: "b1\nb2", start: 30 }] });
+    const d = open(song);
+    const sent = (extra = {}) => songContent({ ...song, ...marksPatch(song, lineTimes(d), extra) }).stage.karaoke.at;
+    assert.deepEqual(draftContent(d, song).stage.karaoke.at, sent());
+    assert.deepEqual(draftContent(d, song, { lyrics: lyricsOf(d) }).stage.karaoke.at, sent({ lyrics: lyricsOf(d) }));
+});
+
+test("a press refused always says why, in the same tenth as the line before it too", () => {
+    const d = open(songOf([10]));
+    for (const t of [10, 10.02, 10.04, 10.06, 9]) {
+        assert.equal(recordLine(d, 0, 1, t, 1) === null, lineWhy(d, 0, 1, snap(t), 1) !== "", String(t));
+        assert.equal(recordAgain(d, 0, 0, t) === null, againWhy(d, 0, 0, snap(t)) !== "", String(t));
+    }
 });

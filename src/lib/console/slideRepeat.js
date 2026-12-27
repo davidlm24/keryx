@@ -146,16 +146,20 @@ export function shareOut(draft, count, until, { from = 0, after = null, repeats 
 }
 
 // Where Desfazer puts the gold back: the first slide whose time changed, or the
-// repetition or, in Karaokê (`lines`), the line inside it that did.
+// repetition or, in Karaokê (`step`, lineStep), the line or pair inside it that did.
+// A line before a repetition: recorded past one, it took that one's time out. A time
+// kept inside a pair is unseen: the pair it is in, when nothing else changed.
 // -> { k, again: i | null, row? } | null
-export function firstChange(before, now, lines = false) {
+export function firstChange(before, now, step = 0) {
     const at = (s, d) => (isMark(s?.at) && isMark(d) ? exact(s.at + d) : null);
     for (let k = 0; k < Math.max(before.length, now.length); k++) {
         if ((before[k]?.at ?? null) !== (now[k]?.at ?? null)) return { k, again: null };
+        const rows = step ? (now[k]?.lines || []).flatMap((d, i) => (i > 0 && at(before[k], before[k]?.lines[i]) !== at(now[k], d) ? [i] : [])) : [];
+        const row = rows.find((i) => i % step === 0);
+        if (row) return { k, again: null, row };
         const again = (before[k]?.again || []).findIndex((d, i) => at(before[k], d) !== at(now[k], now[k]?.again[i]));
         if (again >= 0) return { k, again };
-        const row = lines ? (now[k]?.lines || []).findIndex((d, i) => i > 0 && at(before[k], before[k]?.lines[i]) !== at(now[k], d)) : -1;
-        if (row > 0) return { k, again: null, row };
+        if (rows.length) return { k, again: null, ...(rows[0] > step ? { row: rows[0] - (rows[0] % step) } : {}) };
     }
     return null;
 }

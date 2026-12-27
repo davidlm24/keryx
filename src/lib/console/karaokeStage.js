@@ -37,6 +37,20 @@ export function lineTimes({ start, end = null, marks = [], count, pace = LINE_SE
     return out;
 }
 
+// Each slide's last line with a mark before the next slide's (null: none), for a song
+// that lights line by line or in pairs: a slide with no time comes in after it
+// (followStarts), or it would take the screens before the lines marked were sung.
+export function lastLines(song, slides) {
+    if (!(KARAOKE_LINES[song?.karaoke] > 0)) return null;
+    const marks = savedMarks(slides, song.line_starts);
+    const firsts = slideFirstLines(slides);
+    return slides.map((s, i) => {
+        const next = slides.slice(i + 1).find((x) => x.start > s.start)?.start ?? Infinity;
+        const mine = marks.slice(firsts[i], firsts[i + 1]).filter((v) => isMark(v) && v > s.start && v < next);
+        return mine.length ? Math.max(...mine) : null;
+    });
+}
+
 // `slides`: as they go on air, every start filled in and the repetitions on them
 // (withFollowStarts, withRepeats); `marked`: the same ones with their marks alone;
 // `length`: the song's, or its Fim.
