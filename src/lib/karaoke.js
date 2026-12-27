@@ -101,6 +101,38 @@ export function isNear(a, b) {
 // How long it takes: it ends before the next line comes (`left` seconds, or null).
 export const glideMs = (left = null) => (left > 0 ? Math.round(Math.max(120, Math.min(GLIDE_MS, left * 900))) : GLIDE_MS);
 
+// The glide's curve, a cubic-bezier, and when in its time (0–1) it has gone `share` of the way.
+const CURVE = [0.22, 0.7, 0.2, 1];
+export const EASE = `cubic-bezier(${CURVE.join(", ")})`;
+const bezier = (s, a, b) => 3 * (1 - s) * (1 - s) * s * a + 3 * (1 - s) * s * s * b + s * s * s;
+export function timeAt(share) {
+    if (share <= 0 || share >= 1) return share <= 0 ? 0 : 1;
+    let from = 0, to = 1;
+    for (let i = 0; i < 24; i++) { const s = (from + to) / 2; if (bezier(s, CURVE[1], CURVE[3]) < share) from = s; else to = s; }
+    return bezier(to, CURVE[0], CURVE[2]);
+}
+
+// The song's title stands over the column (`head`: where it ends, as in
+// placeRows), and a row passes there only out of sight: one that goes out is gone
+// before it gets to it, one that comes down from there shows once it is past.
+// from, to: { y, o }; -> { delay, duration, easing } of its opacity, or null, the
+// glide's own. A row that stands under the title at rest (the theme's Margem at
+// Sem) comes in as ever.
+export function underTitle(from, to, head, ms) {
+    const goes = from.o > 0 && !to.o && to.y < head;
+    if (!goes && !(to.o > 0 && !from.o && from.y < head && to.y >= head)) return null;
+    const at = Math.floor(ms * timeAt((from.y - head) / (from.y - to.y)));
+    return goes ? { delay: 0, duration: at, easing: "linear" } : { delay: at, duration: ms - at, easing: EASE };
+}
+
+// How far in from the left of its room a line of justified text starts: the block,
+// as wide as the slide's widest line (`wide`), stands where the text is aligned and
+// its lines start together. The Faixa is the whole room: they start at its left.
+export function insetOf({ justify, band, align }, room, wide) {
+    if (!justify || band || align === "left") return 0;
+    return (room - wide) / (align === "right" ? 1 : 2);
+}
+
 // Where every row stands, in the px of the safe area (`room` high): the lit ones
 // where the theme puts its text (`pos`, `nudge` px) and never smaller or moved for
 // the faint ones, which show only whole, up to FAINT_LINES each side. Short of
