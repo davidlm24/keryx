@@ -48,7 +48,7 @@ export function useDraftRecovery(id, stamp, dirty, snapshot, restore, { older = 
     const banner = offer && (older || offer.stamp === stamp) && offer.name.startsWith(prefix) && (
         <div className="draft-recovery" role="status">
             <span className="kx-meta">Rascunho local de {new Date(offer.at).toLocaleString("pt-BR")}{offer.stamp === stamp ? "" : ` · ${older}`}</span>
-            <Btn small kind="outline" disabled={dirty} onClick={() => resolve(true)}>Recuperar rascunho</Btn>
+            <Btn small kind="outline" disabled={dirty} title={dirty ? "Há mudanças não salvas aqui, e o rascunho entraria no lugar delas" : undefined} onClick={() => resolve(true)}>Recuperar rascunho</Btn>
             <Btn small onClick={() => resolve(false)}>Descartar rascunho</Btn>
         </div>
     );

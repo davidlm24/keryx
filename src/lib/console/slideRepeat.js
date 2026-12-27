@@ -7,7 +7,7 @@
 // Pure, tested (slideRepeat.test.mjs); the page is SyncView.jsx. Console only.
 import { snap, distribute, fmtTime, sameTime, setMark, shiftMarks, STEP } from "./lyricSync.js";
 import { repeatTimes } from "./repeatTimes.js";
-import { againTimes, slideStarts, withStarts, spreadStarts, isBlank } from "./slideDraft.js";
+import { againTimes, lineTimes, slideStarts, withStarts, spreadStarts, isBlank } from "./slideDraft.js";
 import { timesSung, withCount, sized } from "./slideCount.js";
 import { editWhy } from "./slideText.js";
 
@@ -42,22 +42,34 @@ export function againRead(draft, { stop } = {}) {
 }
 
 // Between what repetition `i` of slide `k` may come in: after the last time marked
-// before it, before the next one or the next slide. `upto`: which one that is.
-function room(draft, k, i) {
+// before it, before the next one or the next slide (`later`, `next`: which one that is).
+// In Karaokê (`step`, lineStep) the lines marked are the first pass: after the last of
+// them too (`row`), the ones this repetition is over now included.
+function room(draft, k, i, step = 0) {
     const times = againTimes(draft)[k];
     const later = times.findIndex((v, x) => x > i && isMark(v));
     const next = later >= 0 ? -1 : draft.findIndex((s, x) => x > k && isMark(s.at));
-    return { lo: times.slice(0, i).findLast(isMark) ?? draft[k].at, hi: later >= 0 ? times[later] : next >= 0 ? draft[next].at : Infinity, later, next };
+    const before = times.slice(0, i).findLast(isMark);
+    let row = 0;
+    let lo = before ?? draft[k].at;
+    if (step && before === undefined) {
+        const first = draft.slice(0, k).reduce((n, s) => n + s.lines.length, 0);
+        const lines = lineTimes(withAgain(draft, k, draft[k].again.map((d, x) => (x === i ? null : d)))).slice(first, first + draft[k].lines.length);
+        row = Math.max(0, lines.findLastIndex((v, r) => isMark(v) && r % step === 0));
+        lo = lines[row];
+    }
+    return { lo, hi: later >= 0 ? times[later] : next >= 0 ? draft[next].at : Infinity, later, next, row };
 }
 
 // Why repetition `i` of slide `k` cannot come in at `t` ("" when it can).
-export function againWhy(draft, k, i, t) {
+export function againWhy(draft, k, i, t, step = 0) {
     if (!isMark(draft[k].at)) return `Marque a entrada do slide ${k + 1} antes.`;
-    const { lo, hi, later, next } = room(draft, k, i);
+    const { lo, hi, later, next, row } = room(draft, k, i, step);
     if (t > lo && t < hi) return "";
-    if (hi === Infinity) return `A ${i + 2}ª vez fica depois de ${secs(lo)}.`;
+    const from = row ? `a ${row + 1}ª linha (${fmtTime(lo).slice(0, -1)})` : secs(lo);
+    if (hi === Infinity) return `A ${i + 2}ª vez fica depois d${row ? from : `e ${from}`}.`;
     const last = next === draft.length - 1 && isBlank(draft[next]);
-    return `A ${i + 2}ª vez fica entre ${secs(lo)} e ${later >= 0 ? `a ${later + 2}ª` : last ? "onde a letra sai" : `a entrada do slide ${next + 1}`} (${secs(hi)}).`;
+    return `A ${i + 2}ª vez fica entre ${from} e ${later >= 0 ? `a ${later + 2}ª` : last ? "onde a letra sai" : `a entrada do slide ${next + 1}`} (${secs(hi)}).`;
 }
 
 const withAgain = (draft, k, again) => draft.map((s, x) => (x === k ? { ...s, again } : s));
@@ -70,8 +82,8 @@ export function putAgain(draft, k, i, t) {
 }
 
 // Dragged on the timeline: to a tenth, a tenth from the ones around it, as a mark.
-export function dragAgain(draft, k, i, t) {
-    const { lo, hi } = room(draft, k, i);
+export function dragAgain(draft, k, i, t, step = 0) {
+    const { lo, hi } = room(draft, k, i, step);
     const at = snap(Math.max(lo + STEP, Math.min(hi - STEP, t)));
     return at > lo && at < hi ? putAgain(draft, k, i, at) : draft;
 }
@@ -144,9 +156,10 @@ export function moveSlides(draft, lines, delta) {
 
 // Recording: repetition `i` begins at `t`. What the recording passed goes, as when
 // a slide is recorded (recordMark): its own later ones and the next slides' marks.
-export function recordAgain(draft, k, i, t) {
+// null: not after what was marked before it, which stays (againWhy says so).
+export function recordAgain(draft, k, i, t, step = 0) {
     const at = snap(t);
-    if (!isMark(draft[k]?.at) || at <= draft[k].at) return null;
+    if (!isMark(draft[k]?.at) || at <= room(draft, k, i, step).lo) return null;
     const passed = draft.map((s, x) => (x > k && isMark(s.at) && s.at <= at ? null : s.at));
     const starts = draft.flatMap((s, x) => s.lines.map((_, row) => (row ? null : passed[x])));
     return putAgain(withStarts(draft, starts), k, i, at);
@@ -197,9 +210,10 @@ export function countBack(now, back) {
 // "2ª", "≈ 2:35", "—".
 export const ordinal = (i) => `${i + 2}ª`;
 export const chipWord = (at, guess = null) => (isMark(at) ? secs(at) : isMark(guess) ? `≈ ${secs(guess)}` : "—");
-// The one line under the chips ("" when some have a time): why nothing counts.
-export const repeatNote = ({ live = false, counts = true, marked = false, n = 0 }) => (live ? "As repetições contam só com um vídeo ou áudio e Avanço: Pelas marcas."
-    : !counts ? "As repetições só contam com Avanço: Pelas marcas." : marked ? "" : `Sem tempo nas repetições: no ar fica ${n}x parado.`);
+// The one line under the chips ("" when some have a time): why nothing counts. `lines`:
+// in Karaokê the slide has more than one to light, and then none lights by itself.
+export const repeatNote = ({ live = false, counts = true, marked = false, lines = false, n = 0 }) => (live ? "As repetições contam só com um vídeo ou áudio e Avanço: Pelas marcas."
+    : !counts ? "As repetições só contam com Avanço: Pelas marcas." : marked ? "" : `Sem tempo nas repetições: no ar ${lines ? "a estrofe acende inteira e " : ""}fica ${n}x parado.`);
 // Why Repete is off ("" when it is not): the bar's own reasons first (editWhy).
 export const repeatWhy = ({ after = false, blank = false, run = false, open = false, ...page } = {}) => (after ? "Escolha um slide da letra"
     : editWhy(page) || (run ? "Espere o ajuste das marcas terminar"

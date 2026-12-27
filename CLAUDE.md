@@ -4368,7 +4368,9 @@ outra gravação da Mídia…" and, after a separator, "Distribuir pelo tempo…
 gold in the empty stage and, after the first mark, grey inside the Letra
 group, where he lost it; `markStrip`, `.sync-strip`): Buscar marcas ▾ — gold
 while no slide is marked, outlined after —, "Gravar a partir do slide n"
-(while recording "Gravando · slide n", gold, and at the end "Gravando · Espaço
+(it goes on from the gold, "· linha 3" or "· vez 4" when that is what is gold: `recFrom`,
+blankSlide.js; what is marked before it stays, and stopping leaves the gold where Espaço would mark next;
+while recording "Gravando · slide n", gold, and at the end "Gravando · Espaço
 tira a letra"), "Slide em branco aqui" and, at the
 right end, "n/m slides marcados". It is there in both hosts whenever the song
 has slides, with Ocultar edição, Lado a lado or the Letra group folded; that

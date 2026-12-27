@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { rankRecordings, autoPick, firstPick, lengthChip, linesChip, missingChip, sungWord, marksLeave, fmtLength, anchorIndex, shiftMarks, anchorMarks, fmtDelta } from "./lrcPick.js";
+import { rankRecordings, autoPick, firstPick, lengthChip, linesChip, missingChip, sungWord, marksLeave, marksGive, fmtLength, anchorIndex, shiftMarks, anchorMarks, fmtDelta } from "./lrcPick.js";
 
 // Bondade de Deus (Pedras Vivas), cut in two-line slides, and its LRC as
 // LRCLIB has it (the times measured against the lyric video of the church's
@@ -159,6 +159,14 @@ test("the foot says that the marks of now leave", () => {
     assert.equal(marksLeave(0), "");
     assert.equal(marksLeave(1), "A marca de agora sai · Desfazer traz de volta");
     assert.equal(marksLeave(15), "As 15 marcas de agora saem · Desfazer traz de volta");
+    // In Karaokê, or with a slide that repeats, the times inside the slides leave too.
+    assert.equal(marksLeave(3, "das linhas e das repetições"), "As 3 marcas de agora saem, com os tempos das linhas e das repetições · Desfazer traz de volta");
+    assert.equal(marksLeave(1, "das linhas"), "A marca de agora sai, com os tempos das linhas · Desfazer traz de volta");
+    assert.equal(marksLeave(0, "das linhas"), "");
+    // Asked, for what takes their place.
+    assert.equal(marksGive(3), "As 3 marcas de agora dão lugar");
+    assert.equal(marksGive(1), "A marca de agora dá lugar");
+    assert.equal(marksGive(3, "das repetições"), "As 3 marcas de agora, com os tempos das repetições, dão lugar");
 });
 
 test("Marcar os tempos: Buscar marcas is under the play controls, outside what folds or hides", () => {

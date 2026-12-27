@@ -288,6 +288,10 @@ test("recording: the slide, each repetition, then the next slide, and Depois da 
     assert.deepEqual([slideStarts(past), repeatStarts(past)[0].again.at(-1)], [[10, _, 131, _], 175], "the next slide's mark was passed");
     assert.equal(recordAgain(five, 1, 0, 131), null, "not before the slide itself");
     assert.equal(recordAgain(withStarts(five, [10, _, _, 171]), 1, 0, 140), null);
+    // Started from its chip (Gravar): the times before it stay, or the press is refused.
+    for (const t of [135, 139.2, 147.1]) assert.equal(recordAgain(five, 1, 2, t), null, String(t));
+    assert.equal(againWhy(five, 1, 2, 139.2), "A 4ª vez fica entre 2:27 e a 5ª (2:43).");
+    assert.deepEqual(repeatStarts(recordAgain(five, 1, 2, 155)), [{ of: 131, again: [139.2, 147.1, 155, 163.3] }]);
 });
 
 test("the words of recording, and the lyrics leaving after the last repetition", () => {
@@ -377,7 +381,9 @@ test("the words", () => {
     assert.deepEqual([chipWord(139.2), chipWord(_, 155.2), chipWord(_)], ["2:19", "≈ 2:35", "—"]);
     assert.equal(repeatsWords(7, 5, true), "Slide 8 repete 5x. Grave ou marque o tempo de cada vez.");
     assert.equal(repeatNote({ n: 5 }), "Sem tempo nas repetições: no ar fica 5x parado.");
+    assert.equal(repeatNote({ n: 4, lines: true }), "Sem tempo nas repetições: no ar a estrofe acende inteira e fica 4x parado.", "its lines' marks lead nothing");
     assert.equal(repeatNote({ n: 5, marked: true }), "");
+    assert.equal(repeatNote({ n: 5, marked: true, lines: true }), "");
     assert.equal(repeatNote({ n: 5, counts: false, marked: true }), "As repetições só contam com Avanço: Pelas marcas.");
     assert.match(repeatNote({ n: 5, live: true }), /só com um vídeo ou áudio/);
     assert.equal(repeatWhy({}), "");
