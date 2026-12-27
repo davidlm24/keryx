@@ -303,3 +303,25 @@ test("Uma vez só, and Desfazer, say how many times it is now (finding 7)", () =
     const cut = editText(draft, 1, "Tu és\n\ntudo para mim\n//5x").draft;
     assert.equal(countBack(cut, draft), "", "nor the words of a slide");
 });
+
+// The whole review of 0.2.41, against 0.2.40: a row or a note typed next to a
+// count, in a song cut by lines, sent the count to the row under it.
+test("Editar este slide… with a count at the end of its row: the row under it never takes the count", () => {
+    const box = (lyrics, lines, i, text) => {
+        const song = songOf(lyrics, [], { lines_per_slide: lines, repeat_starts: [] });
+        const plan = editSlide(song, i, text);
+        const back = { ...song, ...plan.patch };
+        return { lyrics: plan.patch.lyrics, screens: songContent(back).slides.map((s) => s.text), counts: counts(open(back)) };
+    };
+    assert.deepEqual(box("A um //3x\nB dois", 1, 0, "A um //3x\n// calmo"),
+        { lyrics: "A um\n// calmo\n//3x\n\nB dois", screens: ["A um", "B dois"], counts: [3, 0] });
+    assert.deepEqual(box("A um //3x\nB dois", 1, 0, "A um //3x\nLinha nova"),
+        { lyrics: "A um\nLinha nova\n// estrofe 3x\n\nB dois", screens: ["A um", "Linha nova", "B dois"], counts: [0, 0, 0] });
+    assert.deepEqual(box("[Coro]\nA um //3x\n[Refrão]\nB dois", 0, 0, "A um //3x\nLinha nova"),
+        { lyrics: "[Coro]\nA um\nLinha nova\n//3x\n\n[Refrão]\nB dois", screens: ["A um\nLinha nova", "B dois"], counts: [3, 0] });
+    // The note over the slide goes with it: the empty row comes over the note.
+    assert.deepEqual(box("A um\nA dois\n// nota\nB um //3x", 2, 1, "B um //3x\nNova"),
+        { lyrics: "A um\nA dois\n\n// nota\nB um\nNova\n//3x", screens: ["A um\nA dois", "B um\nNova"], counts: [0, 3] });
+    // A name given back under a row is still a name: [Bis] there would be sung.
+    assert.deepEqual(box("[Bis]\nUm\n// suave\n\nDois", 0, 0, "Um\n\n[Instrumental]").screens, ["Um", "", "Dois"]);
+});

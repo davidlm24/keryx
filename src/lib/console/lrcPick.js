@@ -40,24 +40,21 @@ function outOfPlace(groups, synced) {
 // lyrics that match, the closest length (the same one within SAME_LENGTH_S),
 // the most slides found; the ones with no times (or none of ours) last.
 // `repeats`: how many times more each slide is sung ("//5x": 4; owner
-// 2026-12-26). LRCLIB writes each one as its own lines, so each is asked for
-// with the whole stanza's words, after its slide -> `again`, their times by
-// slide. They are no slides: they count nowhere above.
+// 2026-12-26). LRCLIB writes each one as its own lines -> `again`, their times
+// by slide (timesAgain). They are no slides: they count nowhere above, and
+// never take a line from one, for a recording may sing a part more or fewer
+// times than the lyrics say.
 export function rankRecordings(recordings, { slides = [], firsts = null, duration = null, repeats = null } = {}) {
     const n = (slides || []).length;
     const starts = firsts || (slides || []).map((_, i) => i);
     const words = (s) => Boolean(String(s?.text || "").trim());
     const sung = (slides || []).filter(words).length;
     const known = Number.isFinite(duration) && duration > 0;
-    const asked = starts.flatMap((s, i) => {
-        const mine = (slides || []).slice(s, starts[i + 1] ?? n);
-        return [...mine.map((row) => ({ row })), ...Array.from({ length: repeats?.[i] || 0 }, () => ({ row: { text: mine.map((x) => x?.text || "").join("\n") }, of: i }))];
-    });
+    const texts = starts.map((s, i) => (slides || []).slice(s, starts[i + 1] ?? n).map((x) => x?.text || "").join("\n"));
     const out = (recordings || []).map((r) => {
         const timed = Boolean(String(r?.synced || "").trim());
-        const found = timed ? lrcMarks(asked.map((x) => x.row), r.synced) : asked.map(() => null);
-        const marks = found.filter((_, i) => asked[i].of === undefined);
-        const again = starts.map((_, k) => found.filter((__, i) => asked[i].of === k));
+        const marks = timed ? lrcMarks(slides, r.synced) : (slides || []).map(() => null);
+        const again = timed && repeats?.some(Boolean) ? timesAgain(texts, repeats, r.synced) : texts.map((_, i) => Array(repeats?.[i] || 0).fill(null));
         const groups = starts.map((s, i) => ({ no: i + 1, sung: (slides || []).slice(s, starts[i + 1] ?? n).some(words), found: marks.slice(s, starts[i + 1] ?? n).some(isMark), lines: (slides || []).slice(s, starts[i + 1] ?? n).flatMap((x) => String(x?.text || "").split("\n")) }));
         const total = groups.filter((g) => g.sung).length;
         const matched = groups.filter((g) => g.found).length;
@@ -72,6 +69,23 @@ export function rankRecordings(recordings, { slides = [], firsts = null, duratio
     const far = (r) => (r.length === "same" ? 0 : r.length === "other" ? off(r) : Infinity);
     const near = (a, b) => (far(a) === far(b) ? 0 : far(a) - far(b));
     return out.sort((a, b) => (b.usable - a.usable) || (b.timed - a.timed) || (a.few - b.few) || near(a, b) || (b.matched - a.matched) || (off(a) - off(b)));
+}
+
+// The times of each slide's repetitions (`texts` the slides' words, `repeats` how
+// many more times each is sung): looked for only between the slide's last line
+// in the recording and the first of the next slide found, once the slides have
+// theirs; null where the recording does not sing it again there.
+function timesAgain(texts, repeats, synced) {
+    const lrc = parseLrc(synced);
+    const rows = texts.map((text) => text.split("\n"));
+    const at = lrcMarks(rows.flat().map((text) => ({ text })), lrc);
+    const spans = rows.map((r) => at.splice(0, r.length).filter(isMark));
+    return texts.map((text, k) => {
+        const asked = Array(repeats[k] || 0).fill({ text });
+        if (!asked.length || !spans[k].length) return asked.map(() => null);
+        const until = spans.slice(k + 1).find((s) => s.length)?.[0] ?? Infinity;
+        return lrcMarks(asked, lrc.filter((l) => l.t > spans[k].at(-1) && l.t < until));
+    });
 }
 
 // The recording there is every reason to use: the playback's length, most of
