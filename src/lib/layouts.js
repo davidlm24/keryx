@@ -576,6 +576,10 @@ export const elementItems = (el, ctx) => ctx.upcoming.slice(0, Math.max(1, el.pr
 export const noItemsText = ({ hasService }) => (hasService ? "Fim da setlist."
     : hasService === false ? "A Setlist está vazia." : hasService === null ? "A lista aparece quando o primeiro item for ao ar." : "");
 
+// The "Agora 18:55" under a timer would say the time again with the Relógio on
+// air (owner 2026-12-27): it stays for a design that draws the tool nowhere.
+const timeAlready = (ctx, { elements = [] }) => ctx.tool?.mode === "clock" && elements.some((e) => e.type === "timer" && !e.hidden && elementVisible(e, ctx));
+
 // Whether an element has anything to draw now: a text element with a
 // string, a chords block with chords, dots with more than one slide, a logo
 // or image with a file. Empty, the renderer draws nothing (no empty box).
@@ -587,6 +591,7 @@ export function elementHasContent(el, ctx, extra = {}) {
         return page || Boolean(elementText(el, ctx));
     }
     if (el.type === "band") return bandCarries(el, ctx, extra);
+    if (el.type === "clock" && el.when === "tool_only" && timeAlready(ctx, extra)) return false;
     if (TEXT_TYPES.has(el.type)) return Boolean(elementText(el, ctx));
     switch (el.type) {
         case "current": return Boolean(ctx.current);

@@ -3652,7 +3652,7 @@ o Próximo). Ajustes › Conteúdo › **Vídeo** (`stageOptions.video`, ligado
 por padrão; `PALCO_PARTS.video`); sem o elemento (desligado, ou apagado
 de um desenho próprio) tudo fica como antes. **Um timer, um cronômetro, o
 relógio ou um texto no ar sem letra por baixo fica grande no meio do Palco**, com
-"Agora 18:55" embaixo (`palco_timer`, `palco_now`, a regra `tool_only`, "Com
+"Agora 18:55" embaixo, menos com o Relógio no ar, que já é a hora (`palco_timer`, `palco_now`, a regra `tool_only`, "Com
 relógio ou timer, sem letra"; owner 2026-12-22, mark 11 = A). **Um desenho próprio do Palco
 salvo antes do vídeo, da linha ou desse timer os ganha ao ser lido** (owner 2026-11-17,
 A; `upgradeDesign` em layouts.js, por `normalizePref`, nada gravado): o
