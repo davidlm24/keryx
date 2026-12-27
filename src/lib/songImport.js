@@ -381,7 +381,10 @@ export function insertParts(lyrics, parts = []) {
         j += slots;
         if (slots && !sung.length) label = "";
     });
-    for (const p of want.filter((x) => x.before >= j)) out.push(partBlock(p));
+    const end = want.filter((x) => x.before >= j);
+    // The notes after the last stanza are its own ("//5x"): they stay under it.
+    if (end.length && held.length && out.length) out.push([out.pop(), ...held.splice(0)].join("\n"));
+    for (const p of end) out.push(partBlock(p));
     out.push(...held);
     return out.join("\n\n");
 }

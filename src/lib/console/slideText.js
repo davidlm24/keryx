@@ -7,7 +7,7 @@
 // is SyncView.jsx. Console only.
 import { editMarks, rowKeys, followStarts, fmtTime } from "./lyricSync.js";
 import { isBlank, lineTimes } from "./slideDraft.js";
-import { sized, timesSung, countKept } from "./slideCount.js";
+import { sized, timesSung, countKept, countUnder, countNoted } from "./slideCount.js";
 import { againRead } from "./slideRepeat.js";
 import { readStanzas, sungGroups, wordsOf, slideSources, countOf, countAsNote, withoutCount, nameIn, withName, innerRows } from "./slideSource.js";
 
@@ -52,7 +52,7 @@ function settle(draft) {
 
 // The lyrics of the slides: a stanza each, whatever the song's 2 or 4 linhas
 // cut before, so lines_per_slide is 0 from here on.
-export const lyricsOf = (draft) => settle(draft).map((s) => [s.head, s.body].filter(Boolean).join("\n")).join("\n\n");
+export const lyricsOf = (draft) => settle(draft).map((s) => [s.head, s.body].filter(Boolean).join("\n").replace("\n\n\n", "\n\n")).join("\n\n");
 
 // A slide made of `body` rows, with no time.
 const slideFrom = (head, label, body, words) => ({ text: words.join("\n"), label, at: null, lines: nulls(Math.max(1, words.length)), again: [], seconds: null, head, body });
@@ -60,13 +60,13 @@ const slideFrom = (head, label, body, words) => ({ text: words.join("\n"), label
 // What is written in the field, as slides: an empty row or a "[Name]" row
 // starts another. `label`: the name they go on with. [] when it has no words.
 function piecesOf(text, label = "") {
-    const { list, tail } = readStanzas(unCR(text));
+    const { list, tail } = readStanzas(countUnder(unCR(text)));
     const out = [];
     for (const s of list) {
         if (s.name && s.groups.length) label = s.name;
         out.push(slideFrom([s.lead, s.title].filter(Boolean).join("\n\n"), s.groups.length ? label : s.name, [...s.notes, ...(s.groups.length ? s.groups.flat() : s.rest)].join("\n"), wordsOf(s.groups)));
     }
-    if (tail && out.length) out.at(-1).body = [out.at(-1).body, tail].filter(Boolean).join("\n\n");
+    if (tail && out.length) out.at(-1).body = [out.at(-1).body, tail].join("\n\n");
     return out;
 }
 export const countSlides = (text) => piecesOf(text).length;
@@ -98,7 +98,7 @@ const changed = (draft, at, was, slides, turned = 0) => ({ draft: settle([...dra
 // in at its own first line's time when that has one. -> {} when nothing changed
 export function editText(draft, k, text) {
     const s = draft[k];
-    const next = unCR(text).replace(/^(\s*\n)+/, "").trimEnd();
+    const next = countUnder(unCR(text).replace(/^(\s*\n)+/, "").trimEnd());
     if (next === s.body.trimEnd()) return {};
     const pieces = piecesOf(next, s.label).map((p) => (isBlank(p) ? p : { ...p, body: countKept(p.body, s.body) }));
     if (!pieces.length) return { refused: "empty" };
@@ -112,10 +112,10 @@ export function editText(draft, k, text) {
     let row = 0;
     const cut = pieces.filter((p) => !isBlank(p)).length > 1;
     const last = pieces.findLastIndex((p) => !isBlank(p));
-    const count = cut && countOf(pieces[last].body) === countOf(s.body) ? countOf(s.body) : 0;
+    const count = cut && timesSung(pieces[last]) === timesSung(s) ? timesSung(s) : 0;
     const out = pieces.map((p, i) => ({
         ...timedAt(p, times.slice(row, (row += p.lines.length))),
-        ...(count && i === last ? { body: countAsNote(p.body) } : {}),
+        ...(count && i === last ? { body: countNoted(p.body) } : {}),
         seconds: i ? null : s.seconds,
         // Cut, the times stay only with a first piece that still says the count.
         again: i || isBlank(p) || (cut && !timesSung(p)) ? [] : s.again,
@@ -125,9 +125,10 @@ export function editText(draft, k, text) {
 
 // Dividir: slide `k` cut before its sung row `row`.
 export function splitText(draft, k, row) {
-    const groups = sungGroups(draft[k].body.split("\n"));
+    const [own, ...apart] = draft[k].body.split(/\n\s*\n/);
+    const groups = sungGroups(own.split("\n"));
     if (!(row > 0 && row < groups.length)) return {};
-    return editText(draft, k, [groups.slice(0, row), groups.slice(row)].map((g) => g.flat().join("\n")).join("\n\n"));
+    return editText(draft, k, [...[groups.slice(0, row), groups.slice(row)].map((g) => g.flat().join("\n")), ...apart].join("\n\n"));
 }
 export const splitWhy = (draft, k) => (draft[k]?.lines.length > 1 ? "" : "Este slide tem uma linha só");
 
@@ -135,11 +136,12 @@ export const splitWhy = (draft, k) => (draft[k]?.lines.length > 1 ? "" : "Este s
 // second's time stays on its line. Sung many times only when both were, as many.
 export function joinText(draft, k) {
     const [a, b] = [draft[k], draft[k + 1]];
-    const [n, m] = [countOf(a.body), countOf(b.body)];
+    const [n, m] = [timesSung(a), timesSung(b)];
     const same = n > 0 && n === m;
     // What stands apart in the lyrics (slideSource.js) would cut the slide again.
-    const [under, ...apart] = (same ? b.body : countAsNote(b.body)).split(/\n\s*\n/);
-    const body = [[...innerRows(same ? withoutCount(a.body) : countAsNote(a.body)), ...innerRows(b.head), under].join("\n"), ...apart].join("\n\n");
+    const [over, ...aside] = a.body.split(/\n\s*\n/);
+    const [under, ...apart] = b.body.split(/\n\s*\n/);
+    const body = [[...innerRows(same ? withoutCount(over) : countAsNote(over)), ...innerRows([...aside, b.head].join("\n"), true), same ? under : countAsNote(under)].join("\n"), ...apart].join("\n\n");
     const words = [...rowsOf(a), ...rowsOf(b)];
     const one = timedAt(slideFrom(a.head, a.label, body, words), [...timesOf(draft, k), ...timesOf(draft, k + 1)]);
     return changed(draft, k, 2, [{ ...one, seconds: a.seconds }], same ? 0 : n || m);

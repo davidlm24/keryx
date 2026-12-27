@@ -123,6 +123,24 @@ test("marks never go with another file nor with lyrics split another way; what i
     assert.deepEqual([after2.lyrics, after2.line_starts, after2.audio_url], [other.lyrics, other.line_starts, other.audio_url]);
 });
 
+test("the times of the repetitions (//5x) marked in the copy that goes: they stay, or the question says so", () => {
+    const merged = (...songs) => { const plan = mergePlan(duplicateSongs(songs)[0]); return [{ ...plan.keep, ...plan.patch }.repeat_starts ?? null, plan.lost, mergeText(plan, "20/12")]; };
+    const newer = { ...complete, id: "new", updated_date: "2026-12-20T00:00:00.000Z", repeat_starts: null };
+    const rest = " As setlists e os modelos de culto passam a usar ela, e a outra cópia é excluída.";
+    assert.deepEqual(merged(complete, newer), [complete.repeat_starts, [], `Fica a mais recente (20/12), com os tempos das repetições da outra.${rest}`]);
+    assert.deepEqual(merged(complete, { ...newer, repeat_starts: [] })[0], complete.repeat_starts);
+    // Another file: they are not its times.
+    assert.deepEqual(merged(complete, { ...newer, audio_url: "keryx-media://outro.mp3" }), [null, ["repeats", "audio"], `Fica a mais recente (20/12).${rest} Não ficam: os tempos das repetições e outro playback.`]);
+    // Each with its own.
+    const own = [{ of: 9, again: [15, null] }];
+    assert.deepEqual(merged(complete, { ...newer, repeat_starts: own }), [own, ["repeats"], `Fica a mais recente (20/12).${rest} Não ficam: outros tempos das repetições.`]);
+    // Other marks: they go with them, said once.
+    const moved = { ...newer, slides: complete.slides.map((s) => ({ ...s, start: s.start + 1 })), line_starts: [5.5, 10] };
+    assert.deepEqual(merged(complete, moved).slice(0, 2), [null, ["marks"]]);
+    // One of a slide that is not there any more is nobody's time.
+    assert.deepEqual(merged({ ...complete, repeat_starts: [{ of: 30, again: [35] }] }, newer).slice(0, 2), [null, []]);
+});
+
 test("chords in one and a playback with no marks in the other: both stay", () => {
     const chords = song("c", "Hino", "[G]Uma linha\n[D]outra linha", "2026-01-01T00:00:00.000Z");
     const sound = { ...song("s", "Hino", "Uma linha\noutra linha", "2026-02-01T00:00:00.000Z"), audio_url: "keryx-media://playback.mp3", end_at: 100 };

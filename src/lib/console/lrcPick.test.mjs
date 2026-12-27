@@ -190,3 +190,34 @@ test("Marcar os tempos: Buscar marcas is under the play controls, outside what f
     // No recording goes in by itself.
     assert.doesNotMatch(read("SyncMarks"), /autoPick|allowAuto/);
 });
+
+// A part the lyrics say more or fewer times than the recording sings (whole
+// review of 0.2.41): the repetition not sung took the lines of a slide after it,
+// which came in late or lost its time, and 0.2.40 had every one right.
+test("a recording that sings a part another number of times never moves a slide", () => {
+    const part = (name, n) => Array.from({ length: n }, (_, i) => `${name} linha ${["um", "dois", "tres", "quatro"][i]} de ${name.toLowerCase()}`);
+    const V = part("Verso", 4), R = part("Coro", 4), P = part("Ponte", 2), P4 = part("Ponte", 4);
+    const lrcOf = (...parts) => parts.flatMap(([at, rows]) => rows.map((row, i) => `[${String(Math.floor((at + 4 * i) / 60)).padStart(2, "0")}:${String((at + 4 * i) % 60).padStart(2, "0")}.00] ${row}`)).join("\n");
+    const rank = (stanzas, repeats, synced, byLine = true) => {
+        const firsts = stanzas.map((_, i) => stanzas.slice(0, i).flat().length);
+        const [r] = rankRecordings([{ id: "a", duration: 90, synced }], byLine
+            ? { slides: stanzas.flat().map((text) => ({ text })), firsts, repeats, duration: 90 }
+            : { slides: stanzas.map((rows) => ({ text: rows.join("\n") })), repeats, duration: 90 });
+        return { starts: byLine ? firsts.map((i) => r.marks[i]) : r.marks, again: r.again, matched: r.matched, missing: r.missing, picked: autoPick([r]) === r };
+    };
+    for (const byLine of [true, false]) {
+        // The chorus once and not twice, then twice at the end.
+        assert.deepEqual(rank([V, R, P, R], [0, 1, 0, 0], lrcOf([10, V], [26, R], [42, P], [50, R], [66, R]), byLine),
+            { starts: [10, 26, 42, 50], again: [[], [null], [], []], matched: 4, missing: [], picked: true });
+        // The chorus once, and the bridge twice with no count written: it said nothing.
+        assert.deepEqual(rank([V, R, P4], [0, 1, 0], lrcOf([10, V], [26, R], [42, P4], [58, P4]), byLine),
+            { starts: [10, 26, 42], again: [[], [null], []], matched: 3, missing: [], picked: true });
+        // As it is written, and once more than it is written: each time in its place.
+        assert.deepEqual(rank([V, R, P], [0, 2, 0], lrcOf([10, V], [26, R], [42, R], [58, R], [74, P]), byLine).again, [[], [42, 58], []]);
+        assert.deepEqual(rank([V, R, P], [0, 1, 0], lrcOf([10, V], [26, R], [42, R], [58, R], [74, P]), byLine),
+            { starts: [10, 26, 74], again: [[], [42], []], matched: 3, missing: [], picked: true });
+        // The last slide's go up to the end; a slide not found has none.
+        assert.deepEqual(rank([V, R], [0, 1], lrcOf([10, V], [26, R], [42, R]), byLine).again, [[], [42]]);
+        assert.deepEqual(rank([V, P, R], [0, 1, 0], lrcOf([10, V], [26, R]), byLine).again, [[], [null], []]);
+    }
+});

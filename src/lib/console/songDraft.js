@@ -9,10 +9,11 @@
 // next, so what a step dropped was gone for good: a marked line deleted and
 // typed again, or a stanza deleted and brought back with Ctrl+Z, lost its
 // time without a word.
-import { linesLimit, reflowLyrics, slidesFromLyrics, sungLines } from "../songImport.js";
+import { linesLimit, slidesFromLyrics, sungLines } from "../songImport.js";
 import { remapMarks, placeMarks, startsFromLines, sungKeys, slideFirstLines, linesFromStarts, fitMarks, lineCount, markedCount } from "./lyricSync.js";
 import { marksWithoutNames } from "../songParts.js";
 import { readSaved } from "./songRepeats.js";
+import { reflowCounted } from "./slideCount.js";
 import { songBase, lineMarksOf, readsLyrics, rowsToLines, secondsOf, splitsAgain } from "./songMarks.js";
 
 const unCR = (s) => String(s ?? "").replace(/\r\n?/g, "\n");
@@ -130,14 +131,15 @@ export const lostWords = (n) => `${n === 1 ? "1 tempo marcado não achou o seu s
 // the slides read. `reflow` = { from, to }: while the text is still what the
 // last pick wrote, another pick starts from the text before it. state:
 // { lyrics, split, resplit, reflow } -> the next one, or null (nothing to do).
+// `turned`: the counts ("//5x") of the stanzas it cut, notes from there on.
 export function pickLines(state, n) {
     const split = linesLimit(n);
     if (split === state.split && state.resplit) return null;
     const now = state.lyrics || "";
     const source = state.reflow?.to === now ? state.reflow.from : now;
-    const lyrics = split > 0 ? reflowLyrics(source, split) : source;
+    const { lyrics, turned } = split > 0 ? reflowCounted(source, split) : { lyrics: source, turned: [] };
     const reflow = lyrics === now ? state.reflow : lyrics === source ? null : { from: source, to: lyrics };
-    return { lyrics, split, resplit: true, reflow };
+    return { lyrics, split, resplit: true, reflow, turned };
 }
 
 // Its Desfazer: all of the state before the pick, or null when the text was

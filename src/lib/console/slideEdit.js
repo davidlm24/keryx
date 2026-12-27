@@ -6,11 +6,14 @@
 // the song editor does, and keeps the marks of every other slide on their
 // lines (editMarks). Pure; the console writes the patch (Song.update) and
 // runs songSaved. Console only.
-import { slidesFromLyrics, slidesBefore, linesLimit, withTimings, reflowLyrics } from "../songImport.js";
+import { slidesFromLyrics, slidesBefore, linesLimit, withTimings } from "../songImport.js";
 import { hasInlineChords, hasNotes } from "../chords.js";
 import { readSaved } from "./songRepeats.js";
-import { readBlocks, partRow, sungText, isNoLyrics } from "../songParts.js";
+import { readBlocks, partRow, namedRow, sungText, isNoLyrics } from "../songParts.js";
 import { slideSpan, stanzaAt } from "./lyricFit.js";
+import { slideSources, sungGroups, countOf, countInRow, countAsNote } from "./slideSource.js";
+import { timesSung, rowsUnder, countUnder, reflowCounted } from "./slideCount.js";
+import { editText, lyricsOf } from "./slideText.js";
 import { startsFromLines, savedMarks, linesFromStarts, slideFirstLines, lineCount, fitMarks, editMarks, rowKeys } from "./lyricSync.js";
 
 const unCR = (s) => String(s || "").replace(/\r\n?/g, "\n");
@@ -104,7 +107,82 @@ function keepNames(next, rest, label) {
     const at = rows.findIndex((row) => partRow(row) || sungText(row).trim());
     if (name === label || at < 0 || partRow(rows[at])) return [said, rest];
     const top = rows.findIndex((row) => row.trim()); // above the chords and notes over it
-    return [said, [...rows.slice(0, top), `[${label}]`, ...rows.slice(top)].join("\n")];
+    // [Bis] is a name at the top of a stanza alone: right under a row it is sung.
+    const gap = top < 2 && !namedRow(`[${label}]`) ? [""] : [];
+    return [said, [...rows.slice(0, top), ...gap, `[${label}]`, ...rows.slice(top)].join("\n")];
+}
+
+// Whether the row at `from` goes on with a stanza that begins above it.
+function goesOn(lyrics, from) {
+    const above = lyrics.slice(0, from).split("\n").slice(0, -1).findLast((row) => !row.trim() || sungText(row).trim());
+    return Boolean(above?.trim()) && !partRow(above);
+}
+
+// The slide with a count of its own ("//5x" under it, outside the box, or after
+// its one line) reading `next`, by the rule of Marcar os tempos' field: the
+// count stays under its last row, and in a slide cut it is the note of a cut one.
+// -> { from, lead, next, tail, end, turned }: its rows under the box in, where
+// they begin and end in the lyrics, and the empty rows around them; null when it
+// has none, or they are not under the box.
+function countedEdit(saved, lyrics, index, [from, to], next, lines) {
+    const body = slideSources(saved, lyrics)?.[index]?.body;
+    if (!timesSung({ text: saved[index].text, body })) return null;
+    const under = rowsUnder(body);
+    // The rows right after the box, one by one, as the lyrics have them (a cut
+    // stanza's count is a note in `body`): an equal row may be another stanza's.
+    const rows = lyrics.slice(to).split("\n");
+    let n = 0;
+    for (const row of under) {
+        do n += 1; while (n < rows.length && !rows[n].trim());
+        const is = (rows[n] ?? "").trimEnd();
+        if (is !== row && countAsNote(is) !== row) return null;
+    }
+    const below = under.length ? rows.slice(0, n + 1).join("\n") : "";
+    // Under the last words typed: a part with no lyrics may come after them.
+    const typed = next.split("\n");
+    const at = typed.findLastIndex((row) => sungText(row).trim() && !partRow(row)) + 1;
+    if (!at) return null;
+    const was = [lyrics.slice(from, to), ...under].join("\n");
+    const slide = { text: saved[index].text, label: "", at: null, lines: saved[index].text.split("\n").map(() => null), again: [], seconds: null, head: "", body: was };
+    const res = editText([slide], 0, [...typed.slice(0, at), ...under, ...typed.slice(at)].join("\n"));
+    if (!res.draft) return null;
+    let turned = res.turned;
+    // One the song's 2 linhas cut is cut too.
+    const draft = res.draft.map((s) => {
+        if (!(lines > 0 && countOf(s.body) && sungGroups(s.body.split("\n")).length > lines)) return s;
+        turned = countOf(s.body);
+        return { ...s, body: countAsNote(s.body) };
+    });
+    // Still the one slide with its count under it: what is below stays as it is,
+    // an empty row over the count too.
+    if (!turned && draft.length === 1 && (under.length ? !draft[0].body.includes("\n\n") : draft[0].body === next)) return { from, lead: "", next: next + below, tail: "", end: to + below.length, turned };
+    // No longer the last thing of the song, the count of a last piece needs a
+    // stanza of its own: right under the whole one it would be that one's, and
+    // right over another row the count would be that row's. The empty row goes
+    // over the notes and chords that ride with the slide, never between them.
+    const end = to + below.length;
+    const parted = lines > 0 && !turned && goesOn(lyrics, from);
+    return { from: parted ? overNotes(lyrics, from) : from, lead: parted ? "\n" : "", next: lyricsOf(draft), tail: lyrics.slice(end + 1).split("\n")[0].trim() ? "\n" : "", end, turned };
+}
+
+// Where the notes and chords standing right over the row at `from` begin.
+function overNotes(lyrics, from) {
+    const rows = lyrics.slice(0, from).split("\n").slice(0, -1);
+    let at = from;
+    while (rows.length && rows[rows.length - 1].trim() && !sungText(rows[rows.length - 1]).trim() && !partRow(rows[rows.length - 1])) at -= rows.pop().length + 1;
+    return at;
+}
+
+// The count under the stanza that the slide at `from` is only a piece of, which
+// an empty row or a name typed cuts for good. -> { lyrics, turned }
+function noteBelow(lyrics, from) {
+    const rows = lyrics.slice(from).split("\n");
+    const stop = rows.findIndex((row, i) => i && (!row.trim() || namedRow(row)));
+    const at = (stop < 0 ? rows.length : stop) - 1;
+    // Right above a name, the notes are the name's.
+    const turned = at > 0 && !rows[stop]?.trim() ? countInRow(rows[at]) : 0;
+    if (!turned) return { lyrics, turned };
+    return { lyrics: lyrics.slice(0, from) + rows.map((row, i) => (i === at ? countAsNote(row) : row)).join("\n"), turned };
 }
 
 // The lyrics with slide `index` (at `span`) reading `next`. A stanza the
@@ -112,33 +190,45 @@ function keepNames(next, rest, label) {
 // cut again by count, so a line more or less in it pushed the lines of the
 // slides after it: then the stanza first gets its blank lines where its
 // slides end, as the editor's 2 / 4 linhas writes them (audit 2026-12-22,
-// DEZ-311).
+// DEZ-311). -> { lyrics, turned }: the count that stopped counting, 0 = none.
 function lyricsWith(lyrics, saved, index, span, next, lines) {
-    const put = (all, [from, to]) => all.slice(0, from) + keepNames(next, all.slice(to), saved[index].label).join("");
-    const plain = put(lyrics, span);
+    const put = (all, [from, to], text = next) => all.slice(0, from) + keepNames(text, all.slice(to), saved[index].label).join("");
+    const counted = countedEdit(saved, lyrics, index, span, next, lines);
+    if (counted) {
+        const { from, lead, tail, end, turned } = counted;
+        const over = lyrics.slice(from, span[0]);
+        const [text, rest] = keepNames(counted.next, tail + lyrics.slice(end), saved[index].label);
+        return { lyrics: lyrics.slice(0, from) + lead + over + text + rest, turned };
+    }
+    const { name } = partRow(next.split("\n")[0]) || {};
+    // Named at its top, the rows below take their own name back (keepNames).
+    const cuts = readBlocks(next).length > 1 || (name && (goesOn(lyrics, span[0]) || ![name, "", undefined].includes(saved[index].label)));
+    const below = cuts ? noteBelow(lyrics, span[1]) : { lyrics, turned: 0 };
+    const plain = { lyrics: put(below.lyrics, span), turned: below.turned };
     if (!(lines > 0)) return plain;
-    const base = slidesFromLyrics(plain, { lines });
+    const base = slidesFromLyrics(plain.lyrics, { lines });
     const after = saved.length - index - 1;
     if (base.length >= saved.length && sameText(saved.slice(0, index), base.slice(0, index)) && sameText(saved.slice(index + 1), base.slice(base.length - after))) return plain;
     const [a, b] = stanzaAt(lyrics, span[0]);
-    const cut = lyrics.slice(0, a) + reflowLyrics(lyrics.slice(a, b), lines) + lyrics.slice(b);
+    const stanza = reflowCounted(lyrics.slice(a, b), lines);
+    const cut = lyrics.slice(0, a) + stanza.lyrics + lyrics.slice(b);
     const at = slideSpan(cut, saved, index);
-    return at ? put(cut, at) : plain;
+    return at ? { lyrics: put(cut, at), turned: stanza.turned[0] || 0 } : plain;
 }
 
-// The Song patch for slide `index` now reading `text`, or { refused }
-// ("empty" too). Only lyrics, slides and line_starts change: the slide's own
+// The Song patch for slide `index` now reading `text` (`turned`: its count that
+// stopped counting), or { refused } ("empty" too). Only lyrics, slides and line_starts change: the slide's own
 // time stays on its first line, so repeat_starts still finds it.
 export function editSlide(row, index, text) {
     const song = readSaved(row);
     const open = slideToEdit(song, index);
     if (open.refused) return open;
-    const next = unCR(text).replace(/^\s*\n/, "").replace(/\s+$/, "");
+    const next = countUnder(unCR(text).replace(/^\s*\n/, "").replace(/\s+$/, ""));
     if (!next.trim()) return { refused: "empty" };
     const lyrics = unCR(song.lyrics);
     const lines = linesLimit(song.lines_per_slide);
     const saved = (song.slides || []).length ? song.slides : slidesFromLyrics(lyrics, { lines, chorded: true });
-    const newLyrics = lyricsWith(lyrics, saved, index, open.span, next, lines);
+    const { lyrics: newLyrics, turned } = lyricsWith(lyrics, saved, index, open.span, next, lines);
     let base = slidesFromLyrics(newLyrics, { lines, chorded: true });
     // Another stanza still cut as before stays so: it may be the one on the
     // screens, and only this slide was edited.
@@ -170,7 +260,7 @@ export function editSlide(row, index, text) {
     // marks do (this slide cut in two: its first half keeps them).
     const secs = followMode === "time" ? startsFromLines(base, splice(linesFromStarts(saved, saved.map((s) => (s.duration > 0 ? s.duration : null))))) : [];
     const slides = timedSlides(base, startsFromLines(base, lineStarts), { followMode, secs, total: song.duration || null });
-    return { patch: { lyrics: newLyrics, slides: slidesToSave(slides), line_starts: marked ? fitMarks(lineStarts, lineCount(base)) : [] } };
+    return { patch: { lyrics: newLyrics, slides: slidesToSave(slides), line_starts: marked ? fitMarks(lineStarts, lineCount(base)) : [] }, turned };
 }
 
 // The same edit over the song as it is stored now (audit 2026-12-22,

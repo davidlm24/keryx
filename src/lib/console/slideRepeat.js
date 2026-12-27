@@ -5,7 +5,7 @@
 // the Palco counts while a file leads (repeatTimes.js: the one rule for the ones
 // with no mark, "≈" here). What the page may do with them and what it says.
 // Pure, tested (slideRepeat.test.mjs); the page is SyncView.jsx. Console only.
-import { snap, distribute, fmtTime, setMark, shiftMarks, STEP } from "./lyricSync.js";
+import { snap, distribute, fmtTime, sameTime, setMark, shiftMarks, STEP } from "./lyricSync.js";
 import { repeatTimes } from "./repeatTimes.js";
 import { againTimes, slideStarts, withStarts, spreadStarts, isBlank } from "./slideDraft.js";
 import { timesSung, withCount, sized } from "./slideCount.js";
@@ -78,12 +78,12 @@ export function dragAgain(draft, k, i, t) {
 
 // ---------- The slides moved ----------
 
-// Each slide with a mark: its line, its time and its last marked repetition's
-// (its own time when it has none).
+// Each slide with a mark: its line, its number, its time and its last marked
+// repetition's (its own time when it has none), `rep` which one that is.
 const spansOf = (draft) => {
     const times = againTimes(draft);
     let line = 0;
-    return draft.flatMap((s, k) => { const i = line; line += s.lines.length; return isMark(s.at) ? [{ i, at: s.at, end: times[k].findLast(isMark) ?? s.at }] : []; });
+    return draft.flatMap((s, k) => { const i = line; line += s.lines.length; const rep = times[k].findLastIndex(isMark); return isMark(s.at) ? [{ i, k, at: s.at, end: times[k][rep] ?? s.at, rep }] : []; });
 };
 const repeated = (spans) => spans.some((x) => x.end > x.at);
 const cent = (v) => Math.round(v * 100) / 100;
@@ -104,6 +104,24 @@ export function placeSlide(draft, i, t) {
     const back = own && Math.sign(v - own.at) !== Math.sign(t - own.at);
     if (!back && v > lo && v + length < hi) starts[i] = v;
     return starts;
+}
+
+// Why the slide on line `i` does not come in at `t`, the time typed or playing now
+// ("" when it does, to the tenth): what stops it above.
+export function placeWhy(draft, i, t) {
+    const v = placeSlide(draft, i, t)[i];
+    if (!isMark(t) || sameTime(v, snap(t))) return "";
+    const spans = spansOf(draft);
+    const before = spans.findLast((x) => x.i < i);
+    const next = spans.find((x) => x.i > i);
+    const own = spans.find((x) => x.i === i);
+    let line = 0;
+    const slide = `slide ${draft.findIndex((s) => { line += s.lines.length; return line > i; }) + 1}`;
+    const nth = (x) => (x?.rep >= 0 ? `${x.rep + 2}ª vez` : "");
+    if (before && (isMark(v) ? t < v : t <= before.end)) return `O ${slide} fica depois da ${nth(before) || "entrada"} do slide ${before.k + 1} (${secs(before.end)}).`;
+    if (!next) return "";
+    const last = next.k === draft.length - 1 && isBlank(draft[next.k]);
+    return `${nth(own) ? `A ${nth(own)} do ${slide}` : `O ${slide}`} fica antes ${last ? "de onde a letra sai" : `da entrada do slide ${next.k + 1}`} (${secs(next.at)}).`;
 }
 
 // Several of them moved together (shiftMarks), as far as that goes.
@@ -170,7 +188,12 @@ export const COUNTS = [1, 2, 3, 4, 5, 6];
 export const timesWord = (n) => (n > 1 ? `${n}x` : "Uma vez só");
 export const barWord = (n) => (n > 1 ? `Repete ${n}x ▾` : "Repete ▾");
 export const REPEAT_TIP = "Quantas vezes seguidas este slide é cantado. Não cria slide novo.";
-export const repeatsWords = (k, n, counts) => `Slide ${k + 1} repete ${n}x.${counts ? " Grave ou marque o tempo de cada vez." : ""}`;
+export const repeatsWords = (k, n, counts) => (n > 1 ? `Slide ${k + 1} repete ${n}x.${counts ? " Grave ou marque o tempo de cada vez." : ""}` : `Slide ${k + 1}: uma vez só.`);
+// Desfazer over a count: how many times the slide is sung again ("" when no count changed).
+export function countBack(now, back) {
+    const k = now.length === back.length && now.every((s, i) => s.text === back[i].text) ? now.findIndex((s, i) => s.again.length !== back[i].again.length) : -1;
+    return k < 0 ? "" : repeatsWords(k, back[k].again.length + 1);
+}
 // "2ª", "≈ 2:35", "—".
 export const ordinal = (i) => `${i + 2}ª`;
 export const chipWord = (at, guess = null) => (isMark(at) ? secs(at) : isMark(guess) ? `≈ ${secs(guess)}` : "—");
