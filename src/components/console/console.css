@@ -1628,9 +1628,11 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 /* A panel with a title (Culto, Música, Tema, a section of Configurações)
    whose first area is a static group: the group's title would repeat it
    (Rodada O, O10 = C). Its header goes, unless it carries actions; the
-   title stays for screen readers and the settings search (data-cfg-k). */
+   title stays for screen readers and the settings search (data-cfg-k). One
+   that says whose it is keeps it on screen: a tag needs its name (Bíblia e
+   músicas › Passagens, owner 2026-12-27). */
 .console .kx-panel:has(> .kx-panel-h > .kx-section:not(:empty)) > .kx-panel-b > :is(.kx-group.is-static:first-child, .listhead:first-child + .kx-group.is-static) > .kx-group-h:not(:has(.kx-group-acts)),
-.console .kx-panel:has(> .kx-panel-h > .kx-section:not(:empty)) > .kx-panel-b > :is(.kx-group.is-static:first-child, .listhead:first-child + .kx-group.is-static) > .kx-group-h .kx-group-t,
+.console .kx-panel:has(> .kx-panel-h > .kx-section:not(:empty)) > .kx-panel-b > :is(.kx-group.is-static:first-child, .listhead:first-child + .kx-group.is-static) > .kx-group-h:not(:has(.cfg-scope)) .kx-group-t,
 .console .kx-panel:has(> .kx-panel-h > .kx-section:not(:empty)) > .kx-panel-b > .nv-scroll:first-child > .kx-group.is-static:first-child > .kx-group-h:not(:has(.kx-group-acts)),
 /* …and the Editor de temas', whose text bar sits between the title and the form (audit 2026-12-08, L19). */
 .console .kx-panel:has(> .kx-panel-h > .kx-section:not(:empty)) > .kx-panel-b > .tb-bar:first-child + .nv-scroll > .kx-group.is-static:first-child > .kx-group-h:not(:has(.kx-group-acts)),

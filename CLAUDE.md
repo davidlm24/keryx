@@ -1048,7 +1048,7 @@ the warnings stay). **Menus
   "da igreja" / "deste computador", `SCOPE_LABEL` and `SCOPE_TIP` in
   settings.js; I4 = A — it was a line of its own under the title; a page
   that mixes both has none: each group of Telas e saídas but the first wears it,
-  `GROUP_SCOPE`,
+  `GROUP_SCOPE`, and each of Bíblia e músicas, owner 2026-12-27,
   and Console's rows say it, owner 2026-12-22, mark 10 = A); its sections are
   `src/lib/console/settings.js`, old ids resolve through `resolveSection`;
   its search indexes every row in `settingsSearch.js` — a new `FormRow k`,
