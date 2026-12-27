@@ -10,19 +10,24 @@ import { isNoteLine } from "../chords.js";
 
 const isMark = (v) => Number.isFinite(v);
 
-// The slide's own rows, and what stands apart under it with a name of its own
-// ("[Intro] G  D" at the end of the song), which no slide shows.
+// The slide's own rows, and what stands apart under it, which no slide shows:
+// from the first part that is not notes and chords alone ("[Intro] G  D" at the end
+// of the song, "[Bis]"). Under the slide with no empty row, "[Bis]" would be sung.
 function ownRows(body) {
     const parts = String(body ?? "").split("\n\n");
-    const at = parts.findIndex((p, i) => i > 0 && p.split("\n").some((row) => namedRow(row)));
+    const at = parts.findIndex((p, i) => i > 0 && p.split("\n").some((row) => sungText(row).trim()));
     return at < 0 ? [parts.join("\n\n"), ""] : [parts.slice(0, at).join("\n\n"), `\n\n${parts.slice(at).join("\n\n")}`];
 }
 
 // Its own rows one under the other: an empty one over "//5x" gives it to the
-// stanza after, in the lyrics and on the Palco.
+// stanza after, in the lyrics and on the Palco. A count under "[Bis]" is the
+// stanza's too, as the Palco reads it: up with the notes there, in their order.
 function together(body) {
     const [own, apart] = ownRows(body);
-    return own.split("\n").filter((row) => row.trim()).join("\n") + apart;
+    const rows = apart.split("\n");
+    const up = countOf(apart) && !rows.some(namedRow) ? rows.filter(isNoteLine) : [];
+    const rest = up.length ? apart.split("\n\n").map((p) => p.split("\n").filter((row) => !isNoteLine(row)).join("\n")).filter(Boolean).map((p) => `\n\n${p}`).join("") : apart;
+    return [...own.split("\n"), ...up].filter((row) => row.trim()).join("\n") + rest;
 }
 
 // What is typed in the field, the same way: a count alone between empty rows is
@@ -44,8 +49,14 @@ export function rowsUnder(body) {
     return rows.slice(rows.findLastIndex((row) => sungText(row).trim()) + 1);
 }
 
+// The rows its screens read (the chorded twin): what stands apart is on none.
+export const rowsShown = (body) => ownRows(body)[0];
+
 // 0: once, or a slide with no words, which does not repeat.
 export const timesSung = (slide) => (String(slide?.text ?? "").trim() ? countOf(ownRows(slide.body)[0]) : 0);
+
+// The body with its count as the note of a cut stanza.
+export const countNoted = (body) => { const [own, apart] = ownRows(body); return countAsNote(own) + apart; };
 
 // The body with "//Nx" in its place: at the end of a one-line slide that had it
 // there, else in the last row under the stanza, where it is read. Never a second

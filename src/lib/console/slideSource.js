@@ -90,14 +90,16 @@ const besideName = (row) => row.trim().replace(/^\[[^\]]*\]\s*:?\s*/, "");
 export function withName(head, row) {
     const rows = rowsOf(head).filter((r, i, all) => r.trim() || (i && i < all.length - 1));
     const last = rows.findLastIndex((r) => partRow(r));
-    return last < 0 ? filled([...rows, row]).join("\n") : rows.map((r, i) => (i === last ? [row, !besideName(row) && besideName(r)].filter(Boolean).join(" ") : r)).join("\n");
+    // "[2x]" under chords would be sung.
+    return last < 0 ? filled(namedRow(row) ? [...rows, row] : [row, ...rows]).join("\n") : rows.map((r, i) => (i === last ? [row, !besideName(row) && besideName(r)].filter(Boolean).join(" ") : r)).join("\n");
 }
 // Rows that go into the middle of a slide: with no empty one and no name in them,
 // which would start another. The chords beside a name go on as a row of chords,
-// how many times it said as a note that counts nothing.
-export const innerRows = (text) => rowsOf(text).filter((row) => row.trim()).flatMap((row) => {
-    if (!namedRow(row)) return [row];
-    const words = besideName(row).split(/\s+/).filter(Boolean);
+// how many times it said as a note that counts nothing. `apart`: they stood on
+// their own, where "[2x]" is not sung.
+export const innerRows = (text, apart = false) => rowsOf(text).filter((row) => row.trim()).flatMap((row) => {
+    if (!(apart ? partRow : namedRow)(row)) return [row];
+    const words = (namedRow(row) ? besideName(row) : row).split(/\s+/).filter(Boolean);
     const chord = (w) => [w.replace(/[()|[\]]/g, ""), w.replace(/[|[\]]/g, "")].find(isChordToken);
     const chords = words.map(chord).filter(Boolean).map((c) => `[${c}]`).join("  ");
     const times = words.filter((w) => !chord(w)).join(" ").replace(/[()[\]|:–-]/g, "").trim();
@@ -132,6 +134,6 @@ export function slideSources(slides, lyrics) {
         out.push({ head: mine[0].head, body: mine.at(-1).count && !mine[0].first ? countAsNote(body) : body });
     }
     if (at !== lines.length || !out.length) return null;
-    if (tail) out.at(-1).body = filled([out.at(-1).body, tail]).join("\n\n");
+    if (tail) out.at(-1).body = [out.at(-1).body, tail].join("\n\n");
     return out;
 }

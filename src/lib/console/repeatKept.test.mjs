@@ -12,7 +12,7 @@ import { songContent } from "./content.js";
 import { draftOf, lineTimes, repeatStarts, insertSlide, slideStarts, undoneDraft, withStarts } from "./slideDraft.js";
 import { timesSung } from "./slideCount.js";
 import { againRead, placeSlide, placeWhy, setTimes, repeatsWords, countBack } from "./slideRepeat.js";
-import { withText, lyricsOf, countSlides, editText, addText, copyText, dropText } from "./slideText.js";
+import { withText, lyricsOf, countSlides, editText, splitText, joinText, addText, copyText, dropText } from "./slideText.js";
 import { editSlide, editSlideOver, slideToEdit, slidesToSave, timedSlides } from "./slideEdit.js";
 import { songToEdit, pickLines, undoPick, carryMarks } from "./songDraft.js";
 
@@ -82,6 +82,56 @@ test("Novo slide with an empty row over its count, and what comes after a song t
     assert.equal(insertParts("a\n\n// fim", [{ before: 0, label: "Solo" }]), "[Solo]\n\na\n\n// fim", "nothing after the last stanza: the notes stay as they are");
 });
 
+// What the page shows, saved and opened again: the words, the times, the counts.
+const shown = (draft) => draft.map((s) => [s.text, s.at]);
+const whole = (song, draft) => {
+    const back = kept(song, draft);
+    assert.deepEqual(shown(open(back)), shown(draft), back.lyrics);
+    assert.deepEqual(back.slides.map((s) => s.text), draft.map((s) => s.text));
+    return back.lyrics;
+};
+
+test("[Bis] or [2x] alone after an empty row is never a row of the slide above: not on the projector, no time moved (second review, finding 1)", () => {
+    for (const mark of ["[Bis]", "[2x]", "[2x] G  D", "[Bis]\n// suave", "[Repetir 2x]", "[Final] G  D"]) {
+        // At the end of a song with no count, another slide changed.
+        const end = songOf(`Quero ver tua glória\n\nTu és tudo para mim\nEu te adoro\n\n${mark}`, [5, 15, _]);
+        assert.equal(whole(end, setTimes(open(end), 0, 3).draft), `Quero ver tua glória\n//3x\n\nTu és tudo para mim\nEu te adoro\n\n${mark}`);
+        whole(end, editText(open(end), 0, "Quero ver a tua glória").draft);
+        // The slide above it: counted, cut, copied, one after it.
+        assert.match(whole(end, setTimes(open(end), 1, 3).draft), /Eu te adoro\n\/\/3x\n\n\[/);
+        for (const { draft } of [splitText(open(end), 1, 1), copyText(open(end), 1), addText(open(end), 1, "Santo")]) assert.equal(whole(end, draft).split(mark.split("\n")[0]).length, 2);
+        // Typed in the middle, and the slides around it joined.
+        const mid = songOf("Quero ver\n\nTu és tudo para mim\n\nSanto santo\n\nDigno é o Senhor", [5, 15, 30, 45]);
+        const draft = editText(open(mid), 1, `Tu és tudo para mim\n\n${mark}`).draft;
+        assert.deepEqual(shown(draft), shown(open(mid)));
+        assert.equal(whole(mid, draft), `Quero ver\n\nTu és tudo para mim\n\n${mark}\n\nSanto santo\n\nDigno é o Senhor`);
+        const again = open(save(mid, draft));
+        for (const d of [draft, again]) assert.deepEqual(shown(open(save(mid, joinText(d, 1).draft))), [["Quero ver", 5], ["Tu és tudo para mim\nSanto santo", 15], ["Digno é o Senhor", 45]]);
+        // After a part with no lyrics.
+        const solo = songOf(`Santo\n\n[Instrumental]\n\n${mark}`, [5, 15]);
+        assert.equal(whole(solo, editText(open(solo), 0, "Santo santo").draft), `Santo santo\n\n[Instrumental]\n\n${mark}`);
+    }
+    // A count under it is the stanza's, as the Palco reads it at the end of the song.
+    const under = songOf("Quero ver tua glória\n\nTu és tudo para mim\n\n[Bis]\n//5x", [10, 131]);
+    assert.deepEqual([counts(open(under)), palco(under)], [[0, 5], [_, TIMES]]);
+    assert.match(whole(under, addText(open(under), 1, "Santo").draft), /mim\n\/\/5x\n\n\[Bis\]\n\nSanto$/);
+    // Joined, [2x] over the second stanza is a note that counts nothing; the third
+    // slide, which went on with that name, has it as its own.
+    const over = songOf("um\n\n[2x]\ndois\n\ntrês", [5, 15, 30]);
+    assert.equal(whole(over, joinText(open(over), 0).draft), "um\n// estrofe 2x\ndois\n\n[2x]\ntrês");
+});
+
+test("a slide with its count and something apart under it: cut or joined, it stops counting too", () => {
+    for (const mark of ["[Bis]", "[Final] G  D"]) {
+        const song = songOf(`um\n\ndois\ntrês\n//5x\n\n${mark}`, [5, 131, _]);
+        assert.deepEqual(counts(open(song)), [0, 5]);
+        const cut = splitText(open(song), 1, 1);
+        assert.deepEqual([whole(song, cut.draft), cut.turned], [`um\n\ndois\n\ntrês\n// estrofe 5x\n\n${mark}`, 5]);
+        const one = joinText(open(song), 0);
+        assert.deepEqual([whole(song, one.draft), one.turned], [`um\ndois\ntrês\n// estrofe 5x\n\n${mark}`, 5]);
+    }
+});
+
 test("a count on a row of chords is the band's: the page and the Palco read the same (finding 3)", () => {
     for (const stanza of ["Santo, santo\n[G]  [D]  [Em] // 3x", "[G]Santo, [D]santo\n[G]  [D] //2x"]) {
         const song = songOf(`Quero ver tua glória\n\n[Refrão]\n${stanza}\n\nÚltima estrofe`);
@@ -142,12 +192,59 @@ test("Editar este slide… in a song cut by 2 linhas: the stanza cut takes its c
         assert.equal(cut.turned, 5);
         assert.ok(same(cut.song).every((n) => !n));
     }
+    // Cut by a name or by [Bis] alone, not only by an empty row between its words.
+    for (const [i, text, want] of [
+        [0, "um\ndois\n\n[Bis]", "um\ndois\n\n[Bis]\n[Refrão]\ntrês\nquatro\n// estrofe 5x"],
+        [1, "[Ponte]\ntrês\nquatro", "um\ndois\n[Ponte]\ntrês\nquatro\n// estrofe 5x"],
+        // The rows below have the old name back as their own.
+        [0, "[Ponte]\num\ndois", "[Ponte]\num\ndois\n[Refrão]\ntrês\nquatro\n// estrofe 5x"],
+    ]) {
+        const cut = box(song, i, text);
+        assert.equal(cut.song.lyrics, `[Refrão]\n${want}\n\n[Final]\nfim`);
+        assert.deepEqual([same(cut.song).filter(Boolean), cut.turned], [[], 5]);
+    }
+    // Named where it had no name, or with the same one: still one stanza.
+    assert.equal(box(songOf(lyrics.slice(9), song.line_starts, { lines_per_slide: 2 }), 0, "[Ponte]\num\ndois").song.lyrics, `[Ponte]\n${lyrics.slice(9)}`);
+    const again = box(song, 0, "[Refrão]\num\ndois");
+    assert.deepEqual([again.song.lyrics, again.turned], [`[Refrão]\n${lyrics}`, 0]);
     // One slide with its count, grown past the 2 linhas.
     const two = songOf(lyrics.replace("\ntrês\nquatro", ""), [131, _, 171], { lines_per_slide: 2 });
     assert.deepEqual([same(two), palco(two)[0]], [[5, 0], TIMES]);
     const grown = box(two, 0, "um\ndois\ntrês");
     assert.equal(grown.song.lyrics, "[Refrão]\num\ndois\ntrês\n// estrofe 5x\n\n[Final]\nfim");
     assert.deepEqual([same(grown.song), grown.turned], [[0, 0, 0], 5]);
+});
+
+test("Editar este slide… with the count apart at the end of a song cut by 2 linhas: only the box's rows change (second review, finding 2)", () => {
+    // One word corrected, with an equal "// 3x" in an earlier stanza.
+    const twice = songOf("Santo santo\n// 3x\n\nQuero ver\nTua glória\nEu te adoro\nPra sempre\n//5x\n\n// 3x", [1, 10, _, 131, _], { lines_per_slide: 2 });
+    const word = box(twice, 2, "Eu te adoro\nPara sempre");
+    assert.equal(word.song.lyrics, twice.lyrics.replace("Pra sempre", "Para sempre"));
+    assert.deepEqual([same(twice), same(word.song), word.song.slides.length, word.turned], [[3, 0, 3], [3, 0, 3], 3, 0]);
+    // One count, an empty row over it: it stays, with its times.
+    const apart = songOf("Primeira\n\num\ndois\ntrês\nquatro\n\n//5x", [1, 10, _, 131, _], { lines_per_slide: 2 });
+    for (const text of ["três\nquatro mesmo", "[G]três\nquatro", "três", "três\nquatro\n// suave"]) {
+        const one = box(apart, 2, text);
+        assert.equal(one.song.lyrics, apart.lyrics.replace("três\nquatro", text));
+        assert.deepEqual([same(one.song), palco(one.song)[2], one.turned], [[0, 0, 5], TIMES, 0], text);
+        assert.deepEqual(shown(open(one.song)).slice(0, 2), shown(open(apart)).slice(0, 2));
+    }
+    // Cut there, every count under it is the note of a cut stanza, and it is said.
+    const cut = box(twice, 2, "Eu te adoro\n\nPra sempre");
+    assert.equal(cut.song.lyrics, "Santo santo\n// 3x\n\nQuero ver\nTua glória\nEu te adoro\n\nPra sempre\n// estrofe 5x\n// estrofe 3x");
+    assert.deepEqual([same(cut.song), cut.turned], [[3, 0, 0, 0], 3]);
+    const long = box(apart, 2, "três\nquatro\ncinco");
+    assert.equal(long.song.lyrics, "Primeira\n\num\ndois\ntrês\nquatro\ncinco\n// estrofe 5x");
+    assert.deepEqual([same(long.song), long.turned], [[0, 0, 0, 0], 5]);
+    // A part with no lyrics, or [2x] alone, typed after the words: the count stays with them.
+    for (const [text, after] of [["[Instrumental]", [0, 0, 5, 0]], ["[2x]", [0, 0, 5]]]) {
+        const more = box(apart, 2, `três\nquatro\n\n${text}`);
+        assert.equal(more.song.lyrics, `Primeira\n\num\ndois\n\ntrês\nquatro\n//5x\n\n${text}`);
+        assert.deepEqual([same(more.song), palco(more.song)[2], more.turned], [after, TIMES, 0]);
+        const mid = box(songOf(), 1, `Tu és tudo para mim\n\n${text}`);
+        assert.equal(mid.song.lyrics, LYRICS.replace("//5x", `//5x\n\n${text}`));
+        assert.deepEqual([same(mid.song).slice(0, 2), palco(mid.song)[1], mid.turned], [[0, 5], TIMES, 0]);
+    }
 });
 
 test("the song editor's 2 / 4 linhas: a stanza cut has the note of a cut one, and says so (finding 4)", () => {
