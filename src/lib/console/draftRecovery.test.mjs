@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { DRAFT_DAYS, WRITE_MS, draftPrefix, draftWriter, pickDraft, draftQuestion, draftStep } from "./draftRecovery.js";
+import { DRAFT_DAYS, WRITE_MS, draftPrefix, draftWriter, pickDraft, draftQuestion, draftStep, draftTouched } from "./draftRecovery.js";
 import { focusesCancel } from "./confirm.js";
 import { songRevision } from "./songRevision.js";
 
@@ -129,4 +129,19 @@ test("draftStep: a result waiting to be used keeps the draft there was (DEZ-127)
     // reason to throw it away: it holds the marks made by hand before them.
     assert.equal(draftStep({ dirty: true, hold: true }), "keep");
     assert.equal(draftStep({ dirty: false, hold: true }), "keep");
+});
+
+test("Marcar os tempos: only what its own draft holds counts as changed there", () => {
+    const words = { dirty: true }; // the Editor de música: it keeps a draft of its own
+    const file = { dirty: true, infoDraft: { title: "Outro nome" } }; // Editar vídeo: kept in this one
+    // The song's words just recovered never shut the marks' own draft out, nor write a newer one with no marks.
+    assert.equal(draftTouched(false, words), false);
+    assert.equal(draftStep({ dirty: draftTouched(false, words) }), "clear");
+    assert.equal(draftTouched(true, words), true);
+    assert.equal(draftTouched(false, file), true, "a name typed here would be lost to the draft's");
+    assert.equal(draftTouched(false, { ...file, dirty: false }), false);
+    assert.equal(draftTouched(false, undefined), false);
+    // Off, the button says why.
+    const band = fs.readFileSync(new URL("../../components/console/useDraftRecovery.jsx", import.meta.url), "utf8");
+    assert.match(band, /disabled=\{dirty\} title=\{dirty \? "[^"]+" : undefined\}/);
 });

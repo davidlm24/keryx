@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { groupsOf, columnOf, litGroups, litAt, nextLine, isNear, glideMs, placeRows, FAINT, GLIDE_MS } from "./karaoke.js";
+import { groupsOf, columnOf, litGroups, litAt, nextLine, isNear, glideMs, placeRows, timeAt, underTitle, insetOf, FAINT, GLIDE_MS, EASE } from "./karaoke.js";
 
 const slide = (text, start, more) => ({ text, start, ...more });
 const song = (slides, karaoke, more) => ({ slides, stage: { karaoke }, index: 0, ...more });
@@ -138,6 +138,42 @@ test("no faint line runs over the song's title, and the lit ones do not move for
     assert.ok(tight.y[7] >= free.y[7] + 10 - 0.5 && tight.y[7] + h <= tight.top + 0.5);
     // The title over the area (the theme's own Margem): nothing changes.
     assert.deepEqual(at(-40), free);
+});
+
+// While the column glided up, the lines that left slid through the title still
+// fading (up to a quarter of a second, 27/12).
+test("a line that leaves is gone before the song's title, one that comes back shows once past it", () => {
+    assert.deepEqual([0, 1, -3, 7].map(timeAt), [0, 1, 0, 1]);
+    // The curve on the screen (cubic-bezier(.22, .7, .2, 1)): half the way in 15 % of the time.
+    assert.ok(Math.abs(timeAt(0.5) - 0.153) < 0.001);
+    assert.equal(EASE, "cubic-bezier(0.22, 0.7, 0.2, 1)");
+    for (let p = 0.05; p < 1; p += 0.05) assert.ok(timeAt(p) > timeAt(p - 0.05));
+
+    const fade = (a, oa, b, ob, head = 40) => underTitle({ y: a, o: oa }, { y: b, o: ob }, head, 600);
+    // From 90 up to -10, the title ends at 40: half the way, then nothing is left of it.
+    assert.deepEqual(fade(90, 1, -10, 0), { delay: 0, duration: 91, easing: "linear" });
+    assert.deepEqual(fade(90, FAINT, -10, 0), fade(90, 1, -10, 0));
+    // The way back (←) is the same one: out of sight until there.
+    assert.deepEqual(fade(-10, 0, 90, 1), { delay: 91, duration: 509, easing: EASE });
+    // One that stops short of the title, that stays, or that goes the other way: the glide's own fade.
+    assert.equal(fade(90, 1, 40, 0), null);
+    assert.equal(fade(150, 1, 60, FAINT), null);
+    assert.equal(fade(300, 1, 200, 1), null);
+    assert.equal(fade(90, 1, 300, 0), null);
+    assert.equal(fade(-10, 0, -90, 0), null);
+    // The theme's Margem at Sem puts the lit lines over the title at rest, as in
+    // Slides: they come in as ever, and leaving do not cross what is left of it.
+    assert.equal(fade(-60, 0, 20, 1), null);
+    assert.equal(fade(20, 1, -80, 0).duration, 0);
+});
+
+test("justified lines start together where the theme aligns them; in the Faixa, at its left", () => {
+    const of = (align, band = false, justify = true) => insetOf({ justify, band, align }, 1000, 400);
+    assert.deepEqual(["left", "center", "right"].map((a) => of(a)), [0, 300, 600]);
+    // The slide's Faixa is as wide as the screen: its justified text starts at the left, whatever the alignment.
+    assert.deepEqual(["left", "center", "right"].map((a) => of(a, true)), [0, 0, 0]);
+    // Not justified: each line is aligned by itself in the whole room.
+    assert.deepEqual(["left", "center", "right"].map((a) => of(a, false, false)), [0, 0, 0]);
 });
 
 test("the lit lines stand where the theme puts its text, and the nudge keeps them inside", () => {

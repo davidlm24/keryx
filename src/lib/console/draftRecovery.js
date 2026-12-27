@@ -54,6 +54,13 @@ export const draftQuestion = (what, offer, older = "") => ({
 // and a crash then lost everything done by hand (DEZ-127).
 export const draftStep = ({ dirty, hold = false }) => (hold ? "keep" : dirty ? "write" : "clear");
 
+// Marcar os tempos hosted by another page: what changed as its draft sees it. The
+// host's own changes count only when they are kept in this draft (Editar vídeo's
+// `infoDraft`). The Editor de música keeps the song's words in a draft of its own:
+// counting them shut the marks' draft out as soon as the words were recovered, and
+// wrote a newer one with no marks, which hid it.
+export const draftTouched = (dirty, host) => dirty || Boolean(host?.dirty && host.infoDraft);
+
 // Keeping them: every key typed wrote the whole song to localStorage, on the
 // thread that draws the letter (audit 2026-12-22, PERF-017). The last one put
 // is written WRITE_MS after the first change it holds, at once with flush

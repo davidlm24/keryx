@@ -162,6 +162,12 @@ export function recordLine(draft, k, row, t, step) {
 export const lineWord = (at, guess = null) => (isMark(at) ? shown(at) : isMark(guess) ? `≈ ${shown(guess)}` : "—");
 // The strip's count.
 export const markedWords = (slides, total, lines = null) => (lines ? `${slides}/${total} slides · ${lines.marked}/${lines.total} linhas` : `${slides}/${total} slides marcados`);
+// What leaves with the slides' marks when all of them go ("" when there is none): the
+// times of the lines, as far as this style shows them, and of the repetitions.
+export const innerNames = (draft, step) => [
+    linesRead(draft, step).some((s) => s.some((r) => r.row && isMark(r.at))) && "das linhas",
+    againTimes(draft).flat().some(isMark) && "das repetições",
+].filter(Boolean).join(" e ");
 // The one small sentence under Por vez ("" when there is nothing to say).
 export function styleNote({ step, follow, guessed = 0 }) {
     if (!step) return "";

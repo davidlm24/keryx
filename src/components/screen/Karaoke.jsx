@@ -4,7 +4,7 @@ import { keryx } from "@/api/keryxClient";
 import { useLiveState } from "@/hooks/useLiveState";
 import { watchFit } from "@/hooks/useBoxFit";
 import { fitScale, fitSearch, lineRoom, LINE_MIN } from "@/lib/screenFit";
-import { columnOf, litGroups, litAt, nextLine, isNear, glideMs, placeRows, hasWords, GAP } from "@/lib/karaoke";
+import { columnOf, litGroups, litAt, nextLine, isNear, glideMs, placeRows, underTitle, insetOf, hasWords, GAP, EASE } from "@/lib/karaoke";
 
 // A song in Karaokê on a screen (owner 2026-12-26, request 4; the rules are
 // src/lib/karaoke.js): the lit line, pair or stanza where the theme puts its
@@ -26,7 +26,6 @@ import { columnOf, litGroups, litAt, nextLine, isNear, glideMs, placeRows, hasWo
 // `clock`: { t, goes, rate }, the page Marcar os tempos drawing its draft at the
 // time it plays: the live state is not looked at, and who gives it draws the
 // column again at each line.
-const EASE = "cubic-bezier(.22, .7, .2, 1)";
 const AROUND = 3; // rows kept ready past the steps before and after
 
 export default function Karaoke({ content, look, titled, still = false, calm = false, ghost = false, late = 0, left, clock = null }) {
@@ -127,8 +126,7 @@ export default function Karaoke({ content, look, titled, still = false, calm = f
         const { y, show, top, height } = placeRows(near, [step.a - from, step.b - from], { room: el.clientHeight, pos: look.pos, pad: padY, gap: (GAP * screen) / 100, head, nudge: ((look.nudge || 0) * 0.5625 * screen) / 100 });
         const x = look.align === "left" ? padX : look.align === "right" ? el.clientWidth - padX - area.width : (el.clientWidth - area.width) / 2;
         const rows = near.map((r, i) => {
-            // Justified text (the theme's): the block stands where it is aligned, its lines start together.
-            const inset = look.extra.textAlign !== "justify" || look.align === "left" ? 0 : (area.width - r.m.w) / (look.align === "right" ? 1 : 2);
+            const inset = insetOf({ justify: look.extra.textAlign === "justify", band: look.band, align: look.align }, area.width, r.m.w);
             return { key: r.key, text: r.text, note: r.note, y: Math.round(y[i]), o: show[i], x: x + inset, w: area.width - inset, size: r.m.size, wrap: r.m.wrap };
         });
         const wide = sizeOf(column, Math.max(0, step.slide), area).w;
@@ -141,7 +139,9 @@ export default function Karaoke({ content, look, titled, still = false, calm = f
         // Laid out again where it was (a resize, a font): at once.
         const ms = still || calm || same || !nearby ? 0 : glideMs(nextAt === null ? null : (nextAt - t) / (clock?.rate || 1));
         was.current = here;
-        const drawn = { of: here.of, rows, back, ms, at: performance.now(), from: ms && view ? view.rows : null, turn: (view?.turn || 0) + (view && !same && !nearby ? 1 : 0) };
+        const olds = ms && view ? view.rows : null;
+        if (olds && title) for (const r of rows) { const old = olds.find((o) => o.key === r.key); r.fade = old ? underTitle(old, r, head, ms) : null; }
+        const drawn = { of: here.of, rows, back, ms, at: performance.now(), from: olds, turn: (view?.turn || 0) + (view && !same && !nearby ? 1 : 0) };
         if (left && !ghost) left.current.karaoke = drawn;
         setView(drawn);
     }, [id, geo, content.startedAt]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -151,9 +151,12 @@ export default function Karaoke({ content, look, titled, still = false, calm = f
         const gone = kept && view.from ? performance.now() - view.at : Infinity;
         if (gone >= view?.ms || !rowsRef.current) return;
         view.rows.forEach((r, i) => {
-            const old = view.from.find((o) => o.key === r.key);
-            const anim = old && rowsRef.current.children[i]?.animate?.([{ transform: move(0, old.y), opacity: old.o }, { transform: move(0, r.y), opacity: r.o }], { duration: view.ms, easing: EASE });
-            if (anim) anim.currentTime = gone;
+            const old = view.from.find((o) => o.key === r.key), el = rowsRef.current.children[i];
+            if (!old || !el?.animate) return;
+            const glide = { duration: view.ms, easing: EASE };
+            const way = el.animate([{ transform: move(0, old.y) }, { transform: move(0, r.y) }], glide);
+            const fade = el.animate([{ opacity: old.o }, { opacity: r.o }], { ...(r.fade || glide), fill: "backwards" });
+            way.currentTime = fade.currentTime = gone;
         });
     }, []); // eslint-disable-line react-hooks/exhaustive-deps
     // The Faixa or the Bloco takes its new size with the column: scaled, never laid out per frame.
@@ -167,13 +170,13 @@ export default function Karaoke({ content, look, titled, still = false, calm = f
         boxRef.current.animate?.([{ transform: `${move(old.x, old.y)} scale(${old.w / back.w}, ${old.h / back.h})` }, { transform: move(back.x, back.y) }], { duration: view.ms, easing: EASE });
     }, [back]); // eslint-disable-line react-hooks/exhaustive-deps
 
-    const transition = view?.ms ? `transform ${view.ms}ms ${EASE}, opacity ${view.ms}ms ${EASE}` : "none";
+    const travel = (fade) => (view?.ms ? `transform ${view.ms}ms ${EASE}, opacity ${fade ? `${fade.duration}ms ${fade.easing} ${fade.delay}ms` : `${view.ms}ms ${EASE}`}` : "none");
     const { maxWidth: _w, backgroundColor, padding, borderRadius, marginInline, alignSelf: _s, boxDecorationBreak: _d, WebkitBoxDecorationBreak: _k, ...extra } = look.extra;
     const fades = still || calm || ghost ? "" : "ks-kk-in";
     const silent = step.wall;
     return (
         <>
-            {titled && content.title && <div ref={titleRef} className="ks-title ks-kk-title" style={{ fontFamily: look.text.fontFamily, opacity: silent ? 0 : undefined, transition }}>{content.title}</div>}
+            {titled && content.title && <div ref={titleRef} className="ks-title ks-kk-title" style={{ fontFamily: look.text.fontFamily, opacity: silent ? 0 : undefined, transition: travel() }}>{content.title}</div>}
             <div className={`ks-content ks-kk ks-al-${look.align} ks-pos-${look.pos}`} style={{ "--ks-size": `${look.size}cqw`, ...look.vars }}>
                 <div ref={areaRef} className="ks-text ks-kk-area" style={{ ...look.text, ...extra }}>
                     <i ref={emRef} className="ks-kk-em" />
@@ -181,7 +184,7 @@ export default function Karaoke({ content, look, titled, still = false, calm = f
                     {view && (
                         <div key={view.turn} ref={rowsRef} className={fades} style={began && !view.turn ? { animationDelay: `${-began}ms` } : undefined}>
                             {view.rows.map((r) => (
-                                <div key={r.key} className={`ks-kk-row ${r.o === 1 ? "is-lit" : ""}`} aria-hidden={r.o ? undefined : "true"} style={{ left: r.x, width: r.w, transform: move(0, r.y), opacity: r.o, transition }}>
+                                <div key={r.key} className={`ks-kk-row ${r.o === 1 ? "is-lit" : ""}`} aria-hidden={r.o ? undefined : "true"} style={{ left: r.x, width: r.w, transform: move(0, r.y), opacity: r.o, transition: travel(r.fade) }}>
                                     <span className={r.wrap ? "is-wrap" : undefined} style={{ fontSize: `${r.size}em` }}>{r.note ? <Notes /> : r.text || " "}</span>
                                 </div>
                             ))}
