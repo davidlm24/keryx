@@ -78,6 +78,20 @@ export const blankWords = (live) => (live ? "Em branco" : "Em branco: o som cont
 export const recWords = (k, { after = false, again = null, count = 0, row = 0, rows = 0 } = {}) => (after ? "Gravando · Espaço tira a letra" : `Gravando · slide ${k + 1}${again !== null ? ` · vez ${again + 2} de ${count}` : row ? ` · linha ${row + 1} de ${rows}` : ""}`);
 export const recHelp = ({ after = false, live = false, again = null, row = 0 } = {}) => (after ? `Espaço tira a letra${live ? "" : ", o som continua"} · Esc para` : `Espaço marca${again !== null ? ` a ${again + 2}ª vez` : row ? ` a ${row + 1}ª linha` : ""} · ↓ pula para o próximo slide · Esc para`);
 
+// Gravar goes on from the gold: from the line (`row`) or the repetition (`again`) of
+// its slide, or from the slide's entry while that has no time (nothing in it can
+// have one before). The button says where, in the words of the recording. `repeats`:
+// after the slide itself comes its 2nd time (no line of its own to mark between).
+export const recFrom = (slide, { again = null, row = 0 } = {}) => (isMark(slide?.at) ? { again, row } : { again: null, row: 0 });
+export const recFromWords = (k, { after = false, again = null, row = 0 } = {}) => (after ? "Gravar onde a letra sai" : `Gravar a partir do slide ${k + 1}${again !== null ? ` · vez ${again + 2}` : row ? ` · linha ${row + 1}` : ""}`);
+export const recFromHelp = ({ after = false, live = false, again = null, step = 0, repeats = false } = {}) => (after ? `Toca, e o Espaço tira a letra${live ? "" : ", o som continua"}`
+    : `Toca e, a cada Espaço, marca o começo de ${again !== null || repeats ? "uma vez e pula para a próxima" : step === 1 ? "uma linha e pula para a próxima" : step ? "duas linhas e pula para as próximas" : "um slide e pula para o próximo"} · as marcas por onde a gravação passa dão lugar às novas`);
+
+// The gold (or the recording) on line `v` when a slide with no words goes in at
+// line `line` of the `n` there are: it goes with its slide. One put in at the
+// end is Depois da letra itself (line `n` while that row has no slide): it stays.
+export const goldPast = (v, line, n) => (v !== null && v >= line && line < n ? v + 1 : v);
+
 // The band once the recording reached its end or the lyrics got a time to
 // leave (`at`). A Fim (`end`) marked to take the lyrics off, as it was the only
 // way until 2026-12-26, still takes the sound (`cuts`: endCuts): `endOff` offers

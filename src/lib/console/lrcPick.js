@@ -119,9 +119,13 @@ export function missingChip(r) {
     return `Não batem: slides ${nos.slice(0, -1).join(", ")} e ${nos.at(-1)}`;
 }
 
+// The times inside the slides, which leave with their marks (innerNames, slideLines.js).
+const inside = (inner) => (inner ? `, com os tempos ${inner}` : "");
 // The dialog's foot when the song has marks already ("" = none): taking a
 // recording replaces them, one undo step (it was a question of its own).
-export const marksLeave = (marked) => (!marked ? "" : `${marked === 1 ? "A marca de agora sai" : `As ${marked} marcas de agora saem`} · Desfazer traz de volta`);
+export const marksLeave = (marked, inner = "") => (!marked ? "" : `${marked === 1 ? "A marca de agora sai" : `As ${marked} marcas de agora saem`}${inside(inner)} · Desfazer traz de volta`);
+// The same in a question, before what takes their place ("às de …", "a 7 marcas …").
+export const marksGive = (marked, inner = "") => `${marked === 1 ? "A marca de agora" : `As ${marked} marcas de agora`}${inside(inner)}${inner ? "," : ""} ${marked === 1 ? "dá" : "dão"} lugar`;
 
 // "m:ss" for a recording's length.
 export const fmtLength = (s) => (Number.isFinite(s) && s > 0 ? `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}` : "");

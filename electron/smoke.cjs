@@ -1561,6 +1561,15 @@ async function checkConsole(webContents, { live, outputs, videoFile }) {
         result.chordTranspose = Boolean(stageWin) && await waitFor(() => stageWin.webContents.executeJavaScript("(() => { const seg = [...document.querySelectorAll('.ns-seg')].find((g) => g.querySelector('.ns-tx') && g.querySelector('.ns-tx').textContent.startsWith('Deus')); return Boolean(seg && seg.querySelector('.ns-ch').textContent === 'Ab'); })()").catch(() => false), 4000);
         await js("window.keryxDesktop.displays.close('/StageView')");
         outputs.setAssignment("/StageView", { target: stageTarget });
+        // The console reads its windows every 5 s: a read while the Palco was open
+        // takes this close for a drop, and its alert turns the pill orange and
+        // takes the place of the Saídas status. Forget it, as the operator would.
+        await sleep(5500);
+        if (await js("(() => { const a = [...document.querySelectorAll('.topbar .tb-alert')].find((e) => e.textContent.includes('Palco fechada')); if (!a) return false; const r = a.getBoundingClientRect(); a.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 8, clientY: r.bottom })); return true; })()")) {
+            await waitFor(() => js("Boolean(document.querySelector('.console .ctx-menu[role=menu]'))"), 3000);
+            await click(".console .ctx-menu button", "Esquecer");
+            await waitFor(() => js("Boolean(document.querySelector('.topbar .kx-status'))"), 3000);
+        }
         await js(`window.keryxDesktop.db.call("Song", "update", [${JSON.stringify(song.id)}, { lyrics: "Primeiro slide do console\\n\\nSegundo slide do console", slides: [{ text: "Primeiro slide do console" }, { text: "Segundo slide do console" }] }])`);
         live.call("clear", {});
         await waitFor(() => !live.get().content);
