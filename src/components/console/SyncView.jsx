@@ -40,7 +40,7 @@ import { STYLES, AT_A_TIME, lineStep, lineStops, draftContent, litNow, recordedA
 import { setTimes, againRead, againWhy, putAgain, dragAgain, placeSlide, placeWhy, moveSlides, recordAgain, shareOut, firstChange, COUNTS, timesWord, barWord, REPEAT_TIP, repeatsWords, countBack, ordinal, repeatNote, repeatWhy } from "@/lib/console/slideRepeat";
 import { menuItem } from "@/lib/console/menuLabels";
 import { withText, hasText, lyricsOf, editText, splitText, splitWhy, joinText, joinWhy, addText, copyText, dropText, dropWhy, guessedStarts, guessWords, editWhy, dropQuestion, turnedWords, APART, EMPTY_WORDS } from "@/lib/console/slideText";
-import { PARTS, BLANK_HERE, blankAt, leaveWhy, blankSpans, afterWords, blankWords, recWords, recHelp, recFrom, recFromWords, recFromHelp, leftBand, endCuts, bandOf } from "@/lib/console/blankSlide";
+import { PARTS, BLANK_HERE, blankAt, leaveWhy, blankSpans, afterWords, blankWords, recWords, recHelp, recFrom, recFromWords, recFromHelp, goldPast, leftBand, endCuts, bandOf } from "@/lib/console/blankSlide";
 
 const isMark = (v) => Number.isFinite(v);
 const firstLine = (text) => String(text || "").split("\n").find((l) => l.trim()) || "";
@@ -543,7 +543,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
             // Past the last slide only while Depois da letra has none yet.
             const past = inserted === back.length && (!hasAfter || afterSlide(back) >= 0);
             setSel(past ? draftGroups(back).at(-1).first : line);
-            setRec((v) => (v === null ? null : inserted !== null ? (v > line ? v - 1 : v) : (v >= line ? v + 1 : v)));
+            setRec((v) => (v === null ? null : inserted === null ? goldPast(v, line, n) : v > line ? v - 1 : v));
         } else if (text) {
             setSel(draftGroups(back)[Math.max(0, Math.min(text.was ? text.at : text.at - 1, back.length - 1))].first);
             setRec(null);
@@ -734,13 +734,14 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
     };
     // Lyrics that are one slide, split here (0: one slide again): each new
     // slide comes in at the time of its own first line; so do the marks a
-    // Desfazer on screen goes back to.
+    // Desfazer on screen goes back to. The new ones may have none: the gold leaves
+    // Depois da letra for the first slide, or Espaço would take the lyrics off.
     const splitBy = (k) => {
         // One that repeats changes the lyrics too: cut, its count is a note.
         if (edited || draft.some((s) => s.again.length)) { const next = cutDraft(draft, k); putText({ draft: next, at: 0, was: draft.length, now: next.length, turned: draft.find((s) => s.again.length)?.again.length + 1 || 0 }, 0); return; }
         splitLyrics(k);
     };
-    const splitLyrics = (k) => { shutRow(); setRep(null); setSplit(k); if (k) setRec(null); setAligned((a) => (k ? null : cutWaiting(a, k))); setDone((d) => cutWaiting(d, k)); setDraft((d) => cutDraft(d, k)); };
+    const splitLyrics = (k) => { shutRow(); setRep(null); setSplit(k); if (k) { setRec(null); setSel((v) => (v >= afterLine ? 0 : v)); } setAligned((a) => (k ? null : cutWaiting(a, k))); setDone((d) => cutWaiting(d, k)); setDraft((d) => cutDraft(d, k)); };
     // The file on the page goes (another one comes in; "" = none): it stops,
     // and with it the adjustment going and the result waiting, which were for
     // it (swapDraft: the marks before it come back), and so does "Tudo
@@ -1449,8 +1450,8 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
         setDraft(at === null ? next : withStarts(next, setMark(slideStarts(next), line, at)));
         setAligned((a) => a && { ...shiftAligned(a, line), before: put(a.before) });
         setSug(null); setDone(null); setFinished(false); setPicked(new Set());
-        setSel((v) => (at !== null && rec === null ? line : v >= line ? v + 1 : v));
-        setRec((v) => (v !== null && v >= line ? v + 1 : v));
+        setSel((v) => (at !== null && rec === null ? line : goldPast(v, line, n)));
+        setRec((v) => goldPast(v, line, n));
         setRep((r) => (r && r.line >= line ? { ...r, line: r.line + 1 } : r));
         return running ? " O ajuste das marcas foi cancelado." : "";
     };

@@ -87,6 +87,11 @@ export const recFromWords = (k, { after = false, again = null, row = 0 } = {}) =
 export const recFromHelp = ({ after = false, live = false, again = null, step = 0, repeats = false } = {}) => (after ? `Toca, e o Espaço tira a letra${live ? "" : ", o som continua"}`
     : `Toca e, a cada Espaço, marca o começo de ${again !== null || repeats ? "uma vez e pula para a próxima" : step === 1 ? "uma linha e pula para a próxima" : step ? "duas linhas e pula para as próximas" : "um slide e pula para o próximo"} · as marcas por onde a gravação passa dão lugar às novas`);
 
+// The gold (or the recording) on line `v` when a slide with no words goes in at
+// line `line` of the `n` there are: it goes with its slide. One put in at the
+// end is Depois da letra itself (line `n` while that row has no slide): it stays.
+export const goldPast = (v, line, n) => (v !== null && v >= line && line < n ? v + 1 : v);
+
 // The band once the recording reached its end or the lyrics got a time to
 // leave (`at`). A Fim (`end`) marked to take the lyrics off, as it was the only
 // way until 2026-12-26, still takes the sound (`cuts`: endCuts): `endOff` offers

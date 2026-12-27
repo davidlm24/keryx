@@ -2,7 +2,7 @@
 // Slide em branco and Depois da letra in Marcar os tempos (owner 2026-12-26).
 import test from "node:test";
 import assert from "node:assert/strict";
-import { PARTS, blankAt, leaveWhy, blankSpans, afterWords, blankWords, recWords, recHelp, recFrom, recFromWords, recFromHelp, leftBand, endCuts, bandOf } from "./blankSlide.js";
+import { PARTS, blankAt, leaveWhy, blankSpans, afterWords, blankWords, recWords, recHelp, recFrom, recFromWords, recFromHelp, goldPast, leftBand, endCuts, bandOf } from "./blankSlide.js";
 import { isNoLyrics } from "../songParts.js";
 
 const slide = (text, at = null) => ({ text, label: text ? "" : "Instrumental", at, lines: [at === null ? null : 0], again: [], seconds: null });
@@ -55,6 +55,13 @@ test("the words of the row, the picture and the recording", () => {
     assert.equal(recWords(9, { after: true }), "Gravando · Espaço tira a letra");
     assert.match(recHelp(), /^Espaço marca · ↓ pula/);
     assert.match(recHelp({ after: true }), /o som continua/);
+});
+
+test("a slide with no words put in: the gold goes with its slide, and stays on Depois da letra", () => {
+    // Two slides of two lines (n = 4): 4 is Depois da letra while it has no slide.
+    assert.deepEqual([0, 2, 4].map((v) => goldPast(v, 2, 4)), [0, 3, 5], "between the two: what comes after moves one line down");
+    assert.deepEqual([0, 2, 4].map((v) => goldPast(v, 4, 4)), [0, 2, 4], "at the end it is that row's slide: line 5 would be no row at all");
+    assert.equal(goldPast(null, 2, 4), null, "not recording");
 });
 
 test("Gravar goes on from the gold: a line or a repetition of a slide already marked, else its entry", () => {
