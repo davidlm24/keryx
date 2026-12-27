@@ -68,9 +68,16 @@ const numbers = (list) => (Array.isArray(list) ? list : []).filter((n) => typeof
 // of them (src/lib/console/lyricSync.js, savedMarks).
 const slidesOf = (s) => (Array.isArray(s.slides) ? s.slides : []);
 const marksOf = (s) => (s.follow_mode === "time" ? `time ${s.slide_seconds ?? ""}` : numbers(slidesOf(s).length ? slidesOf(s).map((x) => x?.start) : s.line_starts));
+// The times of a slide's repetitions ("//5x"), by the slide's own mark.
+const repeatsOf = (s) => {
+    const at = slidesOf(s).map((x) => x?.start).filter((n) => typeof n === "number");
+    const live = (Array.isArray(s.repeat_starts) ? s.repeat_starts : []).filter((r) => numbers(r?.again) && at.some((n) => Math.abs(n - r.of) < 0.011));
+    return live.length ? JSON.stringify(live.map((r) => [r.of, r.again])) : "";
+};
 const HAS = {
     chords: chordsOf,
     marks: marksOf,
+    repeats: repeatsOf,
     audio: (s) => s.audio_url || "",
     notes: (s) => String(s.musician_notes ?? "").trim(),
     sheet: (s) => String(s.chords ?? "").trim(),
@@ -80,11 +87,14 @@ const HAS = {
 const SAY = {
     chords: ["a cifra", "outra cifra"],
     marks: ["os tempos marcados", "outros tempos marcados"],
+    repeats: ["os tempos das repetições", "outros tempos das repetições"],
     audio: ["o playback", "outro playback"],
     notes: ["as notas para os músicos", "outras notas para os músicos"],
     sheet: ["a cifra separada", "outra cifra separada"],
     key: ["o tom", "outro tom"],
 };
+// The repetitions' times go and stay with the marks: said apart only alone.
+const saidOnce = (keys) => keys.filter((k) => k !== "repeats" || !keys.includes("marks"));
 // Fields that only mean something together: the lyrics as they are broken into
 // slides and lines, with the times of those lines; the file with what was set
 // on it; and how the lyrics follow it.
@@ -99,7 +109,8 @@ const blank = (v) => v === null || v === undefined || v === "" || (Array.isArray
 // marks, which belong to its file and its lines —, the most complete (chords,
 // marks, a playback), the newest of two as complete. Marks with no file of
 // their own take a playback another copy has without marks (as when a song's
-// playback is swapped: the marks stay). The length is that sound's, else the
+// playback is swapped: the marks stay). The times of the repetitions may come
+// from a copy with the same marks on the same file. The length is that sound's, else the
 // one a copy had; the single fields it left empty are filled, and the plays
 // added up.
 function patchFor(copies) {
@@ -119,6 +130,10 @@ function patchFor(copies) {
     for (const f of TEXT) put(f, text[f]);
     for (const f of SOUND) put(f, sound[f]);
     for (const f of FOLLOW) put(f, follow[f]);
+    if (!repeatsOf(follow)) {
+        const other = copies.find((s) => repeatsOf(s) && marksOf(s) === marksOf(text) && HAS.audio(s) === HAS.audio(sound));
+        if (other) put("repeat_starts", other.repeat_starts);
+    }
     put("duration", [sound, ...copies].map((s) => s.duration).find((n) => Number(n) > 0) ?? keep.duration);
     for (const f of ALONE) if (blank(keep[f])) put(f, rest.find((s) => !blank(s[f]))?.[f]);
     if (!keep.is_favorite && rest.some((s) => s.is_favorite)) patch.is_favorite = true;
@@ -141,7 +156,7 @@ export function mergePlan(group, { serviceItems = [], templates = [], history = 
     const [keep, ...rest] = copies;
     const patch = patchFor(copies);
     const after = { ...keep, ...patch };
-    const lost = Object.keys(HAS).filter((k) => copies.some((s) => HAS[k](s) && HAS[k](s) !== HAS[k](after)));
+    const lost = saidOnce(Object.keys(HAS).filter((k) => copies.some((s) => HAS[k](s) && HAS[k](s) !== HAS[k](after))));
     const remove = rest.map((s) => s.id);
     const gone = new Set(remove);
     const items = serviceItems
@@ -168,7 +183,7 @@ export function mergeText(plan, when) {
     const after = { ...keep, ...patch };
     const one = remove.length === 1;
     const list = (words) => (words.length > 1 ? `${words.slice(0, -1).join(", ")} e ${words.at(-1)}` : words[0]);
-    const came = Object.keys(HAS).filter((k) => !HAS[k](keep) && HAS[k](after)).map((k) => SAY[k][0]);
+    const came = saidOnce(Object.keys(HAS).filter((k) => !HAS[k](keep) && HAS[k](after))).map((k) => SAY[k][0]);
     const left = lost.map((k) => SAY[k][HAS[k](after) ? 1 : 0]);
     return `Fica a mais recente (${when})${came.length ? `, com ${list(came)} ${one ? "da outra" : "das outras"}` : ""}.`
         + ` As setlists e os modelos de culto passam a usar ela, e ${one ? "a outra cópia é excluída" : `as outras ${remove.length} cópias são excluídas`}.`

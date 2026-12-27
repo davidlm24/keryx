@@ -36,7 +36,7 @@ import { RepeatChips, RepeatDialog } from "./SlideRepeat";
 import KaraokePreview, { bringKaraoke } from "./KaraokePreview";
 import { columnOf } from "@/lib/karaoke";
 import { STYLES, AT_A_TIME, lineStep, lineStops, draftContent, litNow, recordedAt, linesRead, countLines, lineWhy, putLine, dragLine, recordLine, lineWord, markedWords, styleNote } from "@/lib/console/slideLines";
-import { setTimes, againRead, againWhy, putAgain, dragAgain, placeSlide, moveSlides, recordAgain, shareOut, firstChange, COUNTS, timesWord, barWord, REPEAT_TIP, repeatsWords, ordinal, repeatNote, repeatWhy } from "@/lib/console/slideRepeat";
+import { setTimes, againRead, againWhy, putAgain, dragAgain, placeSlide, placeWhy, moveSlides, recordAgain, shareOut, firstChange, COUNTS, timesWord, barWord, REPEAT_TIP, repeatsWords, countBack, ordinal, repeatNote, repeatWhy } from "@/lib/console/slideRepeat";
 import { menuItem } from "@/lib/console/menuLabels";
 import { withText, hasText, lyricsOf, editText, splitText, splitWhy, joinText, joinWhy, addText, copyText, dropText, dropWhy, guessedStarts, guessWords, editWhy, dropQuestion, turnedWords, APART, EMPTY_WORDS } from "@/lib/console/slideText";
 import { PARTS, BLANK_HERE, blankAt, leaveWhy, blankSpans, afterWords, blankWords, recWords, recHelp, leftBand, endCuts, bandOf } from "@/lib/console/blankSlide";
@@ -503,6 +503,8 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
         const removed = entry.removed === undefined ? null : partAt(recut === null ? entry.draft : cutDraft(entry.draft, recut), entry.removed);
         const { text } = entry; // the slides' words changed (putText)
         const back = undoneDraft(entry.draft, draft, { recut, inserted, removed, text });
+        const sungNow = countBack(draft, back);
+        if (sungNow) say?.(sungNow);
         const before = slideStarts(back);
         const at = before.findIndex((v, i) => (isMark(v) ? v !== starts[i] : isMark(starts[i])));
         const was = recut === null && draftShape(back) === shape ? firstChange(draft, back, step > 0) : null; // it may be a repetition, or a line
@@ -674,7 +676,8 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
     // A slide row's edits act on its first line; ✕ clears the whole slide.
     const slideRange = (g) => Array.from({ length: g.end - g.first }, (_, k) => g.first + k);
     const clearSlide = (g) => { change(setMark(starts, g.first, null)); pointAt(g.first); };
-    const setSlide = (g, v) => change(placeSlide(draft, g.first, v));
+    // Its time typed, or now (Aqui): stopped by what is around it, it says by what.
+    const setSlide = (g, v) => { const why = placeWhy(draft, g.first, v); change(placeSlide(draft, g.first, v)); if (why) say?.(why); };
     // Repetition `i` of slide `k` at `v` (its chip's field, Aqui; null: ×), or refused.
     const setAgain = (k, i, v = now()) => {
         const why = v === null ? "" : againWhy(draft, k, i, v);
@@ -1362,7 +1365,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
     const repeatAt = (k, times) => {
         setCounting(null);
         const res = setTimes(draft, k, times);
-        if (res.draft) putText(res, k, times > 1 ? repeatsWords(k, times, countsAgain) : "");
+        if (res.draft) putText(res, k, repeatsWords(k, times, countsAgain));
     };
     const repeatItems = (k) => [...COUNTS.map((c) => ({ label: timesWord(c), checked: c === timesOf(k), onSelect: () => repeatAt(k, c) })), "sep",
         { label: "Outro…", checked: timesOf(k) > COUNTS.at(-1), onSelect: () => setCounting(k) }];
@@ -1384,7 +1387,7 @@ export default function SyncView({ host, mediaOnly = false, title = "", artist =
     })));
     const barBlank = onAfter ? "Escolha um slide da letra" : !rows.length || isBlank(draft[barK]) ? "Um slide em branco não tem letra" : "";
     const slideBar = byLine && rows.length > 0 && (
-        <SlideBar name={onAfter ? "Depois da letra" : `Slide ${barK + 1}`} acts={[
+        <SlideBar name={onAfter ? "Depois da letra" : `Slide ${barK + 1}`} long={onAfter} acts={[
             { label: "Editar", icon: "edit", title: "Editar a letra deste slide · F2 ou dois cliques", why: textWhy || barBlank, run: () => editSlideAt(barK) },
             { label: "Dividir", icon: "split", title: "Dividir em dois slides: o primeiro fica com o tempo", why: textWhy || barBlank || splitWhy(draft, barK), run: () => splitSlideAt(barK) },
             { label: "Juntar", icon: "join", title: "Juntar com o próximo slide: fica o tempo deste", short: true, why: textWhy || barBlank || joinWhy(draft, barK), run: () => joinSlideAt(barK) },

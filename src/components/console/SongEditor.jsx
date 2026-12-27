@@ -19,6 +19,7 @@ import { parseChords, slidesFromLyrics, linesLimit, parseDuration, formatDuratio
 import { durationEdit, DURATION_HINT } from "@/lib/console/durationEdit";
 import { startsFromLines, followModeOf } from "@/lib/console/lyricSync";
 import { songToEdit, draftToEdit, openMarks, carryMarks, followLyrics, lostWords, pickLines, undoPick } from "@/lib/console/songDraft";
+import { turnedWords } from "@/lib/console/slideText";
 import { hasInlineChords, transposeInline, transposeChords, transposeKey, readKey } from "@/lib/chords";
 import { keyChords } from "@/lib/cifra";
 import { parseSongText } from "@/lib/songFormats/text";
@@ -238,7 +239,7 @@ export default function SongEditor({ c, songId, draft = null, themes = [], onClo
         };
         put(after);
         if (after.lyrics !== before.lyrics) {
-            c.say(after.split > 0 ? `Letra dividida em blocos de ${after.split} ${after.split === 1 ? "linha" : "linhas"}.` : "A letra voltou às estrofes de antes.", {
+            c.say([after.split > 0 ? `Letra dividida em blocos de ${after.split} ${after.split === 1 ? "linha" : "linhas"}.` : "A letra voltou às estrofes de antes.", ...after.turned.map(turnedWords)].join(" "), {
                 label: "Desfazer", run: () => {
                     const back = undoPick(before, after, lyricsNow.current);
                     // Saved meanwhile, the saved slides are the new ones: split again.

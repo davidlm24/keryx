@@ -1,5 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Icon from "./Icon";
+import { lastInputWasKeyboard } from "./useDialogFocus";
 import { Btn } from "./kx";
 import { EMPTY_WORDS, becomes, countSlides } from "@/lib/console/slideText";
 import { openInView } from "@/lib/console/keepInView";
@@ -15,6 +16,7 @@ const isMark = (v) => Number.isFinite(v);
 export function TimeField({ value, guess = "", onCommit, onBad, sug = false, low = false, disabled = false, label = "Tempo do slide", autoFocus = false }) {
     const [text, setText] = useState(null);
     const cancelled = useRef(false);
+    const byKeys = useRef(false); // reached with Tab: Enter and Esc leave it on its slide's row
     const field = useRef(null);
     useLayoutEffect(() => { if (autoFocus) { field.current?.focus({ preventScroll: true }); field.current?.select(); } }, []); // eslint-disable-line react-hooks/exhaustive-deps
     const shown = text ?? (isMark(value) ? fmtTime(value) : "");
@@ -29,13 +31,15 @@ export function TimeField({ value, guess = "", onCommit, onBad, sug = false, low
     const bad = text !== null && parseTime(text) === undefined;
     return (
         <input ref={field} disabled={disabled} aria-invalid={bad || undefined} className={`sync-time ${bad ? "is-bad" : ""} ${sug && isMark(value) ? "is-sug" : ""} ${low && isMark(value) ? "is-low" : ""}`} value={shown} placeholder={guess || "—"} title={guess && !isMark(value) ? "Entra por estimativa · Aqui marca" : undefined} aria-label={`${label} (m:ss.cc)`} spellCheck={false}
-            onClick={(e) => e.stopPropagation()} onChange={(e) => setText(e.target.value)} onBlur={commit}
+            onClick={(e) => e.stopPropagation()} onChange={(e) => setText(e.target.value)} onFocus={() => { byKeys.current = !autoFocus && lastInputWasKeyboard(); }} onBlur={commit}
             onKeyDown={(e) => {
                 if (e.key !== "Enter" && e.key !== "Escape") return;
                 e.preventDefault();
                 e.stopPropagation();
                 cancelled.current = e.key === "Escape";
+                const row = byKeys.current ? e.currentTarget.closest(".sync-ln, .sync-row")?.querySelector("button:is(.sync-slide, .sync-txt)") : null;
                 e.currentTarget.blur();
+                row?.focus({ preventScroll: true });
             }} />
     );
 }
@@ -47,10 +51,11 @@ export function TimeField({ value, guess = "", onCommit, onBad, sug = false, low
 // The bar: the gold slide's name and its actions, [{ label, icon, title, run, short? }]
 // (`why`: off, with the reason in the tooltip; `menu`: it opens one, `on`: it has
 // something set). In a narrow column the name
-// goes first, then the words of the `short` ones; the glyph and the tooltip stay.
-export function SlideBar({ name, acts }) {
+// goes first, then the words of the `short` ones; the glyph and the tooltip
+// stay. A `long` name is never cut: a short one that is off gives its word before.
+export function SlideBar({ name, long = false, acts }) {
     return (
-        <div className="sync-lbar" role="toolbar" aria-label={`Letra · ${name}`}>
+        <div className={`sync-lbar ${long ? "is-long" : ""}`} role="toolbar" aria-label={`Letra · ${name}`}>
             <div className="sync-lbar-in">
                 <b className="sync-lbar-n">{name}</b>
                 {acts.map(({ label, icon, title, why, run, short, menu, on }) => (

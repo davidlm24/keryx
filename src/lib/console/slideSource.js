@@ -59,7 +59,8 @@ function countRow(body) {
     let i = rows.length - 1;
     while (i > 0 && !rows[i].trim()) i--;
     if (isNoteLine(rows[i])) return timesIn(rows[i]) ? i : -1;
-    return sungGroups(rows).length === 1 && timesIn(rows[i]) ? i : -1;
+    // After a row of chords it is the band's: the screens leave that row out whole.
+    return sungGroups(rows).length === 1 && sungText(rows[i]).trim() && timesIn(rows[i]) ? i : -1;
 }
 // How many times a row of its own says ("//5x"), else 0.
 export const countInRow = (row) => (isNoteLine(row) ? timesIn(row) : 0);

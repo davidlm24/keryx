@@ -7,7 +7,7 @@
 // is SyncView.jsx. Console only.
 import { editMarks, rowKeys, followStarts, fmtTime } from "./lyricSync.js";
 import { isBlank, lineTimes } from "./slideDraft.js";
-import { sized, timesSung, countKept } from "./slideCount.js";
+import { sized, timesSung, countKept, countUnder } from "./slideCount.js";
 import { againRead } from "./slideRepeat.js";
 import { readStanzas, sungGroups, wordsOf, slideSources, countOf, countAsNote, withoutCount, nameIn, withName, innerRows } from "./slideSource.js";
 
@@ -60,7 +60,7 @@ const slideFrom = (head, label, body, words) => ({ text: words.join("\n"), label
 // What is written in the field, as slides: an empty row or a "[Name]" row
 // starts another. `label`: the name they go on with. [] when it has no words.
 function piecesOf(text, label = "") {
-    const { list, tail } = readStanzas(unCR(text));
+    const { list, tail } = readStanzas(countUnder(unCR(text)));
     const out = [];
     for (const s of list) {
         if (s.name && s.groups.length) label = s.name;
@@ -98,7 +98,7 @@ const changed = (draft, at, was, slides, turned = 0) => ({ draft: settle([...dra
 // in at its own first line's time when that has one. -> {} when nothing changed
 export function editText(draft, k, text) {
     const s = draft[k];
-    const next = unCR(text).replace(/^(\s*\n)+/, "").trimEnd();
+    const next = countUnder(unCR(text).replace(/^(\s*\n)+/, "").trimEnd());
     if (next === s.body.trimEnd()) return {};
     const pieces = piecesOf(next, s.label).map((p) => (isBlank(p) ? p : { ...p, body: countKept(p.body, s.body) }));
     if (!pieces.length) return { refused: "empty" };

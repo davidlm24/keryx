@@ -3,8 +3,10 @@
 // the lyrics as "//5x" (read by countOf, slideSource.js), and how it is written
 // there. Its `again` always has one place per time after the 1st.
 // Pure, tested (slideRepeat.test.mjs). Console only.
-import { countOf, countInRow, withoutCount, sungGroups } from "./slideSource.js";
-import { namedRow, sungText } from "../songParts.js";
+import { countOf, countInRow, countAsNote, withoutCount, sungGroups } from "./slideSource.js";
+import { reflowLyrics } from "../songImport.js";
+import { namedRow, readBlocks, sungText } from "../songParts.js";
+import { isNoteLine } from "../chords.js";
 
 const isMark = (v) => Number.isFinite(v);
 
@@ -14,6 +16,32 @@ function ownRows(body) {
     const parts = String(body ?? "").split("\n\n");
     const at = parts.findIndex((p, i) => i > 0 && p.split("\n").some((row) => namedRow(row)));
     return at < 0 ? [parts.join("\n\n"), ""] : [parts.slice(0, at).join("\n\n"), `\n\n${parts.slice(at).join("\n\n")}`];
+}
+
+// Its own rows one under the other: an empty one over "//5x" gives it to the
+// stanza after, in the lyrics and on the Palco.
+function together(body) {
+    const [own, apart] = ownRows(body);
+    return own.split("\n").filter((row) => row.trim()).join("\n") + apart;
+}
+
+// What is typed in the field, the same way: a count alone between empty rows is
+// the stanza's above it.
+export function countUnder(text) {
+    const parts = String(text ?? "").split(/\n\s*\n/);
+    const out = [];
+    for (const part of parts) {
+        const alone = countOf(part) > 0 && part.split("\n").every((row) => !row.trim() || isNoteLine(row));
+        if (alone && readBlocks(out.at(-1)).at(-1)?.rows.some((row) => sungText(row).trim())) out.push(`${out.pop()}\n${part}`);
+        else out.push(part);
+    }
+    return out.length < parts.length ? out.join("\n\n") : text;
+}
+
+// The rows under the slide's last line ("//5x", a note, chords).
+export function rowsUnder(body) {
+    const rows = ownRows(body)[0].split("\n").filter((row) => row.trim());
+    return rows.slice(rows.findLastIndex((row) => sungText(row).trim()) + 1);
 }
 
 // 0: once, or a slide with no words, which does not repeat.
@@ -53,10 +81,31 @@ export function countKept(body, was) {
     return withCount(bare, countOf(rows[at])) + apart;
 }
 
-// The slide with as many repetitions as its rows say, the times it had kept in
-// order. One whose rows are not known (made apart from the lyrics) stays.
-export function sized(slide) {
-    if (typeof slide.body !== "string") return slide;
+// The lyrics cut every `lines` rows (reflowLyrics): a stanza cut there is no
+// longer what repeats, and its count becomes the note that says so. -> { lyrics,
+// turned }: the counts that stopped counting.
+export function reflowCounted(lyrics, lines) {
+    const turned = new Set();
+    const blocks = lines > 0 ? readBlocks(lyrics) : [];
+    // The notes after the last stanza are its own.
+    const last = blocks.findLastIndex((b) => b.head || b.rows.length);
+    if (last >= 0) blocks[last].rows.push(...blocks.splice(last + 1).flatMap((b) => b.notes));
+    const text = blocks.map(({ notes, head, rows }) => {
+        const own = rows.join("\n");
+        const n = sungGroups(rows).length > lines ? countOf(own) : 0;
+        if (n) turned.add(n);
+        return [...notes, head, n ? countAsNote(own) : own].filter(Boolean).join("\n");
+    }).join("\n\n");
+    return { lyrics: reflowLyrics(turned.size ? text : lyrics, lines), turned: [...turned] };
+}
+
+// The slide as its rows say it: they stand together, and it has as many
+// repetitions as they count, the times it had kept in order. One whose rows are
+// not known (made apart from the lyrics) stays.
+export function sized(from) {
+    if (typeof from.body !== "string") return from;
+    const body = together(from.body);
+    const slide = body === from.body ? from : { ...from, body };
     const n = Math.max(0, timesSung(slide) - 1);
     return slide.again.length === n ? slide : { ...slide, again: Array.from({ length: n }, (_, i) => (isMark(slide.again[i]) ? slide.again[i] : null)) };
 }

@@ -4,6 +4,7 @@ import { Btn } from "./kx";
 import { usePlaced } from "./Menu";
 import { useDialogFocus } from "./useDialogFocus";
 import { slideToEdit, editSlide, editSlideOver, REFUSED_WORDS } from "@/lib/console/slideEdit";
+import { turnedWords } from "@/lib/console/slideText";
 import { songRevision, saveSongOver } from "@/lib/console/songRevision";
 
 // "Editar este slide…" (owner 2026-11-12, mockup "Editar o slide e só o som
@@ -96,7 +97,7 @@ export default function SlideEditPop({ c, edit, onClose, onSongSaved, onOpenSong
             });
             if (!saved) { setOpen({ ...open, error: REFUSED_WORDS[now.refused] }); setBusy(false); return; }
             const row = saved[0].data;
-            c.say("Slide salvo na letra da música.");
+            c.say(["Slide salvo na letra da música.", turnedWords(now.turned)].filter(Boolean).join(" "));
             onSongSaved?.(row);
             onClose();
             if (leaveToEditor) onOpenSong?.(songId);

@@ -4141,7 +4141,7 @@ own, inside one it cuts it and the rest names itself again). The editor's
 **The slides are changed in the list** (owner 2026-12-26, request 1; `src/lib/console/slideText.js`
 and `slideSource.js`, tested; `SlideField.jsx`): a bar over the list, "Slide 8 · Editar · Dividir ·
 Juntar · Novo slide · Repete ▾", stays while the list scrolls and acts on the gold slide, the row chosen (the gold wash; the green ring too
-at the playhead; in a narrow column its name goes first, then the words of Juntar and Novo slide). Editar (F2, a double click) opens the row as
+at the playhead; in a narrow column its name goes first, then the words of Juntar and Novo slide; "Depois da letra" is never cut: Juntar, off there, gives its word before). Editar (F2, a double click) opens the row as
 a field with the slide's rows as the lyrics have them; the media goes on and every key typed is text;
 Pronto (Ctrl+Enter, or a press outside), Cancelar (Esc, first of all); an empty line makes two slides
 ("vira 2 slides"). Dividir: two lines cut at once, more show the line that cuts (pointer, ↑ ↓, Enter);
@@ -4164,11 +4164,13 @@ slide, its number and its mark stay, the lyrics say `//5x` under it (in place at
 chip under its words and a ring on the lane (no flag, lower, on a line from the slide's mark) for each time after
 the 1st: the chip's ordinal plays from it, a click on its time opens the field with Aqui and × beside it, inside the
 chip; a time out of its place is refused with the reason, and a slide moved stops where a marked repetition would be
-lost (`placeSlide`, `moveSlides`). Espaço marks the slide, then each repetition ("Gravando · slide 8 · vez 2 de 5"; ↓ skips to the
+lost (`placeSlide`, `moveSlides`), its field and Aqui saying which one (`placeWhy`). Closed from the keyboard the field gives
+the focus back to its chip, or its row; after the mouse nothing holds it. Espaço marks the slide, then each repetition ("Gravando · slide 8 · vez 2 de 5"; ↓ skips to the
 next slide), then the next slide. With some marked the others show "≈", by the same rule as on air
 (repeatTimes.js); with none, nothing counts. They count only following a video or playback by its marks (else a
 line says so and the chips hide), move with their slide, snap to no cut and are in no count of slides; Distribuir
-gives each a share, LRCLIB and "De outra gravação" bring theirs. Divided, the count becomes "// estrofe 5x".
+gives each a share, LRCLIB and "De outra gravação" bring theirs. Divided, here, in "Editar este slide…" or by the song
+editor's 2/4 linhas, the count becomes "// estrofe 5x", said in the toast (`turnedWords`).
 **Estilo** (owner 2026-12-26, request 4; `slideLines.js`, tested; `KaraokePreview.jsx`): under Avanço,
 Slides | Karaokê and, in Karaokê, **Por vez** 1 linha | 2 linhas | Estrofe (`Song.karaoke`; what the screens
 draw is **Karaokê** above). Still one row per slide; with 1 or 2 linhas each line, or pair by its first one, has

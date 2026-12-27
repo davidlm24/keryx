@@ -3148,7 +3148,8 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 .console .sync .sync-time::placeholder { color: var(--fg-3); opacity: 1; }
 /* The bar over the slides (owner 2026-12-26, request 1): it stays while the list scrolls under it and acts on the
    gold slide. The group clips instead of hiding, or it would be the box the bar sticks to. A narrow column drops
-   the slide's name first, then the words of the last two; the buttons keep their glyph and tooltip. */
+   the slide's name first, then the words of the last two; the buttons keep their glyph and tooltip. "Depois da
+   letra" is never cut: just before it would be, the one that is off there (Juntar) gives its word. */
 .kx.console .sync .kx-group.is-open > .kx-group-b > .kx-group-in:has(> .sync-lbar) { overflow: clip; }
 .console .sync :has(> .kx-group .sync-lbar) { scroll-padding-top: 40px; }
 .console .sync .sync-lbar { position: sticky; top: calc(-1 * var(--space-1)); z-index: var(--z-screen); container: sync-lbar / inline-size; background: var(--bg-2); border-block: 1px solid var(--line-soft); }
@@ -3159,6 +3160,7 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
   .console .sync .sync-lbar-in { justify-content: flex-start; padding-left: var(--space-1); }
   .console .sync .sync-lbar-n { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
 }
+@container sync-lbar (min-width: 427px) and (max-width: 454px) { .console .sync .sync-lbar.is-long .is-short:disabled > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
 @container sync-lbar (max-width: 376px) { .console .sync .sync-lbar .is-short > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
 /* A slide open in its row: its words in a field, or its lines with the one that cuts it in two. */
 .console .sync .sync-row.sync-open { align-items: flex-start; margin: 2px 0; padding: var(--space-2); background: var(--bg-3); box-shadow: inset 0 0 0 1px var(--line-strong); }
