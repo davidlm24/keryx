@@ -139,11 +139,12 @@ export const itemsFor = (serviceId, source, from = 0) => (source || []).map((it,
 export const STATUS = [["DRAFT", "Rascunho"], ["READY", "Planejado"], ["COMPLETED", "Feito"]];
 export const statusOf = (s) => ({ planning: "DRAFT", ready: "READY", completed: "COMPLETED", LIVE: "READY", ARCHIVED: "COMPLETED" }[s] || s || "DRAFT");
 
-// "Nome · função" -> { member_name, role }
+// "Nome · função" -> { member_name, role }; with no função the role stays empty:
+// "Equipe" is the phones' word (owner 2026-12-27; a saved "Equipe" stays as it is).
 export function parseMember(text) {
     const [name, ...rest] = String(text || "").split("·");
     const member_name = name.trim();
-    return member_name ? { member_name, role: rest.join("·").trim() || "Equipe" } : null;
+    return member_name ? { member_name, role: rest.join("·").trim() } : null;
 }
 
 // What a stage dragged from the Biblioteca becomes in the Setlist:

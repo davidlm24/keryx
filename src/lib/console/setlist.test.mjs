@@ -85,7 +85,8 @@ test("status and team members", () => {
     assert.equal(statusOf("READY"), "READY");
     assert.equal(statusOf(undefined), "DRAFT");
     assert.deepEqual(parseMember("Ana Souza · Ministra, voz"), { member_name: "Ana Souza", role: "Ministra, voz" });
-    assert.deepEqual(parseMember("Pedro"), { member_name: "Pedro", role: "Equipe" });
+    assert.deepEqual(parseMember("Pedro"), { member_name: "Pedro", role: "" });
+    assert.deepEqual(parseMember("Pedro · "), { member_name: "Pedro", role: "" });
     assert.equal(parseMember("  "), null);
 });
 
