@@ -150,7 +150,7 @@ export function managedCategories(stored, entries) {
     return [...lead, ...extra];
 }
 
-const taken = (list, name, except = null) => ownName(name) || list.some((c) => c !== except && fold(c) === fold(name));
+const taken = (list, name) => ownName(name) || list.some((c) => fold(c) === fold(name));
 
 // Each change answers { list, name } or { error } (the message to show).
 export function addCategory(list, name) {
@@ -160,14 +160,28 @@ export function addCategory(list, name) {
     return { list: [...list, n], name: n };
 }
 
-// A name in use outside the list joins it with its new name.
+// A name in use outside the list joins it with its new name. A name another
+// category has joins the two (owner 2026-12-27, DEZ-445): the answer carries
+// `joins`, the name as that one writes it, and the editor asks first
+// (joinQuestion), for afterwards nothing says which file came from which.
 export function renameCategory(list, from, to) {
     const n = cleanName(to);
     if (from === FALLBACK_CATEGORY) return { error: `"${FALLBACK_CATEGORY}" não muda de nome: é onde ficam os fundos de uma categoria excluída.` };
     if (!n) return { error: "Dê um nome à categoria." };
-    if (taken(list, n, from)) return { error: `Já existe a categoria "${n}".` };
+    if (ownName(n)) return { error: `Já existe a categoria "${n}".` };
+    const other = list.find((c) => c !== from && fold(c) === fold(n));
+    if (other) return { list: list.filter((c) => c !== from), name: other, joins: other };
     return { list: list.includes(from) ? list.map((c) => (c === from ? n : c)) : [...list, n], name: n };
 }
+
+// Before two categories become one: how many files (`noun`: [one, many]) move,
+// and that it does not come back (it opens on Cancelar). `also`: what else
+// happens to those files.
+export const joinQuestion = (from, to, n, noun, also = "") => ({
+    title: `Juntar "${from}" com "${to}"?`,
+    text: `Já existe a categoria "${to}". ${n ? `${n === 1 ? `1 ${noun[0]} vai` : `${n} ${noun[1]} vão`} de "${from}" para ela` : `"${from}" está vazia`}, e "${from}" sai da lista. Não dá para desfazer.${also ? ` ${also}` : ""}`,
+    ok: "Juntar", danger: true,
+});
 
 export function removeCategory(list, name) {
     if (name === FALLBACK_CATEGORY) return { error: `"${FALLBACK_CATEGORY}" não se exclui: é onde ficam os fundos de uma categoria excluída.` };

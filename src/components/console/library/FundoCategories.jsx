@@ -7,7 +7,7 @@ import { useConfirm, deleteQuestion } from "../ConfirmDialog";
 import { usePrefs, updateUser } from "@/hooks/useUser";
 import { useGerar } from "@/hooks/useGerar";
 import { gerarCategoryNote } from "@/lib/console/gerarView";
-import { FALLBACK_CATEGORY, managedCategories, addCategory, renameCategory, removeCategory, moveCategory, inCategory } from "@/lib/console/backgroundPrefs";
+import { FALLBACK_CATEGORY, managedCategories, addCategory, renameCategory, removeCategory, moveCategory, inCategory, joinQuestion } from "@/lib/console/backgroundPrefs";
 import { moveFundos, moveMedia } from "@/lib/console/categoryMoves";
 import { managedMediaCategories, addMediaCategory, renameMediaCategory, removeMediaCategory, mediaInCategory } from "@/lib/console/mediaCategories";
 
@@ -17,7 +17,8 @@ import { managedMediaCategories, addMediaCategory, renameMediaCategory, removeMe
 // `rows(name)`: what is in one; `keep(list)` saves the list (a User field);
 // `moveAll(from, to)` rewrites what was in one, all or nothing, before the
 // list changes (categoryMoves.js); `ops`: the rules (add, rename, remove,
-// move; each answers { list, name } or { error }); `noun`: [one, many];
+// move; each answers { list, name } or { error }, a rename onto another
+// category's name also `joins`: it asks, then the two are one); `noun`: [one, many];
 // `aside(from, to)`: what else happens to the files that change category
 // ("" = nothing). "Outros" receives what was in a deleted category and is
 // never renamed or deleted.
@@ -39,11 +40,13 @@ export function CategoriesEditor({ c, names, rows, keep, moveAll, ops, noun, ico
         setDraft("");
         run(() => keep(r.list), `Categoria "${r.name}" criada.`);
     };
-    const rename = (from, to) => {
+    const rename = async (from, to) => {
         const r = ops.rename(names, from, to);
         if (r.error) { c.say(r.error); return false; }
-        const also = (rows(from).length && aside?.(from, r.name)) || "";
-        return run(async () => { await moveAll(from, r.name); await keep(r.list); }, `"${from}" agora é "${r.name}".${also ? ` ${also}` : ""}`);
+        const n = rows(from).length;
+        const also = (n && aside?.(from, r.name)) || "";
+        if (r.joins && !(await confirm(joinQuestion(from, r.joins, n, noun, also)))) return false;
+        return run(async () => { await moveAll(from, r.name); await keep(r.list); }, r.joins ? `"${from}" agora está em "${r.name}".` : `"${from}" agora é "${r.name}".${also ? ` ${also}` : ""}`);
     };
     const remove = async (name) => {
         const r = ops.remove(names, name);
