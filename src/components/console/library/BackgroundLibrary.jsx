@@ -5,7 +5,7 @@ import { Btn, IconBtn, Seg, WinTabs, SelectManyBtn, SelBar, RowMark } from "../k
 import { useMultiSelect } from "../useMultiSelect";
 import { useDialogFocus, useDialogStart } from "../useDialogFocus";
 import { pickedOf } from "@/lib/console/multiSelect";
-import { backgroundQuestion, backgroundSay, backgroundAction, backgroundRemoval, prefsAfterDelete } from "@/lib/console/bulkDelete";
+import { backgroundQuestion, backgroundSay, backgroundAction, backgroundRemoval, prefsAfterDelete, inUseNotice } from "@/lib/console/bulkDelete";
 import { backgroundUse, bringable, broughtBack } from "@/lib/console/backgroundUse";
 import ScreenRenderer from "@/components/screen/ScreenRenderer";
 import VideoStill from "@/components/screen/VideoStill";
@@ -112,8 +112,8 @@ export default function BackgroundLibrary({ c, request, onDone, escRef = null })
     const confirm = useConfirm();
     const what = (b) => (b.kind === "video" ? "o vídeo de fundo" : "a imagem de fundo");
     const gone = (b) => { if (sel?.value === b.url) setSel(null); };
-    // Who still shows a background, read from the store when it is asked: its
-    // settings stay, hidden, while something does (backgroundUse.js, DEZ-380).
+    // Who uses a background, read from the store when it is asked: one in use
+    // does not leave (owner 2026-12-27, backgroundUse.js).
     const usesNow = async () => {
         const all = (name) => keryx.entities[name].list().catch(() => null);
         const [themeRows, services, templates, pieces, materials, screens, user] = await Promise.all([all("ProjectionTheme"), all("Service"), all("ServiceTemplate"), all("CommunicationVideo"), all("BibleMaterial"), all("OutputPref"), keryx.auth.me().catch(() => null)]);
@@ -128,16 +128,25 @@ export default function BackgroundLibrary({ c, request, onDone, escRef = null })
         if (!b.pref?.id) return;
         await (uses.inUse(b.url) ? keryx.entities.BackgroundPref.update(b.pref.id, HIDE) : keryx.entities.BackgroundPref.delete(b.pref.id));
     };
+    // Before one leaves: in use, who uses it is said instead. Read again after
+    // the answer, for the question may have stayed open.
+    const mayLeave = async (b, question = null) => {
+        const free = async () => {
+            const { used } = backgroundRemoval([b], (await usesNow()).by);
+            if (used.length) await confirm(inUseNotice(used));
+            return !used.length;
+        };
+        return (await free()) && (!question || ((await confirm(question)) && (await free())));
+    };
     const act = {
         use: (b) => take({ kind: b.kind, value: b.url }),
         exclude: async (b) => {
-            const uses = (await usesNow()).say([b.url]);
-            if (!(await confirm({ title: `Excluir ${what(b)}?`, text: [`"${b.name}" vem com o KERYX e sai da biblioteca de vez. Para usar de novo, traga a imagem do computador.`, uses].filter(Boolean).join(" "), ok: "Excluir", danger: true }))) return;
+            if (!(await mayLeave(b, { title: `Excluir ${what(b)}?`, text: `"${b.name}" vem com o KERYX e sai da biblioteca de vez. Para usar de novo, traga a imagem do computador.`, ok: "Excluir", danger: true }))) return;
             await save(b, { hidden: true, favorite: false }, "Fundo excluído.");
             gone(b);
         },
         delete: async (b) => {
-            if (!(await confirm(deleteQuestion(what(b), b.name, (await usesNow()).say([b.url]))))) return;
+            if (!(await mayLeave(b, deleteQuestion(what(b), b.name)))) return;
             try {
                 await keryx.entities.Media.delete(b.mediaId);
                 // Its settings go with it, unless another copy of the file is
@@ -149,6 +158,7 @@ export default function BackgroundLibrary({ c, request, onDone, escRef = null })
             } catch (err) { c.say(err?.message || "Não foi possível excluir."); }
         },
         untrack: async (b) => {
+            if (!(await mayLeave(b))) return;
             try { await untrack(b, await usesNow()); gone(b); c.say(`"${b.name}" saiu dos fundos. Continua na Mídia.`); } catch (err) { c.say(err?.message || "Não foi possível tirar dos fundos."); }
         },
     };
@@ -310,15 +320,14 @@ export default function BackgroundLibrary({ c, request, onDone, escRef = null })
     const pickedAction = backgroundAction(backgroundRemoval(picked));
     // Every one marked: ONE question that splits the origins (backgroundRemoval;
     // factory photos out for good, files sent here deleted, Mídia pictures only
-    // out of the backgrounds). Each row counts by its own result: a file whose
+    // out of the backgrounds; the ones in use stay). Each row counts by its own result: a file whose
     // delete failed keeps its settings (prefsAfterDelete), and a Mídia picture
     // whose settings could not go is not said to have left.
     const removeMany = async (rows = picked) => {
-        const plan = backgroundRemoval(rows);
-        const going = [...plan.exclude, ...plan.delete, ...plan.untrack];
-        const question = backgroundQuestion(plan, (await usesNow()).say(going.map((b) => b.url)));
-        if (!question) return;
-        if (!(await confirm(question))) return;
+        const asked = backgroundRemoval(rows, (await usesNow()).by);
+        const question = backgroundQuestion(asked);
+        if (!question && asked.used.length) await confirm(inUseNotice(asked.used));
+        if (!question || !(await confirm(question))) return;
         const done = { exclude: 0, delete: 0, untrack: 0, failed: 0 };
         const left = [];
         const each = async (kind, list, fn) => {
@@ -328,7 +337,10 @@ export default function BackgroundLibrary({ c, request, onDone, escRef = null })
                 if (ok) { done[kind]++; left.push(b); } else done.failed++;
             }
         };
+        // What something took while the question was open stays too.
         const uses = await usesNow();
+        const plan = backgroundRemoval([...asked.exclude, ...asked.delete, ...asked.untrack], uses.by);
+        done.failed = plan.used.length;
         // Through the library's own save (useSaveBackgroundPref): a single
         // action racing this one never makes a second BackgroundPref row.
         await each("exclude", plan.exclude, (b) => save(b, { hidden: true, favorite: false }));

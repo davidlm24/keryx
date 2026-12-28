@@ -11,6 +11,7 @@ import { useDialogFocus } from "./useDialogFocus";
 // Salvar, confirm.js unsavedQuestion; Fase C of the vistoria, 2026-12-07).
 // `no`: the other button's word when it is a choice, not a way out
 // ("Pular", Já está na Mídia: src/lib/mediaRepeats.js); Esc still answers it.
+// `info`: nothing to answer, only `no` ("Fechar"; a background in use, inUseNotice).
 // `list`: names of what goes (several at once, src/lib/console/bulkDelete.js);
 // `warn`: lines on what is in use (a Setlist, the default theme), in amber.
 // Esc or Cancelar answer no; Enter on the focused button answers it. A
@@ -44,7 +45,7 @@ export default function ConfirmDialog({ request, onAnswer }) {
                 </div>
                 <div className="acts">
                     {request.save && <button type="button" className="kx-btn kx-btn-brand kx-t" onClick={() => onAnswer("save")}>{request.save}</button>}
-                    <button ref={okRef} type="button" className="kx-btn kx-btn-air kx-t" onClick={() => onAnswer(true)}>{request.ok || "Excluir"}</button>
+                    {!request.info && <button ref={okRef} type="button" className="kx-btn kx-btn-air kx-t" onClick={() => onAnswer(true)}>{request.ok || "Excluir"}</button>}
                     <button ref={noRef} type="button" className="kx-btn kx-t" onClick={() => onAnswer(false)}>{request.no || "Cancelar"}</button>
                 </div>
             </div>

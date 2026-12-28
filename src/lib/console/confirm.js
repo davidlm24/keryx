@@ -18,6 +18,7 @@ const DESTROYS = /^(Excluir|Descartar)\b/;
 export const unsavedQuestion = (text, { save = "Salvar", title = "Mudanças não salvas" } = {}) => ({ title, text, ok: "Descartar", save, no: "Continuar editando" });
 
 export function focusesCancel(request = {}) {
+    if (request.info) return true; // its one button
     if (typeof request.danger === "boolean") return request.danger;
     return DESTROYS.test(request.ok || "Excluir");
 }

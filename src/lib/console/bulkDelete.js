@@ -32,6 +32,8 @@ export const NOUNS = Object.freeze({
 });
 
 const LIST_MAX = 5;
+// backgroundUse.js: a list that could be using the background did not read.
+export const UNREAD_USE = "Não deu para conferir tudo o que pode usar o fundo: tente de novo";
 const plural = (n, [one, many]) => (n === 1 ? one : many);
 
 // The names shown in the question: up to 5, then "e mais n".
@@ -187,12 +189,16 @@ export function deletedSay(n, noun = NOUNS.item, failed = 0) {
 // after, prefsAfterDelete), Mídia pictures out of the backgrounds only (their
 // BackgroundPref goes, the Mídia keeps them). One already excluded has
 // nowhere further to go: `skipped`.
+// One something still uses stays (owner 2026-12-27): `used`, [entry, names].
 //   entries  the marked backgrounds (backgroundList entries)
-// -> { exclude, delete, untrack, skipped }
-export function backgroundRemoval(entries = []) {
-    const plan = { exclude: [], delete: [], untrack: [], skipped: [] };
+//   by(url)  who uses it (backgroundUse.js)
+// -> { exclude, delete, untrack, skipped, used }
+export function backgroundRemoval(entries = [], by = () => []) {
+    const plan = { exclude: [], delete: [], untrack: [], skipped: [], used: [] };
     for (const b of entries) {
         const out = backgroundActions(b)[0];
+        const names = out ? by(b.url) : [];
+        if (names.length) { plan.used.push([b, names]); continue; }
         (out ? plan[out] : plan.skipped).push(b);
     }
     return plan;
@@ -204,8 +210,9 @@ export function backgroundRemoval(entries = []) {
 //   deleted          the entries whose Media row is gone
 //   backgroundMedia  every background row of the Media table, as it was
 //   inUse(url)       whether something still shows it (backgroundUse.js)
-// -> { drop, hide }: the ids to delete, and the ones that stay hidden (the
-// themes and cultos on the file keep its dim and blur; DEZ-380).
+// -> { drop, hide }: the ids to delete, and the ones that stay hidden: the file
+// was free when it was asked (backgroundRemoval) and something took it since,
+// here or on another computer, which keeps its dim and blur.
 export function prefsAfterDelete(deleted = [], backgroundMedia = [], inUse = () => false) {
     const gone = new Set(deleted.map((b) => b.mediaId));
     const ids = { drop: new Set(), hide: new Set() };
@@ -225,12 +232,28 @@ export function backgroundAction(plan = {}) {
     return plan.delete?.length || plan.exclude?.length ? { label: "Excluir…", icon: "trash", verb: "Excluir" } : { label: "Tirar dos fundos…", icon: "x", verb: "Tirar" };
 }
 
+const usedBy = ([b, names]) => `${b.name} (${nameList(names, 3).join(", ")})`;
+
+// In the question's place when nothing can go: who uses it, and what to do.
+export function inUseNotice(used = []) {
+    const one = used.length === 1;
+    const stays = one ? "O fundo continua na biblioteca." : "Eles continuam na biblioteca.";
+    // A list that would not read: nobody to name.
+    if (used.every(([, names]) => names.length === 1 && names[0] === UNREAD_USE)) return { info: true, no: "Fechar", title: "Não deu para tirar da biblioteca", text: `${UNREAD_USE}. ${stays}` };
+    return {
+        info: true, no: "Fechar",
+        title: one ? `"${used[0][0].name}" está em uso` : `Os ${used.length} fundos estão em uso`,
+        list: one ? nameList(used[0][1], 8) : nameList(used.map(usedBy)),
+        text: `${stays} Para tirar, escolha antes outro fundo ${one && used[0][1].length === 1 ? "ali" : "em cada um desses lugares"}.`,
+    };
+}
+
 // The one question for several backgrounds (backgroundRemoval in
 // backgroundPrefs.js): it says where each origin goes. What leaves for good
 // is the amber line, the verb is Excluir, and it opens on Cancelar.
-// null = nothing can go further (every one already out). `uses`: who still
-// shows them (backgroundUse.js say).
-export function backgroundQuestion({ exclude = [], delete: del = [], untrack = [], skipped = [] } = {}, uses = "") {
+// The ones in use stay, named with who uses them. null = nothing goes
+// (inUseNotice says why when they are in use).
+export function backgroundQuestion({ exclude = [], delete: del = [], untrack = [], skipped = [], used = [] } = {}) {
     const going = [...exclude, ...del, ...untrack];
     const n = going.length;
     if (!n) return null;
@@ -238,7 +261,7 @@ export function backgroundQuestion({ exclude = [], delete: del = [], untrack = [
     const text = [
         untrack.length && `${count(untrack, "é da Mídia e sai", "são da Mídia e saem")} só dos fundos: a Mídia continua com ${untrack.length === 1 ? "ele" : "eles"}.`,
         skipped.length && `${count(skipped, "já saiu", "já saíram")} da biblioteca.`,
-        uses,
+        used.length && `${count(used, "está em uso e fica", "estão em uso e ficam")}: ${nameList(used.map(usedBy)).join("; ")}.`,
     ].filter(Boolean).join(" ");
     const warn = [
         exclude.length && `${count(exclude, "vem com o KERYX e sai", "vêm com o KERYX e saem")} da biblioteca de vez: para usar de novo, traga a imagem do computador.`,
