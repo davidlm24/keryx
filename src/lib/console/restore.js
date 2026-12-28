@@ -106,6 +106,8 @@ export function undoEndOps(before, endedAt, kept = null, startOf = null, now = b
         if (op[1].revealed) op[1].revealed = Object.fromEntries(Object.entries(op[1].revealed).map(([i, r]) => [i, moved(r, ms, "at")]));
         // A list starts each item at 0 ("Tocar todos" has no Início).
         if (layer === "media") op[1] = { ...op[1], ...goesOn(before.media, endedAt, before.media.playlist ? 0 : from(before.media)) };
+        // Its music had given way to another sound: silent again.
+        if (layer === "communication" && before.communication.hushed) op[1].hushed = true;
         if (layer === "tool") op[1] = moved({ ...op[1], startedAt: before.tool.startedAt, endsAt: before.tool.endsAt }, ms, "startedAt", "endsAt");
         const follow = layer === "content" && before.content.follow;
         const beside = follow ? { follow: follow.clock ? { ...follow, clock: moved(follow.clock, ms, "at") } : follow }

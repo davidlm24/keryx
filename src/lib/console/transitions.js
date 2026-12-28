@@ -100,6 +100,7 @@ export function withTransitions(op, args, prefs) {
     if (op === "playlist.goTo") return a;
     if (op === "transport" && (a.action === "pause" || a.action === "play")) {
         const ms = pauseFade(prefs);
+        if (a.action === "play" && a.transition === undefined) a = { ...a, transition: soundTransition(prefs) };
         return ms && a.fade === undefined ? { ...a, fade: ms } : a;
     }
     const enter = entering(op, a);

@@ -9,7 +9,8 @@
 //   - video: the video channel, always (it played over everything);
 //   - audio: the audio channel, always (and its `leaving`, exitFade.js);
 //   - track: a song's playback sent with the text (content.audio);
-//   - notice: an aviso's background audio, and chime its sound alert;
+//   - notice: an aviso's background audio (until another sound starts over
+//     it: `hushed`), and chime its sound alert;
 //   - bell: the end of an Escola's discussion time, an activity's or its
 //     Timer de discussão's (tool.bell; no other timer rings): the chime
 //     once, within 4 s of the end: a window opened later stays quiet.
@@ -53,7 +54,7 @@ export function soundPlan(live, now = 0, since = 0) {
         video: live?.video || null,
         audio: live?.audio || null,
         track: content?.audio && starts(content.startedAt) ? { src: content.audio, key: content.startedAt } : null,
-        notice: comm && isUrl(item.background_audio) && starts(comm.startedAt) ? { src: item.background_audio, key: comm.startedAt } : null,
+        notice: comm && !comm.hushed && isUrl(item.background_audio) && starts(comm.startedAt) ? { src: item.background_audio, key: comm.startedAt } : null,
         chime: comm && item.sound_alert && starts(comm.startedAt) ? comm.startedAt : null,
         bell,
     };

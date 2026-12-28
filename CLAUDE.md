@@ -421,7 +421,8 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   Próximo, `playlist.goTo`, take `transition` and fade only the track they
   stop), the Fundo's video is muted. An aviso with music of its own pauses the
   player's, which goes on when it leaves, unless Tocar junto (noticeMusic.js, the
-  console's; owner 2026-12-22, mark 24 = A). **Esc stops the player's music**
+  console's; owner 2026-12-22, mark 24 = A); a sound started over that aviso
+  silences the aviso's music (`hushed`; owner 2026-12-27). **Esc stops the player's music**
   (owner 2026-10-17, Rodada G3 — reverses 2026-10-07, when the audio
   channel survived Esc; no switch keeps it) — **except a fundo musical**
   (owner 2026-12-01, after a Saturday when every Esc that took a verse off

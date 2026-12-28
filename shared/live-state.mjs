@@ -664,8 +664,12 @@ function hush(s, layer, item, value, now) {
     const layers = SOUND_LAYERS.filter((k) => heard(s[k]));
     const out = Object.fromEntries(layers.filter((k) => k !== layer).map((k) => [k, null]));
     if (out.media === null) Object.assign(out, remember(s, now, "media"));
-    return { ...out, ...leave(s, layers, t.mode === "fade" ? t.ms : 0, now) };
+    return { ...out, ...hushNotice(s, layer), ...leave(s, layers, t.mode === "fade" ? t.ms : 0, now) };
 }
+// The music of the aviso on air gives way too, for as long as that aviso or
+// its sequence is on (`hushed`; soundPlan.js); the aviso itself stays. The
+// media layer is under the aviso, silent.
+const hushNotice = ({ communication: c }, layer) => layer !== "media" && c && [c.item, ...(c.playlist || [])].some((n) => n.background_audio) && { communication: { ...c, hushed: true } };
 
 // The audio channel starts `audio`: the sound it hushes goes (`hush`), and
 // the same file still leaving (a Desfazer inside Esc's fade) stops leaving,
@@ -1106,15 +1110,16 @@ const OPS = {
         if (i === current.playlistIndex) return null;
         const t = soundTransition(transition);
         const next = listItem(current, i, now, {}); // asked for: it plays
-        return { ...leaveTrack(s, layer, next, t?.mode === "fade" && t.ms, now), [layer]: next };
+        return { ...leaveTrack(s, layer, next, t?.mode === "fade" && t.ms, now), [layer]: next, ...(t && heard(next) && hushNotice(s, layer)) };
     },
 
     // `fade` (ms, Ao pausar o som, Rodada G3): pause brings the volume down
     // to 0 and only then pauses (playback.ramp; playbackPlan waits for it),
     // play brings it up from 0. A ramp starts where the sound is, so a quick
     // Pausar-Tocar never clicks; a volume change keeps it. Play with a `time`
-    // starts there, paused or not: Tocar on a file that played out.
-    "transport": (s, { layer = "video", action, time, volume, fade }, now) => {
+    // starts there, paused or not: Tocar on a file that played out. With a
+    // `transition` (not Tocar junto) it silences the aviso's music (hushNotice).
+    "transport": (s, { layer = "video", action, time, volume, fade, transition }, now) => {
         oneOf(layer, ["media", "video", "audio"], "Camada");
         const current = need(s[layer], "em reprodução");
         const pb = current.playback;
@@ -1138,7 +1143,7 @@ const OPS = {
         // Screens try to go fullscreen (tablets need a tap; they show a button).
         else if (action === "fullscreen") return { [layer]: { ...current, fullscreenAt: now } };
         else throw new LiveError(`Comando de vídeo inválido: ${action}.`);
-        return playback ? { [layer]: { ...current, playback } } : null;
+        return playback ? { [layer]: { ...current, playback }, ...(action === "play" && soundTransition(transition) && heard(current) && hushNotice(s, layer)) } : null;
     },
 
     "tool.show": (s, a, now) => {
@@ -1180,13 +1185,13 @@ const OPS = {
         const i = playlist ? clampIndex(a.index, playlist.length) : 0;
         const item = playlist ? playlist[i] : loose(a.item, "Item");
         if (!isPlainObject(item)) throw new LiveError("Item de comunicação inválido.");
-        return { ...remember(s, now), ...reveal(["tool"]), communication: { item, playlist, playlistIndex: i, startedAt: now }, fade: exitFade(a.fade, now) };
+        return { ...remember(s, now), ...reveal(["tool"]), communication: { item, playlist, playlistIndex: i, startedAt: now, ...(a.hushed === true && { hushed: true }) }, fade: exitFade(a.fade, now) };
     },
     "communication.advance": (s, { fromIndex, fade }, now) => {
         const c = need(s.communication, "em exibição");
         if (!c.playlist || Number(fromIndex) !== c.playlistIndex) return null;
         const i = (c.playlistIndex + 1) % c.playlist.length;
-        return { communication: { item: c.playlist[i], playlist: c.playlist, playlistIndex: i, startedAt: now }, fade: exitFade(fade, now) };
+        return { communication: { ...c, item: c.playlist[i], playlistIndex: i, startedAt: now }, fade: exitFade(fade, now) };
     },
     "communication.clear": (s, a, now) => (s.communication ? { ...remember(s, now, "communication"), communication: null, fade: exitFade(a.fade, now) } : null),
     // Limpar texto (C): the timer, the aviso and the text go in ONE change, so
