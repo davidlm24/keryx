@@ -26,14 +26,17 @@ export const SECTIONS = [
 // backup), "machine" stays on this computer (settings.json, windows, the
 // network). Console is mixed: its rows say it one by one. Telas e saídas too
 // (owner 2026-12-22, mark 10 = A): its groups say it, each on its own header.
+// And Bíblia e músicas (owner 2026-12-27): the Bibles installed, and which one
+// is used, are each computer's.
 export const SECTION_SCOPE = {
-    igreja: "church", temas: "church", biblia: "church", culto: "church",
+    igreja: "church", temas: "church", biblia: "mixed", culto: "church",
     telas: "mixed", rede: "machine", conexoes: "machine", sincronizacao: "machine", backup: "machine", console: "mixed",
 };
 // The groups of a mixed page that say it themselves (CfgGroup, by its id):
 // what they save, against LOCAL_USER_FIELDS (settings.test.mjs). A row that is
 // not as its group says it in its own hint ("· da igreja").
-export const GROUP_SCOPE = { "telas.transicoes": "church", "telas.avisos": "church", "telas.som": "machine", "telas.arquivo": "machine" };
+export const GROUP_SCOPE = { "telas.transicoes": "church", "telas.avisos": "church", "telas.som": "machine", "telas.arquivo": "machine",
+    "biblia.passagens": "church", "biblia.livros": "church", "biblia.instaladas": "machine" };
 // The tag beside the section's or the group's title, and its tooltip.
 export const SCOPE_LABEL = { church: "da igreja", machine: "deste computador" };
 export const SCOPE_TIP = { church: "Ajustes da igreja: valem em todos os computadores e viajam no backup", machine: "Ajustes deste computador: não vão para os outros" };

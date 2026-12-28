@@ -1048,7 +1048,7 @@ the warnings stay). **Menus
   "da igreja" / "deste computador", `SCOPE_LABEL` and `SCOPE_TIP` in
   settings.js; I4 = A — it was a line of its own under the title; a page
   that mixes both has none: each group of Telas e saídas but the first wears it,
-  `GROUP_SCOPE`,
+  `GROUP_SCOPE`, and each of Bíblia e músicas, owner 2026-12-27,
   and Console's rows say it, owner 2026-12-22, mark 10 = A); its sections are
   `src/lib/console/settings.js`, old ids resolve through `resolveSection`;
   its search indexes every row in `settingsSearch.js` — a new `FormRow k`,
@@ -1906,8 +1906,10 @@ the warnings stay). **Menus
   Ferramentas › Aviso rápido… is the same box (`QuickAlert`, 200
   characters) in a popover (`qa-pop`), and while one is on air the
   Programa's pill has an amber "Aviso rápido ×" (`pp-alert`, A5 = A) that
-  takes it off (Esc and Limpar leave it; under Tela preta or the Logo its
-  toast says it waits, `alertCovered`). What is written in that panel's
+  takes it off (Esc and Limpar leave it; over the Logo it shows, owner
+  2026-12-27; under Tela preta its toast says it waits, `alertCovered`;
+  with no screen of the church showing it the button reads "Aviso rápido · nenhuma
+  tela", `alertNowhere`). What is written in that panel's
   fields and not sent outlives its tab (`useDraft`, this window's memory). Novo
   aviso started from the Setlist's + or the planner opens the editor with
   `addTo` ("setlist" or `{ serviceId }`): once saved the aviso becomes an
@@ -1946,7 +1948,7 @@ the warnings stay). **Menus
   2026-10-27: the "Saiu do ar" band is gone), no green row, the slide it
   stopped on in the grey `--next-ring` with "parou aqui" (`is-stopped`); a
   click prepares a slide (the Prévia stays empty until then), a double
-  click sends it, the footer's arrows move the "parou aqui"; it goes when
+  click sends it, the footer's Marcar anterior and Marcar próximo (owner 2026-12-27) move the "parou aqui"; it goes when
   anything new is on air (`airKey`: Desfazer included) or the Prévia
   holds an item; No ar (`OnAirPanel.jsx`,
   dock id `onair`, in Ver's module switches) always shows the item on air
@@ -2017,7 +2019,9 @@ the warnings stay). **Menus
   over the air** (quadro 3 = B): the on-air row of the Slides, No ar and
   the Setlist turns to the covered look (grey stripes, a `line-strong`
   ring, never green nor Travado's blue), the Setlist row says "coberto ·
-  Tela preta" under its title, the header keeps its tag. The No ar · Prévia
+  Tela preta" under its title, the header keeps its tag; the text hidden in
+  Camadas wears the same look with "Texto oculto" (`coverNow`; owner
+  2026-12-27), in Saídas and the Multiview too. The No ar · Prévia
   tabs of the Slides column stay (quadro 1 = A). **No left bars anywhere**: the
   state is a light wash plus a 1px ring of its colour (`--live-ring`,
   `--prev-ring`) — the green wash 16 %, the gold one 34 % so they differ
@@ -3648,7 +3652,7 @@ o Próximo). Ajustes › Conteúdo › **Vídeo** (`stageOptions.video`, ligado
 por padrão; `PALCO_PARTS.video`); sem o elemento (desligado, ou apagado
 de um desenho próprio) tudo fica como antes. **Um timer, um cronômetro, o
 relógio ou um texto no ar sem letra por baixo fica grande no meio do Palco**, com
-"Agora 18:55" embaixo (`palco_timer`, `palco_now`, a regra `tool_only`, "Com
+"Agora 18:55" embaixo, menos com o Relógio no ar, que já é a hora (`palco_timer`, `palco_now`, a regra `tool_only`, "Com
 relógio ou timer, sem letra"; owner 2026-12-22, mark 11 = A). **Um desenho próprio do Palco
 salvo antes do vídeo, da linha ou desse timer os ganha ao ser lido** (owner 2026-11-17,
 A; `upgradeDesign` em layouts.js, por `normalizePref`, nada gravado): o

@@ -127,13 +127,14 @@ test("the Palco and the Pastor draw no clip over their page: the words it did no
     }
 });
 
-test("the Aviso rápido goes over the clip, in the screen's look, never over a cover (DEZ-097)", () => {
+test("the Aviso rápido goes over the clip, in the screen's look, never over Tela preta (DEZ-097)", () => {
     const live = run(CLIP, ["alert.show", { message: "Carro com farol aceso" }, T0 + 100]);
     const at = (page, st, pref = null) => { const s = prefState(page, st, pref); return clipAlert(s, s.video); };
     for (const page of ["/Projection", "/LyricProjection", "/VideoProjection"]) assert.equal(at(page, live)?.message, "Carro com farol aceso", page);
     assert.equal(at("/Projection", live, row("/Projection", { options: { alert_position: "bottom" } })).look.position, "bottom");
     assert.equal(at("/Projection", live, row("/Projection", { hidden_kinds: ["alert"] })), null, "this screen leaves it out");
     assert.equal(at("/Projection", applyOp(live, "screen.set", { mode: "black" }, T0 + 200)), null, "the renderer draws none over Tela preta either");
+    assert.equal(at("/Projection", applyOp(live, "screen.set", { mode: "logo" }, T0 + 200))?.message, "Carro com farol aceso", "over the Logo it stays");
     assert.equal(clipAlert(prefState("/Projection", live, null), null), null, "no clip: the renderer draws it");
 });
 

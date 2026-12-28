@@ -9,6 +9,18 @@ export { captionParts, airSince, airFor };
 export const TEXT_HIDDEN = "Texto oculto";
 export const textHidden = (doc) => mainLayer(doc) === "content" && !doc.video && layerHidden(doc, "content");
 
+// What keeps the church from seeing the item on air, for the lists that mark it
+// (the Setlist, the Slides, No ar, the Biblioteca, the detached ones): under
+// Tela preta, the Logo or a hidden text their row on air is grey, never green,
+// and says why (owner 2026-11-30, quadro 3 = B; the hidden text 2026-12-27).
+//   -> { word, title } or null
+export function coverNow(doc) {
+    if (doc?.screen === "black") return { word: "coberto · Tela preta", title: "As telas mostram a tela preta: o que está no ar fica coberto" };
+    if (doc?.screen === "logo") return { word: "coberto · Logo", title: "As telas mostram o logo: o que está no ar fica coberto" };
+    if (doc && textHidden(doc)) return { word: TEXT_HIDDEN, title: "O texto está oculto em Camadas: a igreja vê só o fundo" };
+    return null;
+}
+
 // The live state while something is on the screens, a clip on the video
 // channel included (it is no main layer), else null: the stills that show a
 // sample when nothing is on air (Telas e saídas' cards, the editors).

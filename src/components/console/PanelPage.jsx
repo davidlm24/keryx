@@ -18,6 +18,7 @@
 // where it was: D5 = A). The Setlist's window has Pedidos e chat under the list
 // too, opened by the console's balloon (useTeamWindow.js, owner 2026-12-26).
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { coverNow } from "@/lib/console/caption";
 import { MEDIA_DOOR_TIP } from "@/lib/console/copy";
 import { Panel, PanelGuard, IconBtn, SelectManyBtn, WinBar } from "./kx";
 import Library from "./Library";
@@ -191,8 +192,8 @@ export default function PanelPage({ module, h, escRef, active, onClose }) {
     const openNotice = (id, addTo = null) => h.push({ page: "notice", props: { id: id || "new", ...(addTo ? { addTo } : {}) } }, from);
     const openPlanner = (id, itemId = null) => h.push({ page: "planner", props: { ...(id ? { serviceId: id } : {}), ...(itemId ? { focus: itemId } : {}) } }, from);
 
-    const coveredBy = c.cur?.screen === "black" ? "Tela preta" : c.cur?.screen === "logo" ? "Logo" : "";
-    const coverTag = coveredBy ? <span className="kx-covered" title={`As telas mostram ${coveredBy === "Logo" ? "o logo" : "a tela preta"}: o que está no ar fica coberto`}>coberto · {coveredBy}</span> : null;
+    const cover = coverNow(c.cur);
+    const coverTag = cover ? <span className="kx-covered" title={cover.title}>{cover.word}</span> : null;
 
     // The Ferramentas panel's dots: a row read here clears it in the console too (useSeenTabs).
     const gerarChat = useGerarChat(messages);
@@ -225,7 +226,7 @@ export default function PanelPage({ module, h, escRef, active, onClose }) {
         body = <Panel title="Temas" tip={inUseName ? `Em uso: ${inUseName}` : ""} className="temas-panel" actions={temasBtns}>{themeStrip}</Panel>;
     } else if (module === "slides") {
         body = (
-            <Panel title="Slides" noHead={!coverTag} className={coveredBy ? "is-covered" : ""} actions={coverTag} bodyStyle={{ display: "flex", flexDirection: "column", overflow: "hidden" }}>
+            <Panel title="Slides" noHead={!coverTag} className={cover ? "is-covered" : ""} actions={coverTag} bodyStyle={{ display: "flex", flexDirection: "column", overflow: "hidden" }}>
                 <SlidesPanel c={c} onGo={(st) => h.sendNow(st)} airTabs={Boolean(placed) && !placed.includes("onair")} onSongSaved={h.songSaved} onOpenSong={openSong} />
             </Panel>
         );
@@ -240,9 +241,9 @@ export default function PanelPage({ module, h, escRef, active, onClose }) {
         const addMenu = (e) => openMenu(e, { title: "Adicionar à setlist", items: setlistAddItems({ e, openMenu, askText, addRow: (row) => writes.addRowToSetlist(row, prevItemId), timerPresets: data.timerPresets, pieces: data.pieces || [], onNewNotice: () => openNotice("new", "setlist") }) });
         const on = Boolean(service?.autoplay);
         const list = (
-            <Panel title="Setlist" caption={<SetlistTitle view={view} service={service} onClick={headMenu} />} className={`setlist-panel ${coveredBy ? "is-covered" : ""}`}
+            <Panel title="Setlist" caption={<SetlistTitle view={view} service={service} onClick={headMenu} />} className={`setlist-panel ${cover ? "is-covered" : ""}`}
                 actions={<><AutoplayTag on={Boolean(service?.autoplay)} />{coverTag}{picking && <SelectManyBtn on onToggle={setPicking} />}<IconBtn name="planner" title="Planejar o culto" small onClick={() => openPlanner(view.active ? serviceId : null)} /><IconBtn name="plus" title="Adicionar à setlist: seção, aviso, timer" small onClick={addMenu} /></>}>
-                <Rundown onEditSong={openSong} songs={data.songs} coveredBy={coveredBy} service={service} items={items} media={data.media} askText={askText} onOpenMedia={openMedia} onEditMedia={openMediaEdit} loaded={loaded} airItemId={airItemId} airNow={airNow} prevItemId={prevItemId}
+                <Rundown onEditSong={openSong} songs={data.songs} coverWord={cover?.word} service={service} items={items} media={data.media} askText={askText} onOpenMedia={openMedia} onEditMedia={openMediaEdit} loaded={loaded} airItemId={airItemId} airNow={airNow} prevItemId={prevItemId}
                     onPrepare={prepareItem} onGo={goItem} onAddStage={writes.addStageToSetlist} onPlan={view.active ? (it) => openPlanner(serviceId, it?.id || null) : null} onSay={say}
                     autoplay={{ on, pending, cancel: () => toConsole("autoplay.cancel"), endsAlone }} picking={picking} setPicking={setPicking} />
                 <SetlistFooter count={setlistCountOf(plan(service, items))} autoplay={{ on, onChange: writes.setAutoplay, gap: { service, onChange: writes.setAutoplayGap } }} prev={nb.prev} next={nb.next} onStep={stepSetlist} />

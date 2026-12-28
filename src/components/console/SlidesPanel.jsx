@@ -28,7 +28,7 @@ import { timesLeft, timesWord } from "@shared/live-state.mjs";
 // stays (owner 2026-10-23, Rodada Q7, S4 = A; `c.last`, lastOnAir.js): a
 // band says it left the air, no slide is green, the one where it stopped has
 // the grey ring and "parou aqui"; a click prepares a slide, a double click
-// sends it, and the footer's arrows move the "parou aqui".
+// sends it, and the footer's buttons move the "parou aqui".
 export const handIsPrev = (prev) => Boolean(prev && !prev.theme && prev.slides.length);
 
 export default function SlidesPanel({ c, onGo, airTabs = false, onSongSaved, onOpenSong }) {
@@ -135,9 +135,12 @@ export default function SlidesPanel({ c, onGo, airTabs = false, onSongSaved, onO
                         <span className="kx-meta" title={`Slide ${air.index + 1} de ${air.slides.length} no ar`}>{airPos}</span>
                     </span>
                 ) : gone ? (
+                    // They move the "parou aqui", nothing on the screens: named so
+                    // (UX-020, owner 2026-12-27), the glyphs of the air's arrows left
+                    // out, and both fit beside "parou 10/12" at the 300 px minimum.
                     <>
-                        <Btn disabled={index <= 0} onClick={() => c.moveLast(-1)} title="Marcar o slide anterior"><Icon name="skip-back" />Anterior</Btn>
-                        <Btn disabled={index >= slides.length - 1} onClick={() => c.moveLast(1)} title="Marcar o próximo slide">Próximo<Icon name="skip-fwd" /></Btn>
+                        <Btn disabled={index <= 0} onClick={() => c.moveLast(-1)} title="Marcar o slide anterior">Marcar anterior</Btn>
+                        <Btn disabled={index >= slides.length - 1} onClick={() => c.moveLast(1)} title="Marcar o próximo slide">Marcar próximo</Btn>
                     </>
                 ) : (
                     <>

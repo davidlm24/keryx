@@ -60,6 +60,10 @@ test("the Palco with a timer, a clock, a stopwatch or a text on air and no lyric
     assert.equal(drawn(tool({ mode: "stopwatch" })).palco_timer, "0:01");
     assert.match(drawn(tool({ mode: "clock" })).palco_timer, /^\d\d:\d\d:\d\d$/);
     assert.equal(drawn(tool({ mode: "freetext", text: "Silêncio" })).palco_timer, "Silêncio");
+    // The Relógio on air is the time already: once (owner 2026-12-27).
+    assert.deepEqual(Object.keys(drawn(tool({ mode: "clock" }))), ["palco_timer"]);
+    for (const args of [{ mode: "stopwatch" }, { mode: "freetext", text: "Silêncio" }]) assert.ok("palco_now" in drawn(tool(args)), args.mode);
+    assert.deepEqual(Object.keys(drawn(tool({ mode: "clock" }), palco.filter((e) => e.id !== "palco_timer"))), ["palco_now"], "a design without the big one keeps its own");
     // With a song under it the band keeps the lyrics, whole.
     const over = drawn(tool({ mode: "timer", durationMs: 273_000 }, song()));
     assert.ok("palco_current" in over && !("palco_timer" in over) && !("palco_now" in over));

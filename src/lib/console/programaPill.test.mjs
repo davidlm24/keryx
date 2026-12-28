@@ -16,12 +16,14 @@ test("the pill's … shows only where the pill is folded (145)", () => {
     const lines = css.split("\n").filter((l) => l.includes(".pp-more"));
     const shown = lines.filter((l) => /\.pp-more \{ display: inline-flex; \}/.test(l));
     assert.ok(lines.some((l) => l.trim() === ".console .prog-pill .pp-more { display: none; }"), "away by default");
-    assert.equal(shown.length, 3);
+    assert.equal(shown.length, 4);
     // With the same width that takes the buttons away, and over the Multiview.
     assert.ok(shown.some((l) => l.startsWith("@container prog-screen (max-width: 480px)") && l.includes(".pp-full { display: none; }")));
     assert.ok(shown.some((l) => l.startsWith(".console .mx .prog-pill")));
     // A sequence of avisos with an Aviso rápido beside its arrows folds sooner, whole too.
     assert.ok(shown.some((l) => l.startsWith("@container prog-screen (max-width: 560px)") && l.includes(":has(.pp-seq + .pp-alert) .pp-full { display: none; }")));
+    // So does one no screen shows: its button is longer (owner 2026-12-27).
+    assert.ok(shown.some((l) => l.startsWith("@container prog-screen (max-width: 610px)") && l.includes(":has(.is-unseen) .pp-full { display: none; }")));
     // A container query adds no weight: the default comes before what overrides it.
     assert.ok(css.indexOf(".console .prog-pill .pp-more { display: none; }") < css.indexOf("@container prog-screen (max-width: 480px)"));
 });
@@ -59,6 +61,16 @@ test("a sequence of avisos beside Camadas: the words give their room", () => {
     assert.ok(upTo(":has(.pp-camadas) .prog-where { display: none; }") >= 760);
     assert.ok(upTo(":is(.pp-title, .pp-w) { display: none; }") >= 700);
     assert.ok(!seq.some((l) => /\.pp-(seq|step|alert)\s*\{[^}]*display: none/.test(l)));
+});
+
+// Measured on 2026-12-27 from 260 to 1000 px of screen, alone, with the text
+// hidden and beside a sequence: nothing runs over the button's longer words.
+test("an Aviso rápido no screen shows: its button says so, and the words around it give their room (DEZ-298)", () => {
+    assert.match(pill, /\{alertUnseen && <span className="pp-unseen">&nbsp;· nenhuma tela<\/span>\}/);
+    const upTo = (what) => Math.max(0, ...css.split("\n").filter((l) => l.includes(":has(.is-unseen)") && l.includes(what)).map((l) => Number(/max-width: (\d+)px/.exec(l)?.[1])));
+    assert.ok(upTo(".pp-camadas .pp-w") >= 840);
+    assert.ok(upTo(".pp-wbtn .pp-w") >= 755);
+    assert.match(page, /alertUnseen=\{!c\.training && alertUnseen\}/, "practising reaches no screen: the pill says Treino");
 });
 
 test("the training banner says the agreed sentence (145)", () => {

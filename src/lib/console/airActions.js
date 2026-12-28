@@ -81,13 +81,13 @@ export const passageSeen = (live, projPref) => (live?.content?.kind === "bible" 
 // The step's args once coveredStep let it go (`of`: the item it is of).
 export const stepArgs = (live, of) => (slidesUnder(live) ? { ...(of ? { of } : {}), seen: true } : of ? { of } : undefined);
 
-// Tela preta and the Logo cover an Aviso rápido too, and sending one takes
-// neither off (DEZ-390): whoever sent it hears that it waits, and what to
-// take off for it to be seen. null = it shows now.
-//   -> { by: "black" | "logo", when, say, off }  `off`: the button that uncovers
+// Tela preta covers an Aviso rápido too, and sending one does not take it off
+// (DEZ-390): whoever sent it hears that it waits, and what to take off for it
+// to be seen. Over the Logo it shows at once (owner 2026-12-27). null = it
+// shows now.
+//   -> { by: "black", when, say, off }  `off`: the button that uncovers
 const ALERT_WAITS = {
     black: { by: "black", when: "quando a tela preta sair", say: "As telas mostram a tela preta: o aviso aparece quando ela sair.", off: "Tirar a tela preta" },
-    logo: { by: "logo", when: "quando o logo sair", say: "As telas mostram o logo: o aviso aparece quando ele sair.", off: "Tirar o logo" },
 };
 export const alertCovered = (live) => ALERT_WAITS[live?.screen] || null;
 

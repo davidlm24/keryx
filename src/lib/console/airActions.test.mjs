@@ -46,15 +46,16 @@ test("Tela preta and Logo cover the screens; the item stays on air under them", 
 });
 
 // DEZ-390: sent before the culto over the Logo, "Carro com o farol aceso" was
-// said to be on air, nobody saw it, and it came up over the first song.
-test("an Aviso rápido under Tela preta or the Logo: whoever sent it hears that it waits", () => {
+// said to be on air, nobody saw it, and it came up over the first song. Over
+// the Logo it shows now (owner 2026-12-27); under Tela preta it waits.
+test("an Aviso rápido under Tela preta: whoever sent it hears that it waits; over the Logo it shows", () => {
     const sent = (mode) => run([["screen.set", { mode }], ["alert.show", { message: "Carro com farol aceso", type: "message" }, T0 + 1]]);
     assert.equal(alertCovered(sent("show")), null);
     assert.equal(alertCovered(null), null);
-    const logo = alertCovered(sent("logo"));
-    assert.deepEqual([logo.by, logo.when, logo.off], ["logo", "quando o logo sair", "Tirar o logo"]);
-    assert.equal(logo.say, "As telas mostram o logo: o aviso aparece quando ele sair.");
-    assert.equal(alertCovered(sent("black")).say, "As telas mostram a tela preta: o aviso aparece quando ela sair.");
+    assert.equal(alertCovered(sent("logo")), null);
+    const black = alertCovered(sent("black"));
+    assert.deepEqual([black.by, black.when, black.off], ["black", "quando a tela preta sair", "Tirar a tela preta"]);
+    assert.equal(black.say, "As telas mostram a tela preta: o aviso aparece quando ela sair.");
 });
 
 test("\"o som continua por baixo\": what the sound engine plays is the same under both", () => {

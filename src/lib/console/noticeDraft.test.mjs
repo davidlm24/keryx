@@ -1,6 +1,7 @@
 // node --test src/lib/console/noticeDraft.test.mjs   (npm test)
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import { noticeFields, noticeRow, withClip, sequenceFile, unknownLengths, withLengths } from "./noticeDraft.js";
 import { fileAt } from "./notice.js";
 import { draftOver } from "./rowSave.js";
@@ -25,6 +26,17 @@ test("the avisos saved with every clip at 5 s get its real length; the rest stay
     assert.equal(withLengths(files, { "a.mp4": 5, "c.mp4": 0, "d.mp4": 15 }), files);
     assert.deepEqual(unknownLengths(undefined), []);
     assert.deepEqual(withLengths(null, {}), []);
+});
+
+test("a file on its way into the Sequência has its row there, and it goes when the copy ends, done or not", () => {
+    const read = (name) => fs.readFileSync(new URL(`../../components/console/${name}`, import.meta.url), "utf8");
+    const hook = read("useFileCopies.js");
+    assert.match(hook, /const job = uploadFile\(file\)[^\n]*\(err\) => \{ say\([^\n]*return false; \}\);/, "the job never rejects, so the row never stays");
+    assert.match(hook, /job\.then\(\(\) => \{ jobs\.current\.delete\(job\); setRows\(\(list\) => list\.filter\(\(r\) => r\.key !== key\)\); \}\);/);
+    const editor = read("NoticeEditor.jsx");
+    assert.match(editor, /copies\.rows\.filter\(\(r\) => r\.tag === "files"\)/);
+    assert.match(editor, /className="nv-chip is-copying" role="status"/);
+    assert.match(editor, /\{COPYING_SAY\}/);
 });
 
 test("a background clip whose copy ends leaves the files put in the Sequência meanwhile (DEZ-164)", () => {

@@ -11,6 +11,7 @@ import { useScreenDesign } from "@/hooks/useLayout";
 import { useChurch } from "@/hooks/useChurch";
 import { useLiveNow } from "@/hooks/useLiveState";
 import { SCREEN_PAGES, nextItems, hasItems } from "@/lib/network/views";
+import { textHidden } from "@/lib/console/caption";
 import { tileStatus, motionTile, MV_COUNTS } from "@/lib/console/multiview";
 import "@/components/screen/output-prefs.css";
 
@@ -20,7 +21,7 @@ import "@/components/screen/output-prefs.css";
 // a renderer view; an output with a layout, Ajustes › Layout, is drawn by
 // LayoutRenderer like its page). Its label says which output and where it
 // is on screen.
-function Tile({ page, index, live, now, logoUrl, items, motion, look, status, onPick, onRule, church }) {
+function Tile({ page, index, live, now, logoUrl, items, motion, look, statusOf, onPick, onRule, church }) {
     const { pref, theme } = useOutputPref(page);
     const { layout: drawing, own: saved } = useScreenDesign(page, pref);
     // A Conteúdo choice leaves the Palco's factory drawing out, as its page does.
@@ -29,6 +30,9 @@ function Tile({ page, index, live, now, logoUrl, items, motion, look, status, on
     const seen = useMemo(() => (own ? null : prefState(page, live, pref, theme)), [own, page, live, pref, theme]);
     const doc = useMemo(() => (PREF_OUTPUTS.includes(page) ? seen : noClip(seen)), [page, seen]);
     const vars = own ? null : prefVars(pref);
+    // The text hidden in Camadas leaves this quadrant with the Fundo alone; the
+    // Palco and the Pastor, drawn by their own design, still have it.
+    const status = statusOf(page, Boolean(doc && textHidden(doc)));
     // What this output receives (O que esta tela recebe): the quadrant says
     // it; the Palco and the Pastor draw their own design.
     const rule = own ? null : ruleOf(pref, page);
@@ -79,7 +83,7 @@ export default function MultiView({ live, now: givenNow, logoUrl, tiles, rows = 
                 {tiles.map((page, i) => (
                     <PanelGuard key={page} name={`o quadro de ${page}`} resetOn={[live]} frame={(body) => <div className="mx-tile" data-page={page}>{body}</div>}>
                         <Tile page={page} index={i} live={live} now={now} logoUrl={logoUrl} items={items} motion={!still && i === moving}
-                            look={looks.find((l) => l.key === page) || { name: page, icon: "monitor" }} status={tileStatus(page, rows, training)} onPick={onPick} onRule={onRule} church={church} />
+                            look={looks.find((l) => l.key === page) || { name: page, icon: "monitor" }} statusOf={(p, hidden) => tileStatus(p, rows, training, hidden)} onPick={onPick} onRule={onRule} church={church} />
                     </PanelGuard>
                 ))}
                 {/* Quantas telas (P4 = A): inside the screen, its top-right corner

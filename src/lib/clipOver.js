@@ -27,10 +27,12 @@ export const noClip = (state) => (state?.video ? { ...state, video: null } : sta
 export const clipLeaving = (state, live, ghost) => (covered(state) && covered(live) ? null : ghost?.from?.video || null);
 
 // The Aviso rápido over the clip (`clip`: the one playing or fading out), in
-// this screen's look; none while the screen is covered, as on the renderer.
+// this screen's look; none under the Tela preta, as on the renderer. Under the
+// Logo it stays (owner 2026-12-27): the clip's box is still fading out over
+// the renderer's own bar, in the same place.
 // One already up when the clip came in does not make its entrance again.
 export function clipAlert(state, clip) {
     const alert = state?.alert;
-    if (!alert || !clip || covered(state)) return null;
+    if (!alert || !clip || state.screen === "black") return null;
     return airedAt(alert) > airedAt(clip) ? alert : { ...alert, look: { ...alert.look, entrance: "none" } };
 }

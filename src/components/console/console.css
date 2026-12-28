@@ -335,6 +335,13 @@
 @container prog-screen (min-width: 580px) and (max-width: 600px) { .console .prog-pill:has(.pp-seq):has(.pp-camadas) .kx-btn.pp-wbtn { width: var(--control-sm); padding: 0; } .console .prog-pill:has(.pp-seq):has(.pp-camadas) .kx-btn.pp-wbtn .pp-w { display: none; } }
 @container prog-screen (max-width: 700px) { .console .prog-pill:has(.pp-seq + .pp-alert) :is(.pp-title, .pp-w) { display: none; } .console .prog-pill:has(.pp-seq + .pp-alert) .kx-btn.pp-wbtn { width: var(--control-sm); padding: 0; } }
 @container prog-screen (max-width: 560px) { .console .prog-pill:has(.pp-seq + .pp-alert) .pp-full { display: none; } .console .prog-pill:has(.pp-seq + .pp-alert) .pp-more { display: inline-flex; } }
+/* "Aviso rápido · nenhuma tela" (no screen of the church shows it; owner
+   2026-12-27) is 75 px longer: the buttons' words, the count of screens and
+   the fold give way sooner, and on the smallest screens the tooltip says it. */
+@container prog-screen (min-width: 580px) and (max-width: 850px) { .console .prog-pill:has(.is-unseen) .kx-btn.pp-camadas { width: var(--control-sm); padding: 0; } .console .prog-pill:has(.is-unseen) .kx-btn.pp-camadas .pp-w, .console .prog-pill:has(.is-unseen) .prog-where { display: none; } }
+@container prog-screen (min-width: 580px) and (max-width: 760px) { .console .prog-pill:has(.is-unseen) .kx-btn.pp-wbtn { width: var(--control-sm); padding: 0; } .console .prog-pill:has(.is-unseen) .kx-btn.pp-wbtn .pp-w { display: none; } }
+@container prog-screen (max-width: 610px) { .console .prog-pill:has(.is-unseen) .pp-full { display: none; } .console .prog-pill:has(.is-unseen) .pp-more { display: inline-flex; } }
+@container prog-screen (max-width: 445px) { .console .prog-pill .pp-unseen { display: none; } }
 /* Over the Multiview the pill sits on the fourth screen: folded, title and
    all, so that screen's own label stays readable. */
 .console .mx .prog-pill :is(.pp-full, .pp-title, .prog-where) { display: none; }
@@ -688,6 +695,7 @@ html[data-keying] .console .kx-slide:hover:not(.is-prev, .is-air, .is-next, .is-
 @container (max-width: 420px) { .console .slides-tabs .slides-tab-w { display: none; } }
 .console .slides-dot { flex: none; width: 7px; height: 7px; border-radius: var(--radius-round); }
 .console .slides-dot.is-air { background: var(--live); }
+.console .is-covered .slides-dot.is-air { background: var(--fg-2); }
 /* The Prévia's tab wears its glyph (owner 2026-10-28, P2 = A), gold. */
 .console .slides-tabs .slides-prev-i { flex: none; width: 14px; height: 14px; color: var(--prev-fg); }
 /* The No ar module: one row of cards while it is low (its band across the
@@ -1620,9 +1628,11 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 /* A panel with a title (Culto, Música, Tema, a section of Configurações)
    whose first area is a static group: the group's title would repeat it
    (Rodada O, O10 = C). Its header goes, unless it carries actions; the
-   title stays for screen readers and the settings search (data-cfg-k). */
+   title stays for screen readers and the settings search (data-cfg-k). One
+   that says whose it is keeps it on screen: a tag needs its name (Bíblia e
+   músicas › Passagens, owner 2026-12-27). */
 .console .kx-panel:has(> .kx-panel-h > .kx-section:not(:empty)) > .kx-panel-b > :is(.kx-group.is-static:first-child, .listhead:first-child + .kx-group.is-static) > .kx-group-h:not(:has(.kx-group-acts)),
-.console .kx-panel:has(> .kx-panel-h > .kx-section:not(:empty)) > .kx-panel-b > :is(.kx-group.is-static:first-child, .listhead:first-child + .kx-group.is-static) > .kx-group-h .kx-group-t,
+.console .kx-panel:has(> .kx-panel-h > .kx-section:not(:empty)) > .kx-panel-b > :is(.kx-group.is-static:first-child, .listhead:first-child + .kx-group.is-static) > .kx-group-h:not(:has(.cfg-scope)) .kx-group-t,
 .console .kx-panel:has(> .kx-panel-h > .kx-section:not(:empty)) > .kx-panel-b > .nv-scroll:first-child > .kx-group.is-static:first-child > .kx-group-h:not(:has(.kx-group-acts)),
 /* …and the Editor de temas', whose text bar sits between the title and the form (audit 2026-12-08, L19). */
 .console .kx-panel:has(> .kx-panel-h > .kx-section:not(:empty)) > .kx-panel-b > .tb-bar:first-child + .nv-scroll > .kx-group.is-static:first-child > .kx-group-h:not(:has(.kx-group-acts)),
@@ -2169,6 +2179,8 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
 .console .nv-media { display: flex; gap: var(--space-1); flex-wrap: wrap; }
 .console .nv-chip { display: flex; align-items: center; gap: var(--space-1); height: 26px; padding: 0 2px 0 var(--space-2); background: var(--bg-2); border-radius: var(--radius-control); font-size: var(--fs-ui); color: var(--fg-1); }
 .console .nv-chip > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.console .nv-chip.is-copying { padding-right: var(--space-2); color: var(--fg-2); }
+.console .nv-chip > .nv-chip-s { flex: none; font-size: var(--fs-meta); }
 .console .nv-secs { width: 44px; height: 20px; text-align: center; background: var(--bg-1); }
 .console .nv-pick { border-radius: var(--radius-control); box-shadow: inset 0 0 0 1px var(--line); max-height: 240px; overflow: auto; }
 .console .nv-foot { flex: none; display: flex; justify-content: flex-end; gap: var(--space-1); padding: var(--space-2); border-top: 1px solid var(--line); }
@@ -3336,13 +3348,14 @@ html[data-dock-dragging], html[data-dock-dragging] * { cursor: grabbing !importa
    eye-off (that is only for a layer really hidden). */
 .console .kx-layer.is-empty .kx-layer-name, .console .kx-layer .kx-layer-vazio { color: var(--fg-3); }
 .console .kx-layer .kx-btn.is-empty { color: var(--fg-3); opacity: .45; }
-/* Tela preta or the Logo cover the screens: the working lists (Slides, No ar,
+/* Tela preta or the Logo cover the screens, or Camadas' eye hides the text
+   (owner 2026-12-27): the working lists (Slides, No ar,
    the Setlist) keep their on-air row, but it stops being green — green says
    "the church sees this", and it does not (owner 2026-11-30, mockup "Console
    ao vivo", quadro 3 = B). A covered look of its own: grey stripes and a
    strong-line ring, never the air's green nor the lock's blue; the header
-   says "coberto · Tela preta" (Console.jsx coverTag), never cut by the
-   title, and the Setlist's row says it under its title (Rundown coveredBy). */
+   says "coberto · Tela preta" or "Texto oculto" (coverNow, caption.js),
+   never cut by the title, and the Setlist's row says it under its title. */
 /* Autoplay on (vistoria 2026-12-07, V2 = A): a tag in the Setlist's header, in view with the list scrolled,
    and the footer saying what will happen. */
 .console .kx-panel-h > .kx-auto-tag { flex: none; height: 16px; padding: 0 6px; border-radius: 4px; font-size: var(--fs-meta); line-height: 16px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; white-space: nowrap; background: var(--fg-1); color: var(--bg-0); }

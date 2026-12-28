@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { airKind, leavesOut, leftOutNow, outputsLeavingAir, ruleDrops, pagesOfAir, outputsLeavingAlert, alertLeftWords, alertTeller } from "./airScreens.js";
+import { airKind, leavesOut, leftOutNow, outputsLeavingAir, ruleDrops, pagesOfAir, outputsLeavingAlert, alertNowhere, alertLeftWords, alertTeller } from "./airScreens.js";
 import { outputHealth, remember } from "./outputs.js";
 import { pillState } from "./caption.js";
 import { alertCovered } from "./airActions.js";
@@ -105,6 +105,21 @@ test("no screen that shows the item: Nenhuma tela, never a green No ar (DEZ-292)
     assert.equal(healthOf(run([song, ["screen.set", { mode: "black" }]]), [PROJ, AVISOS]).onAir.short, "2 telas");
 });
 
+test("the text hidden in Camadas: the church's screens and the Transmissão say so, the Palco and the Pastor go on (owner 2026-12-27)", () => {
+    const hide = ["layers.hide", { layer: "content" }];
+    const shown = (ops, rows) => healthOf(run(ops), [PROJ, LETRAS, PALCO, PASTOR], rows).rows.map((r) => r.shows);
+    const [proj, letras, palco, pastor] = shown([song]);
+    assert.deepEqual(shown([song, hide]), ["Texto oculto", "Texto oculto", palco, pastor]);
+    assert.deepEqual([proj, letras], ["Hino · 1/2", "Hino · 1/2"]);
+    // The Projeção shows a picture over it; the Letras, with no pictures, still has the text under it. A Palco turned into a view of the church hides it too.
+    assert.deepEqual(shown([song, hide, picture]).slice(0, 2), ["Foto", "Texto oculto"]);
+    assert.equal(pagesOfAir(run([song, hide]), [{ screen_path: "/StageView", content: "lyrics" }])["/StageView"].words, "Texto oculto");
+    assert.equal(pagesOfAir(run([song, hide]))["/StreamView"].words, "Texto oculto");
+    assert.equal(pagesOfAir(run([song]))["/StreamView"].words, undefined);
+    // One whose rule leaves the lyrics out says what it shows instead.
+    assert.equal(shown([song, hide], [row("/Projection", noText)])[0], "papel de parede");
+});
+
 test("a screen that leaves the item out by its rule still says how many of those that would show it", () => {
     const rows = [row("/Projection", noText)];
     const h = healthOf(run([song]), [PROJ, LETRAS, AVISOS], rows);
@@ -171,9 +186,9 @@ test("the screens left out of an aviso are said once: by the line that tells of 
     assert.equal(teller.console("Letras não recebe o Aviso rápido", 10), "Letras não recebe o Aviso rápido.");
 });
 
-test("an aviso under Tela preta or the Logo is one toast, which names them too (DEZ-298, DEZ-390)", () => {
+test("an aviso under Tela preta is one toast, which names them too (DEZ-298, DEZ-390)", () => {
     const left = "Projeção não recebe o Aviso rápido";
-    const line = { text: `${alertCovered({ screen: "logo" }).say} ${left}.`, action: { label: "Tirar o logo" } };
+    const line = { text: `${alertCovered({ screen: "black" }).say} ${left}.`, action: { label: "Tirar a tela preta" } };
     // As Console.jsx does it: its own toast on the change of the air, the box's
     // on the answer, whichever comes first, over a toast that keeps its place.
     for (const start of [emptyToasts, pushToast(emptyToasts, { text: "Tema aplicado.", action: { label: "Desfazer" } })]) {
@@ -197,6 +212,21 @@ test("an aviso under Tela preta or the Logo is one toast, which names them too (
 test("a TV still on the network's start page shows nothing of the air", () => {
     const h = healthOf(run([song]), [PROJ], [], [{ ip: "192.168.0.7", screen: "" }]);
     assert.deepEqual([h.connected, h.onAir.short, h.rows[1].shows], [2, "1 tela", "página inicial"]);
+});
+
+test("an Aviso rápido no screen of the church shows (DEZ-298, owner 2026-12-27)", () => {
+    const alert = ["alert.show", { message: "Carro com o farol aceso" }];
+    const off = (page) => ({ screen_path: page, content_rule: { kinds: RULE_KIND_IDS, top: { alert: false, logo: true }, empty: "wall" } });
+    const at = (outputs, rows = [], clients = [], ops = [song, alert]) => alertNowhere(run(ops), rows, healthOf(run(ops), outputs, rows, clients).rows);
+    assert.equal(at([PROJ, PALCO]), false);
+    assert.equal(at([PROJ, PALCO], [off("/Projection")]), true, "the Palco is the musicians': the church reads it nowhere");
+    assert.equal(at([PROJ, LETRAS], [off("/Projection")]), false, "one of the church's still shows it");
+    assert.equal(at([PALCO]), true, "none open");
+    assert.equal(at([local("/Projection", "Projeção", false)]), true);
+    const tv = { ip: "192.168.0.9", screen: "/Projection", label: "TV" };
+    assert.equal(at([], [], [tv]), false, "a TV on the network counts");
+    assert.equal(at([], [], [{ ...tv, old: 2 }]), true);
+    assert.equal(at([], [], [], [song]), false, "no aviso, nothing to say");
 });
 
 test("the open screens whose rule leaves the Aviso rápido out are named (DEZ-298)", () => {

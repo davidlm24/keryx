@@ -120,6 +120,27 @@ test("settings: Telas e saídas is of both, and each group says whose it is by w
     assert.match(row, /<span className="kx-meta">[^<]* · da igreja<\/span>/);
 });
 
+// The Bibles installed and the version in use are each computer's (mark 26 = B);
+// how a passage goes on air and how lyrics are cut are the church's.
+test("settings: Bíblia e músicas is of both too, group by group", () => {
+    const { LOCAL_USER_FIELDS } = createRequire(import.meta.url)("../../../electron/db/syncScope.cjs");
+    const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "components", "console", "settings");
+    const read = (file) => fs.readFileSync(path.join(dir, file), "utf8");
+    const fieldsOf = (src) => [...src.matchAll(/\b(?:save|updateUser)\(\{ ([a-z_]+):/g)].map((m) => m[1]);
+    const groups = new Map(read("BibliaSection.jsx").split(/(?=<CfgGroup )/).slice(1).map((part) => [part.match(/id="([^"]+)"/)[1], fieldsOf(part)]));
+    groups.set("biblia.instaladas", fieldsOf(read("BibliasSection.jsx")));
+    assert.match(read("BibliasSection.jsx"), /<CfgGroup id="biblia\.instaladas"/);
+    assert.deepEqual([...groups.keys()], ["biblia.passagens", "biblia.livros", "biblia.instaladas"]);
+    assert.equal(SECTION_SCOPE.biblia, "mixed");
+    for (const [id, fields] of groups) {
+        assert.ok(fields.length, id);
+        for (const f of fields) assert.equal(GROUP_SCOPE[id], LOCAL_USER_FIELDS.has(f) ? "machine" : "church", `${id}: ${f}`);
+    }
+    // The page's first group has no title on screen, unless it wears a tag.
+    const css = fs.readFileSync(path.join(dir, "..", "console.css"), "utf8");
+    assert.match(css, /> \.kx-group-h:not\(:has\(\.cfg-scope\)\) \.kx-group-t,/);
+});
+
 test("settings: the tag's tooltip promises nothing the backup breaks", () => {
     // The outputs' settings are of this computer (OutputPref never travels) and
     // are in its backup all the same.

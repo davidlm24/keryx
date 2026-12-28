@@ -45,7 +45,7 @@ import { useActiveService, useActiveServiceNews } from "@/components/console/use
 import { consoleSetlistRow, mergePlan, cultosOf } from "@/lib/console/consoleSetlist";
 import { createSetlistJoiner } from "@/lib/console/joinSetlists";
 import { Panel, PanelGuard, IconBtn, Measure, TrainingContext, WinCtx, useLiveRegion, SelectManyBtn } from "@/components/console/kx";
-import { airAnnouncement } from "@/lib/console/caption";
+import { airAnnouncement, coverNow } from "@/lib/console/caption";
 import { toastPlace } from "@/lib/console/toastQueue";
 import TopBar from "@/components/console/TopBar";
 import { MenuBarPop, MenusPop } from "@/components/console/MenuBar";
@@ -136,7 +136,7 @@ import { loadLayout, saveLayout, DEFAULT_LAYOUT, MODULES as VER_LIST, BIBLE_MODU
 import { MODULES as DOCK_MODULES, fromArrangement, fromBibleArrangement, defaultDock, normalizeDock, fitDock, goneModules, onAirHeight, moveModules, hideModule, returnModule, idlePlayerIn, bibleStepped, BIBLE_STEP_MODULES, isPinned, trayFlags, applyTrayFlags, canTray, leaves, pathOf , moveBand, dockMode, setDockMode, dockLocked, setDockLock, withLockOf, nodeAt, isSplit, setSplitWeights, presetsForSplit, weightsLabel, parseWeights, bibleLocks, bibleBooksRoom } from "@/lib/console/dock";
 import { pickTile, MV_COUNTS } from "@/lib/console/multiview";
 import { ruleWithKind } from "@/lib/outputPrefs";
-import { outputsLeavingAir, pagesOfAir, outputsLeavingAlert, alertLeftWords, alertTeller } from "@/lib/console/airScreens";
+import { outputsLeavingAir, pagesOfAir, outputsLeavingAlert, alertNowhere, alertLeftWords, alertTeller } from "@/lib/console/airScreens";
 import useOutputRules from "@/components/console/useOutputRules";
 import { useRailViews } from "@/hooks/useOutputPref";
 import { useLayoutRows } from "@/hooks/useLayout";
@@ -949,14 +949,15 @@ export default function Console() {
     // when one goes on air, from wherever it was sent (once: alertTeller), and
     // on its chip.
     const alertLeft = useMemo(() => alertLeftWords(outputsLeavingAlert(realAir, outputRules.rows, health.rows)), [realAir, outputRules.rows, health.rows]);
+    const alertUnseen = useMemo(() => alertNowhere(realAir, outputRules.rows, health.rows), [realAir, outputRules.rows, health.rows]);
     const [tellAlert] = useState(alertTeller);
     const alertAt = realAir?.alert?.since || 0;
     useEffect(() => {
         const text = alertAt ? tellAlert.console(alertLeft, keryx.live.now() - airedAt(realAir.alert)) : "";
         if (text) c.say(text);
     }, [alertAt]); // eslint-disable-line react-hooks/exhaustive-deps
-    // For a line that names them itself (a phone's; the box's under Tela preta
-    // or the Logo): the console's own toast goes, already said or not yet.
+    // For a line that names them itself (a phone's; the box's under Tela
+    // preta): the console's own toast goes, already said or not yet.
     const alertLeftInLine = () => {
         if (c.training) return "";
         if (alertLeft) c.unsay(`${alertLeft}.`);
@@ -1671,9 +1672,9 @@ export default function Console() {
     // in their header while it lasts — a tag of its own on the right, so a
     // long title's "…" never cuts it; the Programa's pill is not the only
     // place that tells.
-    const coveredBy = c.cur?.screen === "black" ? "Tela preta" : c.cur?.screen === "logo" ? "Logo" : "";
-    const coverCls = coveredBy ? "is-covered" : "";
-    const coverTag = coveredBy ? <span className="kx-covered" title={`As telas mostram ${coveredBy === "Logo" ? "o logo" : "a tela preta"}: o que está no ar fica coberto`}>coberto · {coveredBy}</span> : null;
+    const cover = coverNow(c.cur);
+    const coverCls = cover ? "is-covered" : "";
+    const coverTag = cover ? <span className="kx-covered" title={cover.title}>{cover.word}</span> : null;
     // The Setlist: its header (title, count, Planejar, +) and the whole
     // rundown, scrolled to the item in hand (Rundown).
     // The Setlist's + (setlistMenus.jsx): the palette first, then a section,
@@ -1688,7 +1689,7 @@ export default function Console() {
         // active culto's name; a click opens the menu that switches it.
         <Panel title="Setlist" caption={setlistHead} className={`setlist-panel ${coverCls}`}
             actions={<><AutoplayTag on={Boolean(service?.autoplay)} />{coverTag}{setlistPicking && <SelectManyBtn on onToggle={setSetlistPicking} />}<IconBtn name="planner" title="Planejar o culto" small onClick={() => openPlanner(view.active ? serviceId : null)} /><IconBtn name="plus" title="Adicionar à setlist: buscar, seção, aviso, timer" small onClick={setlistMenu} /></>}>
-            <Rundown onEditSong={openSong} songs={data.songs} coveredBy={coveredBy} service={service} items={items} media={data.media} askText={askText} onOpenMedia={openMedia} onEditMedia={openMediaEdit} loaded={rundownLoaded} airItemId={airItemId} airNow={airNow} prevItemId={prevItemId} onPrepare={prepareItem} onGo={goItem} onAddStage={addStageToSetlist} onPlan={view.active ? (it) => openPlanner(serviceId, it?.id || null) : null} onSay={c.say}
+            <Rundown onEditSong={openSong} songs={data.songs} coverWord={cover?.word} service={service} items={items} media={data.media} askText={askText} onOpenMedia={openMedia} onEditMedia={openMediaEdit} loaded={rundownLoaded} airItemId={airItemId} airNow={airNow} prevItemId={prevItemId} onPrepare={prepareItem} onGo={goItem} onAddStage={addStageToSetlist} onPlan={view.active ? (it) => openPlanner(serviceId, it?.id || null) : null} onSay={c.say}
                 autoplay={{ on: Boolean(service?.autoplay), pending: autoplay.pending, cancel: autoplay.cancel, endsAlone }} picking={setlistPicking} setPicking={setSetlistPicking} />
             <SetlistFooter count={setlistCount} autoplay={{ on: Boolean(service?.autoplay), onChange: setAutoplay, gap: { service, onChange: setAutoplayGap } }} prev={stepNb.prev} next={stepNb.next} onStep={stepSetlist} />
         </Panel>
@@ -1818,7 +1819,7 @@ export default function Console() {
     // Camadas' Fundo pencil (Rodada B 2026-10-14); with Camadas in the tray
     // the pill's Camadas button opens the drawer that keeps it a click away.
     const programaPill = (
-        <ProgramaPill c={c} projectorDown={projectorDown} where={health.onAir} alertLeft={c.training ? "" : alertLeft}
+        <ProgramaPill c={c} projectorDown={projectorDown} where={health.onAir} alertLeft={c.training ? "" : alertLeft} alertUnseen={!c.training && alertUnseen}
             camadas={camadasOn ? null : { open: drawer, onToggle: () => setDrawer((d) => !d) }}
             histOpen={open === "hist"} onHist={() => setOpen(open === "hist" ? null : "hist")}
             multiviewOn={Boolean(layout.multiview)} onMultiview={toggleMultiview} onMore={progMenu} onEnd={() => setOpen("encerrar")} />

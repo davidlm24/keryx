@@ -102,11 +102,16 @@ function Screen({ state, now, logoUrl = "", preview = false, motion = false, aud
     const showTitle = usePrefs().show_item_title;
     const layer = mainLayer(state);
     if (layer === "black") return <div className="ks-black" />;
-    if (layer === "logo") return <div className="ks-logo-screen">{logoUrl && <img src={logoUrl} alt="" />}</div>;
+    const underLayer = under ? mainLayer(under) : null;
+    // Over everything but the Tela preta, the Logo included (owner 2026-12-27,
+    // DEZ-390). A ghost leaves it to the screen under it, unless that one is
+    // black: there it goes out with the rest. The key keeps the bar the same
+    // one as the Logo comes and goes, so it does not make its entrance again.
+    const alertBar = (!ghost || underLayer === "black") && <AlertBar key="alert" alert={ghost && state.alert ? { ...state.alert, look: { ...(state.alert.look || {}), entrance: "none" } } : state.alert} />;
+    if (layer === "logo") return <><div className="ks-logo-screen">{logoUrl && <img src={logoUrl} alt="" />}</div>{alertBar}</>;
 
     const still = (preview && !motion) || Boolean(ghost);
     const sound = audio && !ghost;
-    const underLayer = under ? mainLayer(under) : null;
     const covered = underLayer === "black" || underLayer === "logo";
     const sameFundo = Boolean(ghost) && !covered && bgKey(state, layer) === bgKey(under, underLayer);
     const fadeOut = ghost ? { at: ghost.at, until: ghost.until } : null;
@@ -143,7 +148,7 @@ function Screen({ state, now, logoUrl = "", preview = false, motion = false, aud
                 <div className="ks-vidcover"><MediaPoster media={state.video} motion={motion} /></div>
             )}
             <Overlays overlays={state.overlays} z={z("overlays")} />
-            {(!ghost || covered) && <AlertBar alert={ghost && state.alert ? { ...state.alert, look: { ...(state.alert.look || {}), entrance: "none" } } : state.alert} />}
+            {alertBar}
         </>
     );
 }
