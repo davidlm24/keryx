@@ -1154,6 +1154,8 @@ const OPS = {
                 style: style(a.style),
                 startedAt: a.startedAt != null ? count(a.startedAt, "Início") : now,
                 endsAt,
+                // The sound engine rings as it ends (soundPlan.js).
+                ...(a.bell === true && { bell: true }),
             },
             fade: exitFade(a.fade, now),
         };

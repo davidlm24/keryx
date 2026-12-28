@@ -131,6 +131,7 @@ function Screen({ state, now, logoUrl = "", preview = false, motion = false, aud
                     ? <Suspense fallback={null}><ActivityView content={state.content} now={now} audio={sound} look={activityLook(state.content, showTitle, still)} /></Suspense>
                     : <Lyrics content={state.content} plain={plain} showTitle={showTitle} still={still} fades={!still && !(preview && calmComputer())} left={left} exit={ghost && (nothingAfter(state, under) ? ghost.ms : 0)} />)}
                 {layer === "tool" && <Tool tool={state.tool} now={now} />}
+                {layer === "tool" && sound && state.tool.bell && now >= state.tool.endsAt && now - state.tool.endsAt < 4000 && <Chime key={state.tool.endsAt} />}
                 {layer === "communication" && <Communication comm={state.communication} now={now} logoUrl={logoUrl} preview={preview} motion={motion} audio={sound} />}
                 {layer === "media" && (preview ? <MediaPoster media={state.media} motion={motion} /> : <LiveMediaView media={state.media} fadeOut={fadeOut} muted={!audio} />)}
             </div>
