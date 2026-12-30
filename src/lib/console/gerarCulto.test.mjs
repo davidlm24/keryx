@@ -134,6 +134,28 @@ test("an old message of the Equipe's phones is still read, and never opens the f
     assert.deepEqual([cut.canWrite, cut.canSend, cut.line.words], [true, false, "Sem internet. O texto fica guardado aqui até a conexão voltar."]);
 });
 
+// The shared Setlist lives for months: what the phones wrote in November came
+// before the first message of every culto of the GERAR after it.
+test("a message with no culto leaves the conversation a day after it was written, but where there is no culto to talk to", () => {
+    const reply = { id: "o", kind: "chat", source: "", side: "operator", sender: "Operador", sentAt: "2026-11-01T10:00:00Z" };
+    const old = [phone("p1", "2026-11-01T09:59:00Z"), reply, phone("p2", iso(NOW - 24 * 3600000)), phone("p3", "")];
+    const today = phone("p4", iso(NOW - 24 * 3600000 + 1000));
+    const all = [...old, today, ...rows];
+    const on = chatView({ status: status(), rows: all, now: NOW });
+    assert.deepEqual(on.rows.map((r) => r.id), ["p4", "1"]);
+    assert.deepEqual(old.map((r) => messagePlace(r, on)), ["away", "away", "away", "away"], "no Ver, no dot");
+    assert.equal(messagePlace(today, on), "here");
+    assert.equal(chatUnread(old, on, { base: "", by: {} }).any, false);
+    assert.equal(placeWords(old[0], on, NOW), "");
+    // Once it is gone, the GERAR's wear no badge.
+    assert.equal(chatView({ status: status(), rows: [...old, ...rows], now: NOW }).mixed, false);
+    const none = chatView({ status: status({}, { list: [] }), rows: old, now: NOW });
+    assert.deepEqual([none.rows, none.line], [[], null], "the empty state says there is no culto");
+    // Not connected, everything stays to be read.
+    assert.equal(chatView({ status: undefined, rows: all, now: NOW }).rows.length, all.length);
+    assert.equal(chatView({ status: null, rows: all, now: NOW }).rows.length, all.length);
+});
+
 test("a message of another culto: its name in the toast; Ver only when it can be opened", () => {
     const v = chatView({ status: status(), rows, now: NOW });
     assert.deepEqual(rows.map((r) => messagePlace(r, v)), ["here", "other"]);

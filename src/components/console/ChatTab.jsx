@@ -25,7 +25,7 @@ import { usePinnedList, useMessageTools, TrashBtn, YouTubeCard } from "./Pedidos
 // side "operator" made through the store (onWrite), then queued for the
 // strip's culto (gerarOutbox.cjs); with no culto the field is off.
 // What the Equipe's phones wrote over the Wi-Fi (until 2026-12-30) has no
-// culto: it still shows, and a message from the GERAR then wears its badge.
+// culto: it shows for a day, and a message from the GERAR then wears its badge.
 // After Enviar, by the mouse too, the cursor is back in the field; while the
 // field is empty ← → PageUp PageDown move the slide on air (emptyFieldStep).
 // `novos`: the cultos Trocar has something new in (usePedidos.js). `ask`: how

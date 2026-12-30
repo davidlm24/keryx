@@ -84,6 +84,15 @@ const eventId = (r) => String(r?.gerar_event?.id || "");
 // Written by a phone of the Equipe of the local network (until 2026-12-30):
 // history, with no culto of the GERAR.
 const fromPhone = (r) => r?.side !== "operator" && r?.source !== "gerar";
+// Those, and the operator's answers to them, are in no culto's conversation:
+// they stay a day (the day of the update, a computer not updated yet), then
+// only a computer with no GERAR still shows them. The rows are never deleted.
+const NO_CULTO_MS = 24 * HOUR;
+const inPlace = (r, { link, culto, since }) => {
+    // Not connected, the messages the sync brings are all there is to read.
+    if (link === "off" || link === "load") return true;
+    return eventId(r) ? eventId(r) === culto?.id : (Date.parse(r?.sentAt || "") || 0) > since;
+};
 
 // Everything the Chat shows. `status`: the GERAR's on this computer (null =
 // not asked yet; undefined = no desktop); `rows`: the KERYX culto's chat;
@@ -91,8 +100,8 @@ const fromPhone = (r) => r?.side !== "operator" && r?.source !== "gerar";
 //   link    "off" no connection here · "load" not known yet · "wait" the
 //           cultos not read yet · "none" none near · "culto"
 //   culto, near [{ culto, when }], when    the strip and Trocar's list
-//   rows    the culto's messages, and the old ones with no culto (fromPhone)
-//   mixed   those are among them: a message from the GERAR says so
+//   rows    the culto's messages, and the last day's with no culto (since)
+//   mixed   a phone's is among them: a message from the GERAR says so
 //   offline, canWrite, canSend, target (the message's gerar_event),
 //   line { words, tone }
 // }
@@ -103,11 +112,11 @@ export function chatView({ status, rows = [], now = Date.now(), online = true })
     const at = now + (Number(cultos?.skew) || 0);
     const { culto, near } = cultos ? pickCulto(cultos.list, at, cultos.tz, cultos.chosen) : { culto: null, near: [] };
     const link = status === null ? "load" : !linked ? "off" : !cultos ? "wait" : culto ? "culto" : "none";
-    // Not connected, the messages the sync brings are all there is to read.
-    const shown = link === "off" || link === "load" ? rows : rows.filter((r) => !eventId(r) || eventId(r) === culto?.id);
+    const since = now - NO_CULTO_MS;
+    const shown = rows.filter((r) => inPlace(r, { link, culto, since }));
     const offline = linked && (!online || (page === "offline" && Boolean(status.error)));
     return {
-        link, culto, offline, rows: shown,
+        link, culto, offline, since, rows: shown,
         when: culto ? cultoWhen(culto, at, cultos.tz) : "",
         near: near.map((e) => ({ culto: e, when: cultoWhen(e, at, cultos.tz) })),
         mixed: shown.some(fromPhone),
@@ -134,17 +143,16 @@ function lineOf({ link, offline, some }) {
 
 // Where a message is for the strip: "here" (read as it comes), "other" (a
 // culto near: Trocar, or the toast's Ver, shows it) or "away" (its culto is
-// not near: it shows when it is).
+// not near: it shows when it is; or an old one with none).
 export function messagePlace(r, view) {
-    const id = eventId(r);
-    if (!id || view.link === "off" || view.link === "load" || id === view.culto?.id) return "here";
-    return view.near.some((n) => n.culto.id === id) ? "other" : "away";
+    if (inPlace(r, view)) return "here";
+    return view.near.some((n) => n.culto.id === eventId(r)) ? "other" : "away";
 }
 
 // What the toast adds of a message that is not in the conversation shown.
 export function placeWords(r, view, now = Date.now()) {
     const place = messagePlace(r, view);
-    if (place === "here") return "";
+    if (place === "here" || !eventId(r)) return "";
     const name = String(r.gerar_event?.title || "").trim() || "outro culto";
     if (place === "other") return ` · ${name}`;
     const day = String(r.gerar_event?.date || "").slice(0, 10);
