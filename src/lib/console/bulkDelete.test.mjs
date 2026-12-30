@@ -3,9 +3,12 @@ import assert from "node:assert/strict";
 import { NOUNS, nameList, serviceName, itemsUsing, setlistLines, templateLines, templatesWithout, versionLines, themeLines, noDefaultLeft, bulkDeleteQuestion, renumberPlan, deletedSay, backgroundQuestion, backgroundSay, backgroundAction, backgroundRemoval, prefsAfterDelete, takenOutSay, deleteCulto } from "./bulkDelete.js";
 import fs from "node:fs";
 import path from "node:path";
+import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { focusesCancel } from "./confirm.js";
 import { backgroundList } from "./backgroundPrefs.js";
+
+const require = createRequire(import.meta.url);
 
 const bundled = [{ id: "a", url: "u/a", category: "Natureza" }, { id: "b", url: "u/b", category: "Abstrato" }, { id: "c", url: "u/c", category: "Natureza" }];
 
@@ -240,7 +243,7 @@ test("Excluir culto: the culto first; refused, its setlist stays whole and nothi
     await assert.rejects(deleteCulto(refused, "a"), /não respondeu/);
     assert.equal(refused.rows.length, 3, "not a culto with half its setlist");
     const done = fakeStore({ items: [...items, { id: "late", serviceId: "a" }] });
-    await deleteCulto(done, "a");
+    assert.equal(await deleteCulto(done, "a"), true, "it went: its tab and the church's pointer go with it (the planner's onDeleted)");
     assert.deepEqual([[...done.cultos], done.rows.map((r) => r.id)], [["b"], ["3"]], "what was added after the page loaded goes too");
     // The culto is gone: rows that would not go are seen by no screen, never an error.
     for (const fails of [["1"], ["filter"]]) {
@@ -250,4 +253,50 @@ test("Excluir culto: the culto first; refused, its setlist stays whole and nothi
     }
     const planner = fs.readFileSync(new URL("../../components/console/ServicePlanner.jsx", import.meta.url), "utf8");
     assert.match(planner, /if \(await run\(deleteCulto\(keryx\.entities, serviceId\), "Culto excluído\."\)\) onDeleted\?\.\(serviceId\);/);
+});
+
+// On the store itself: what a culto of the GERAR is after it was used and emptied.
+test("a culto of the GERAR is emptied, never deleted: back to how it was before anyone used it", async () => {
+    const { createStore } = require("../../../electron/db/store.cjs");
+    const schema = require("../../../electron/db/schema.json");
+    const store = createStore({ file: ":memory:", schema, log: () => {} });
+    const entity = (name) => new Proxy({}, { get: (_, op) => async (...args) => store.call(name, op, args) });
+    const entities = { Service: entity("Service"), ServiceItem: entity("ServiceItem") };
+    const culto = { title: "Culto de Natal", date: "2026-12-24", startTime: "20:00", location: "Templo", gerar: { id: "e1", created_at: "2026-10-01T12:00:00Z" } };
+    const asBorn = store.call("Service", "fromGerar", [culto, "2026-12-01T10:00:00Z"]);
+    // Every column anyone can fill, so a new one is either cleared or said to stay.
+    const STAYS = ["id", "created_date", "updated_date", "created_by", "created_by_id", "title", "date", "startTime", "location", "gerar", "gerar_change",
+        "time", "items", "organizationId"]; // written by nobody since the desktop app
+    const fill = { text: "x", json: [{ x: 1 }], real: 3, integer: 3, boolean: true };
+    const used = Object.fromEntries(Object.entries(schema.entities.Service.columns).filter(([f]) => !STAYS.includes(f)).map(([f, c]) => [f, fill[c.type]]));
+    assert.ok(["theme_id", "background", "notes", "operator_notes", "worship_team", "autoplay", "status"].every((f) => f in used));
+    store.call("Service", "update", [asBorn.id, used]);
+    for (const [i, serviceId] of [asBorn.id, asBorn.id, "outro"].entries()) store.call("ServiceItem", "create", [{ serviceId, title: `Item ${i}`, order: i }]);
+    assert.equal(await deleteCulto(entities, asBorn.id), false, "it is still there: its tab stays, and so does the church's active culto");
+    const { updated_date, ...row } = store.call("Service", "get", [asBorn.id]);
+    const { updated_date: _was, ...born } = asBorn;
+    assert.deepEqual(row, born);
+    assert.ok(updated_date > _was, "an edit: it wins over what the others had");
+    assert.deepEqual(store.call("ServiceItem", "list", []).map((it) => it.serviceId), ["outro"]);
+    assert.deepEqual(store.tombstones().filter((t) => t.entity === "Service"), []);
+});
+
+test("emptying a culto of the GERAR: refused, its setlist stays whole; an item that would not go is said, for the culto stays on screen", async () => {
+    const id = "gerar-e1";
+    const items = [{ id: "1", serviceId: id }, { id: "2", serviceId: id }, { id: "3", serviceId: id }];
+    const cleared = [];
+    const store = (fails) => {
+        const it = fakeStore({ items, fails });
+        return { ...it, Service: { update: async (which, patch) => { if (fails.includes("culto")) throw new Error("O banco não respondeu."); cleared.push([which, patch.status]); } } };
+    };
+    for (const fails of [["culto"], ["filter"]]) {
+        const it = store(fails);
+        await assert.rejects(deleteCulto(it, id), /não respondeu/);
+        assert.equal(it.rows.length, 3, fails[0]);
+    }
+    assert.deepEqual(cleared, [], "the items could not be read: nothing was touched");
+    const part = store(["2"]);
+    await assert.rejects(deleteCulto(part, id), /não respondeu/);
+    assert.deepEqual(part.rows.map((r) => r.id), ["2"], "the others went");
+    assert.deepEqual(cleared, [[id, "DRAFT"]]);
 });

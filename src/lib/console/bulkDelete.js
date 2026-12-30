@@ -1,5 +1,6 @@
 import { backgroundActions } from "./backgroundPrefs.js";
 import { filesOfMedia, defaultTake, takeLabel, takesOf } from "./mediaTakes.js";
+import { isGerarCulto } from "../../../shared/cultoTime.mjs";
 
 // Deleting several items at once (owner 2026-10-21, the "Seleção múltipla"
 // mockup, M5 = A): ONE question (useConfirm), opening on Cancelar, that names
@@ -286,11 +287,33 @@ export function takenOutSay(total, failed = 0) {
     return failed ? `${done} · ${failed} não ${failed === 1 ? "pôde ser tirado" : "puderam ser tirados"}.` : `${done}.`;
 }
 
+// What a culto of the GERAR holds of the KERYX's own (its look, its notes, the
+// Escala, the Autoplay, its state), as before anyone used it. The rest is the
+// event's. A new column of Service goes here too (bulkDelete.test.mjs).
+const EMPTY_CULTO = Object.freeze({
+    theme_id: null, kind_themes: null, background: null, standby_background: null, templateId: null,
+    worship_team: null, notes: null, operator_notes: null, service_type: "culto", event_description: null,
+    autoplay: false, autoplay_gap: null, status: "DRAFT",
+});
+
 // Excluir culto (Planejar o culto): the culto first, so one that is refused
 // (it throws) keeps its whole setlist; then its items, read from the store —
 // the page's list may lag. An item left behind belongs to no culto: no screen
 // shows it (audit DEZ-444). `entities`: keryx.entities.
+// A culto of the GERAR is emptied, never deleted: the event is still there, and
+// a delete here would take it from a computer that uses it. Its items stay on
+// screen when they would not go, so the first refusal is thrown, after the rest.
+// -> true when the culto went, false when it is still there: its tab stays, and
+// the church's active culto too.
 export async function deleteCulto(entities, id) {
+    if (isGerarCulto(id)) {
+        const items = (await entities.ServiceItem.filter({ serviceId: id })) || [];
+        await entities.Service.update(id, EMPTY_CULTO);
+        let refused = null;
+        for (const it of items) await entities.ServiceItem.delete(it.id).catch((err) => { refused ||= err; });
+        if (refused) throw refused;
+        return false;
+    }
     await entities.Service.delete(id);
     const items = (await entities.ServiceItem.filter({ serviceId: id }).catch(() => [])) || [];
     for (const it of items) await entities.ServiceItem.delete(it.id).catch(() => {});

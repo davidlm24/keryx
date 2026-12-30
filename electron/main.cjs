@@ -43,6 +43,7 @@ const { createGerarOutbox } = require("./gerarOutbox.cjs");
 const { createGerarFiles, withoutFile, cameBefore, titleOf } = require("./gerarFiles.cjs");
 const { createGerarLibrary } = require("./gerarLibrary.cjs");
 const { createGerarCultos } = require("./gerarCultos.cjs");
+const { createGerarAgenda } = require("./gerarAgenda.cjs");
 const { gerarConfig } = require("./gerarConfig.cjs");
 const { createGoogleAuth } = require("./googleAuth.cjs");
 const { installedVersions, installedSiglas, installFromSource, recoverInstalls, SOURCES: BIBLE_SOURCES } = require("./bible.cjs");
@@ -143,6 +144,7 @@ let gerarOutbox = null;
 let gerarWasOn = false;
 let gerarLibrary = null;
 let gerarCultos = null;
+let gerarAgenda = null;
 let gerarWasPublishing = false;
 let youtube = null;
 // The hidden window that plays every sound (electron/soundEngine.cjs).
@@ -574,6 +576,7 @@ function createMainWindow(settings) {
     mainWindow.on("session-end", () => {
         if (live) live.flush();
         if (gerarOutbox) gerarOutbox.stop();
+        if (gerarAgenda) gerarAgenda.stop();
         if (appSettings) appSettings.flush();
         if (runMarker) runMarker.clear();
     });
@@ -1037,6 +1040,7 @@ app.whenReady().then(async () => {
             broadcast("keryx:gerar", status);
             if (gerarInbox) gerarInbox.follow();
             if (gerarCultos) gerarCultos.follow();
+            if (gerarAgenda) gerarAgenda.follow();
             // What waits to go back goes when the connection COMES on (never on
             // every status: flush -> changed -> status -> flush hung main, 18/11).
             const on = status.state === "on";
@@ -1091,9 +1095,17 @@ app.whenReady().then(async () => {
         log: (m) => logger.warn(m),
     });
     // The GERAR's cultos the chat may go to (gerarCultos.cjs).
-    gerarCultos = createGerarCultos({ link: gerar, settings, log: (m) => logger.warn(m) });
+    gerarCultos = createGerarCultos({ link: gerar, settings, onRead: (what) => gerarAgenda.near(what), log: (m) => logger.warn(m) });
     gerar.ops.culto = (args) => { gerarCultos.choose(args && args.id); return gerar.status(); };
-    gerar.setCatchUp(() => Promise.all([gerarCultos.read(), gerarInbox.running() ? gerarInbox.pass() : null]));
+    // Every culto to choose from, and the used ones kept as the GERAR has them.
+    gerarAgenda = createGerarAgenda({
+        link: gerar, store, settings, from: gerarSettingsConfig.url,
+        stillLinked: gerar.stillLinked,
+        onChange: (agenda) => broadcast("keryx:gerar:agenda", agenda),
+        log: (m) => logger.warn(m),
+    });
+    gerar.ops.agenda = () => gerarAgenda.view();
+    gerar.setCatchUp(() => Promise.all([gerarCultos.read(), gerarAgenda.read(), gerarInbox.running() ? gerarInbox.pass() : null]));
     // What goes back to the GERAR (electron/gerarOutbox.cjs): Atendido,
     // Desfazer, Excluir and the operator's reply, queued until they can go.
     gerarOutbox = createGerarOutbox({ link: gerar, settings, store, log: (m) => logger.warn(m) });
@@ -1246,7 +1258,7 @@ app.on("window-all-closed", () => { if (consoleMade) app.quit(); });
 app.on("will-quit", () => {
     // One that fails never keeps what is on air, the marker or the backup
     // below from being put away.
-    for (const part of [soundEngine, videoCuts, lyricVideo, sync, bibleSetup, gerarInbox, gerarOutbox, gerarLibrary, gerarCultos, gerar, youtube, network]) {
+    for (const part of [soundEngine, videoCuts, lyricVideo, sync, bibleSetup, gerarInbox, gerarOutbox, gerarLibrary, gerarCultos, gerarAgenda, gerar, youtube, network]) {
         try { if (part) part.stop(); } catch (err) { logger.warn(`[keryx] ao fechar: ${err && err.message}`); }
     }
     if (live) live.flush();

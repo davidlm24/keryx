@@ -1734,6 +1734,12 @@
         "status": {
           "type": "text",
           "default": "DRAFT"
+        },
+        "gerar": {
+          "type": "json"
+        },
+        "gerar_change": {
+          "type": "json"
         }
       }
     },
