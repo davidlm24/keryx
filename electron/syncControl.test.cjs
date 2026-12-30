@@ -892,6 +892,42 @@ test("a culto activated on one computer and deleted on another stops being the c
     b.close();
 });
 
+test("a culto of the GERAR deleted by a KERYX 0.2.40 comes back whole while it is active or has a setlist, and the pointer stays", async (t) => {
+    const srv = await fakeDriveServer({ page: 50 });
+    t.after(() => srv.close());
+    const a = computer("A", { srv });
+    const b = computer("B", { srv });
+    t.after(() => { a.close(); b.close(); });
+    const active = (pc) => pc.store.call("User", "get", [PROFILE_ID]).active_service_id || "";
+    const activate = (pc, id) => pc.store.call("User", "update", [PROFILE_ID, { active_service_id: id }]);
+    const here = (pc, id) => pc.store.call("Service", "filter", [{ id }])[0] || null;
+    const use = (id) => {
+        const row = a.store.call("Service", "fromGerar", [{ title: `Culto ${id}`, date: "2026-12-27", startTime: "18:00", location: "", gerar: { id, created_at: "2026-10-01T12:00:00Z" } }, new Date().toISOString()]);
+        return a.store.call("Service", "update", [row.id, { theme_id: "natal" }]).id;
+    };
+    const [onAir, planned, unused] = [use("e1"), use("e2"), use("e3")];
+    a.store.call("ServiceItem", "create", [{ serviceId: planned, type: "SONG", title: "Hino" }]);
+    await a.call("googleSignIn");
+    await b.call("googleSignIn");
+    await settle([a, b], 2);
+    for (const id of [onAir, planned, unused]) b.store.call("Service", "delete", [id]);
+    activate(a, onAir);
+    await settle([b, a], 3);
+    for (const pc of [a, b]) {
+        assert.deepEqual([active(pc), here(pc, onAir)?.theme_id, here(pc, planned)?.theme_id, here(pc, planned)?.startTime], [onAir, "natal", "natal", "18:00"], pc.name);
+        assert.equal(here(pc, unused), null, "nobody uses it: the GERAR's list shows it all the same, and the next use brings it");
+    }
+    assert.deepEqual(here(a, onAir), here(b, onAir));
+    // Deleted before this computer ever had it: nothing to bring back, and nothing is cleared.
+    const c = computer("C", { srv });
+    t.after(() => c.close());
+    c.store.applyRemote([{ entity: "Service", id: "gerar-e9", op: "delete", row: null, at: new Date().toISOString(), pc: "antigo" }]);
+    activate(c, "gerar-e9");
+    await c.call("googleSignIn");
+    await settle([c], 2);
+    assert.deepEqual([active(c), here(c, "gerar-e9")], ["gerar-e9", null]);
+});
+
 test("the bell's note of the folder's days never stops KERYX from opening, whatever the disk says (EXT-002)", () => {
     const settings = folderSettings();
     settings.refuses = () => true;
