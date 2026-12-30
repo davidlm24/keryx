@@ -142,3 +142,31 @@ test("an item whose song or aviso was deleted is a pendência, said by name (DEZ
     assert.equal(run({ read: { ...read, songs: false, media: false, pieces: false } }).problems, 0, "lists not read yet");
     assert.equal(run({}).problems, 0);
 });
+
+// The GERAR's row (2026-12-30): only a refused connection is something to fix.
+test("the GERAR's row: refused is a pendência; no contact or Receber off only says so; never connected, no row", () => {
+    const gerar = (over = {}) => ({ configured: true, state: "on", device: { id: "d1", name: "Mesa" }, receive: true, error: null, needs: null, ...over });
+    const run = (st) => {
+        const r = readiness({ outputs, service, items, media: [{ id: "m1" }, { id: "m2" }], bibles: ["NVI"], gerar: st });
+        return { problems: r.problems, row: r.rows.find((x) => x.id === "gerar") };
+    };
+    for (const reason of ["revoked", "session"]) for (const receive of [true, false]) {
+        const { problems, row } = run(gerar({ state: "needs", needs: { reason }, receive }));
+        assert.equal(problems, 1);
+        assert.deepEqual([row.ok, Boolean(row.note), row.text, row.action], [false, false, "O GERAR desconectou este computador", { kind: "settings", id: "conexoes", label: "Conexões" }]);
+    }
+    const offline = run(gerar({ state: "offline", error: "unreachable" }));
+    assert.deepEqual([offline.problems, offline.row.note, offline.row.action], [0, true, undefined]);
+    assert.match(offline.row.text, /^Sem contato com o GERAR/);
+    for (const st of [gerar({ receive: false }), gerar({ receive: false, state: "offline", error: "unreachable" })]) {
+        const off = run(st);
+        assert.deepEqual([off.problems, off.row.note, off.row.text], [0, true, "Este computador não recebe os pedidos"]);
+    }
+    const on = run(gerar());
+    assert.deepEqual([on.problems, on.row.ok, Boolean(on.row.note)], [0, true, false]);
+    // Opening (not tried yet), a code being traded, no GERAR here, not asked yet, no desktop.
+    for (const st of [gerar({ state: "offline" }), gerar({ state: "connecting" }), gerar({ state: "off", device: null }), gerar({ state: "connecting", device: null }), gerar({ configured: false }), null, undefined]) {
+        assert.deepEqual(run(st), { problems: 0, row: undefined }, JSON.stringify(st));
+    }
+    assert.equal(opensByItself({ startAt: 10_000_000, now: 9_999_000, problems: offline.problems, shown: false }), false, "no internet never opens the list");
+});
