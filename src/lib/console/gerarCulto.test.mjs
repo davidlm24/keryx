@@ -114,22 +114,24 @@ test("no internet: the text stays, the button waits; a start that has not tried 
     assert.deepEqual([starting.line, starting.canSend], [null, true]);
 });
 
-test("the phones of the Wi-Fi never disappear, and are answered with no culto, no connection and no internet", () => {
+// Until 2026-12-30 the worship team's phones wrote here over the Wi-Fi, with
+// no culto of the GERAR. What they wrote is still read; nobody is there to
+// answer, so it opens no field and no button.
+test("an old message of the Equipe's phones is still read, and never opens the field", () => {
     const withPhone = [...rows, phone("p")];
     const on = chatView({ status: status(), rows: withPhone, now: NOW });
     assert.deepEqual([on.rows.map((r) => r.id), on.mixed, on.line], [["1", "p"], true, null]);
     const cases = [
-        [{ status: status({}, { list: [] }) }, "Nenhum culto do GERAR perto. Vai só para os celulares.", "quiet", null],
-        [{ status: undefined }, "Sem conexão com o GERAR. Vai só para os celulares.", "quiet", null],
-        [{ status: status(), online: false }, "Sem internet. Vai agora para os celulares e para o GERAR quando a internet voltar.", "warn", "m"],
+        [{ status: status({}, { list: [] }) }, "none", "Nenhum culto perto. O chat manda para o culto de hoje ou para o próximo do GERAR. Quando houver um, você escreve aqui."],
+        [{ status: undefined }, "off", "Este computador não está ligado ao GERAR."],
     ];
-    for (const [args, words, tone, target] of cases) {
+    for (const [args, link, words] of cases) {
         const v = chatView({ rows: withPhone, now: NOW, ...args });
-        assert.deepEqual([v.line, v.canWrite, v.canSend, v.target?.id ?? null], [{ words, tone }, true, true, target]);
+        assert.deepEqual([v.link, v.line, v.canWrite, v.canSend, v.target], [link, { words, tone: "quiet" }, false, false, null], link);
         assert.ok(v.rows.some((r) => r.id === "p"));
     }
-    const old = chatView({ status: status({}, { list: [] }), rows: [phone("p", "2026-12-13T07:50:00Z")], now: NOW });
-    assert.deepEqual([old.canWrite, old.rows.length], [false, 1], "last Sunday's is read, not answered");
+    const cut = chatView({ rows: withPhone, now: NOW, status: status(), online: false });
+    assert.deepEqual([cut.canWrite, cut.canSend, cut.line.words], [true, false, "Sem internet. O texto fica guardado aqui até a conexão voltar."]);
 });
 
 test("a message of another culto: its name in the toast; Ver only when it can be opened", () => {

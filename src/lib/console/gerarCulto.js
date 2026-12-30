@@ -13,9 +13,6 @@ const HOUR = 3600000;
 const HOURS_AFTER = 3;
 // The team does not see these in the GERAR.
 const HIDDEN = new Set(["draft", "planning", "cancelled"]);
-// "Some phone wrote in this culto": the church keeps one Setlist for months,
-// so a phone's message counts for the day.
-const PHONES_MS = 24 * HOUR;
 
 // ---- The church's wall clock ----
 const parts = (at, tz, options) => Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: tz, ...options }).formatToParts(at).map((p) => [p.type, p.value]));
@@ -84,9 +81,9 @@ export function cultoWhen(culto, now, tz) {
 
 // ---- The conversation ----
 const eventId = (r) => String(r?.gerar_event?.id || "");
-// From a phone of the local network (the modo Equipe, until it goes).
-export const fromPhone = (r) => r?.side !== "operator" && r?.source !== "gerar";
-const phonesNow = (rows, now) => rows.some((r) => fromPhone(r) && now - (Date.parse(r.sentAt || "") || 0) < PHONES_MS);
+// Written by a phone of the Equipe of the local network (until 2026-12-30):
+// history, with no culto of the GERAR.
+const fromPhone = (r) => r?.side !== "operator" && r?.source !== "gerar";
 
 // Everything the Chat shows. `status`: the GERAR's on this computer (null =
 // not asked yet; undefined = no desktop); `rows`: the KERYX culto's chat;
@@ -94,10 +91,10 @@ const phonesNow = (rows, now) => rows.some((r) => fromPhone(r) && now - (Date.pa
 //   link    "off" no connection here · "load" not known yet · "wait" the
 //           cultos not read yet · "none" none near · "culto"
 //   culto, near [{ culto, when }], when    the strip and Trocar's list
-//   rows    the culto's messages, and what has no culto (the phones')
-//   mixed   the phones' are among them: a message from the GERAR says so
-//   offline, phones (they still take an answer over the Wi-Fi)
-//   canWrite, canSend, target (the message's gerar_event), line { words, tone }
+//   rows    the culto's messages, and the old ones with no culto (fromPhone)
+//   mixed   those are among them: a message from the GERAR says so
+//   offline, canWrite, canSend, target (the message's gerar_event),
+//   line { words, tone }
 // }
 export function chatView({ status, rows = [], now = Date.now(), online = true }) {
     const page = status ? gerarPage(status) : "off";
@@ -109,16 +106,15 @@ export function chatView({ status, rows = [], now = Date.now(), online = true })
     // Not connected, the messages the sync brings are all there is to read.
     const shown = link === "off" || link === "load" ? rows : rows.filter((r) => !eventId(r) || eventId(r) === culto?.id);
     const offline = linked && (!online || (page === "offline" && Boolean(status.error)));
-    const phones = phonesNow(shown, now);
     return {
-        link, culto, offline, phones, rows: shown,
+        link, culto, offline, rows: shown,
         when: culto ? cultoWhen(culto, at, cultos.tz) : "",
         near: near.map((e) => ({ culto: e, when: cultoWhen(e, at, cultos.tz) })),
         mixed: shown.some(fromPhone),
-        canWrite: Boolean(culto) || phones,
-        canSend: phones || (Boolean(culto) && !offline),
+        canWrite: Boolean(culto),
+        canSend: Boolean(culto) && !offline,
         target: culto ? gerarEvent(culto) : null,
-        line: lineOf({ link, offline, phones, some: shown.length > 0 }),
+        line: lineOf({ link, offline, some: shown.length > 0 }),
     };
 }
 
@@ -127,15 +123,9 @@ export function chatView({ status, rows = [], now = Date.now(), online = true })
 export const UNLINKED = "Este computador não está ligado ao GERAR";
 export const NONE_NEAR = "Nenhum culto perto";
 export const NONE_HELP = "O chat manda para o culto de hoje ou para o próximo do GERAR. Quando houver um, você escreve aqui.";
-function lineOf({ link, offline, phones, some }) {
+function lineOf({ link, offline, some }) {
     const warn = (words) => ({ words, tone: "warn" });
     const quiet = (words) => ({ words, tone: "quiet" });
-    if (phones) {
-        if (link === "culto") return offline ? warn("Sem internet. Vai agora para os celulares e para o GERAR quando a internet voltar.") : null;
-        if (link === "off") return quiet("Sem conexão com o GERAR. Vai só para os celulares.");
-        if (link === "none") return quiet("Nenhum culto do GERAR perto. Vai só para os celulares.");
-        return link === "wait" ? quiet("Vai só para os celulares.") : null;
-    }
     if (link === "culto") return offline ? warn("Sem internet. O texto fica guardado aqui até a conexão voltar.") : null;
     if (!some) return null;
     if (link === "off") return quiet(`${UNLINKED}.`);
