@@ -30,7 +30,7 @@
 // and the link says AFTER it that this computer is still in, is it marked gone.
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
-const { ZONE } = require("./gerarCultos.cjs");
+const { ZONE, turn } = require("./gerarCultos.cjs");
 
 const loadTime = () => import(pathToFileURL(path.join(__dirname, "..", "shared", "cultoTime.mjs")).href);
 
@@ -61,6 +61,7 @@ function createGerarAgenda({ link, store, settings, from, stillLinked = async ()
     let triedAt = -Infinity;
     let nextAt = 0;
     let readAt = 0; // the last good reading, in this PC's time (0 = the one kept)
+    const takenAt = new Map(); // event id -> the turn its facts were taken at
 
     const deviceId = () => { const c = settings.get(LINK, null); return (c && c.device && c.device.id) || ""; };
     const wanted = () => { const s = link.status(); return s.configured && s.state === "on" && Boolean(s.device); };
@@ -92,8 +93,22 @@ function createGerarAgenda({ link, store, settings, from, stillLinked = async ()
         tell();
     }
 
+    // Of a reading, the events it may speak for. The Chat's and the agenda's
+    // cross: one asked before the other's answer was taken may be the older of
+    // the two, and what that other said stays until the next reading.
+    const taken = (e) => takenAt.get(e.id) || 0;
+    function take(events, asked) {
+        const mine = events.filter((e) => taken(e) <= asked);
+        const at = turn();
+        for (const e of mine) takenAt.set(e.id, at);
+        return mine;
+    }
+
     // ---- The cultos used here, in step ----
-    const used = (t, query) => store.call("Service", "filter", [query]).filter((r) => t.isGerarCulto(r.id) && r.gerar && r.gerar.id && r.gerar.from === address);
+    // `bare`: also a row with no facts of the GERAR, which one written by a
+    // KERYX 0.2.40 after a delete comes back as. Only for an event just read.
+    const used = (t, query, bare = false) => store.call("Service", "filter", [query])
+        .filter((r) => t.isGerarCulto(r.id) && (r.gerar && r.gerar.id ? r.gerar.from === address : bare));
     function write(row, patch) {
         if (!patch) return;
         try { store.call("Service", "update", [row.id, patch]); } catch (err) { log(`[gerar] culto ${row.id}: ${err.message}`); }
@@ -101,7 +116,7 @@ function createGerarAgenda({ link, store, settings, from, stillLinked = async ()
     function apply(t, events, tz) {
         const byRow = new Map(events.map((e) => [t.gerarCultoId(e.id), e]));
         if (!byRow.size) return;
-        for (const row of used(t, { id: { $in: [...byRow.keys()] } })) {
+        for (const row of used(t, { id: { $in: [...byRow.keys()] } }, true)) {
             const want = t.cultoFromEvent(byRow.get(row.id), tz, address);
             write(row, want && t.cultoPatch(row, want, tz, there()));
         }
@@ -161,21 +176,27 @@ function createGerarAgenda({ link, store, settings, from, stillLinked = async ()
         const t = await loadTime();
         const mine = () => deviceId() === device;
         const at = now();
+        const asked = turn();
         const list = await events();
         const tz = await zone(t);
         // An empty list is also what a computer disconnected there gets.
         if (!list.length && !(await stillLinked())) return;
         if (!mine()) return;
-        keep(list, tz, at);
-        apply(t, list, tz);
+        const k = kept();
+        const fresh = take(list, asked);
+        const ids = new Set(fresh.map((e) => e.id));
+        const late = k ? k.list.filter((e) => !ids.has(e.id) && taken(e) > asked) : list.filter((e) => !ids.has(e.id));
+        keep(sorted([...fresh, ...late]), tz, at);
+        apply(t, fresh, tz);
 
-        const asked = missing(t, list, tz);
-        if (!asked.length) return;
-        const found = await byId(asked.map((r) => r.gerar.id));
+        const absent = missing(t, list, tz);
+        if (!absent.length) return;
+        const again = turn();
+        const found = await byId(absent.map((r) => r.gerar.id));
         if (!mine()) return;
-        apply(t, onlyCols(found), tz);
+        apply(t, take(onlyCols(found), again), tz);
         const here = new Set(found.map((e) => e.id));
-        const gone = asked.filter((r) => !here.has(r.gerar.id) && t.cultoState(r.gerar.status) !== "gone");
+        const gone = absent.filter((r) => !here.has(r.gerar.id) && t.cultoState(r.gerar.status) !== "gone");
         // Nothing seen at all is a GERAR that shows this computer nothing.
         if (!gone.length || !(list.length + found.length) || (await stillLinked()) !== true || !mine()) return;
         for (const row of used(t, { id: { $in: gone.map((r) => r.id) } })) write(row, t.cultoGone(row, tz, there()));
@@ -201,14 +222,16 @@ function createGerarAgenda({ link, store, settings, from, stillLinked = async ()
     }
 
     // What the Chat's reading brought (gerarCultos.cjs): the near cultos in the
-    // agenda and in their rows. `tz` "" = the zone was not read this time.
-    async function near({ rows, tz } = {}) {
+    // agenda and in their rows. `tz` "" = the zone was not read this time;
+    // `asked` = the turn it was asked at.
+    async function near({ rows, tz, asked = turn() } = {}) {
         const device = deviceId();
         const t = await loadTime();
         const k = kept();
         const zoneNow = good(t, tz) ? tz : k && k.tz;
         if (!device || deviceId() !== device || !zoneNow || !Array.isArray(rows)) return;
-        const fresh = onlyCols(rows);
+        const brought = onlyCols(rows);
+        const fresh = take(brought, asked);
         if (k) {
             const ids = new Set(fresh.map((e) => e.id));
             keep(sorted([...k.list.filter((e) => !ids.has(e.id)), ...fresh]), zoneNow);
@@ -218,8 +241,8 @@ function createGerarAgenda({ link, store, settings, from, stillLinked = async ()
         // offered, was cancelled, moved away or deleted: the whole agenda says
         // which, now.
         const at = there();
-        const came = new Set(fresh.map((e) => e.id));
-        const known = [...missing(t, fresh, zoneNow).map((r) => r.gerar), ...(k ? k.list : []).filter((e) => !came.has(e.id))];
+        const came = new Set(brought.map((e) => e.id));
+        const known = [...missing(t, brought, zoneNow).map((r) => r.gerar), ...(k ? k.list : []).filter((e) => !came.has(e.id))];
         if (known.some((e) => { const w = t.cultoWindow(e, zoneNow); return t.cultoState(e.status) === "published" && w && w.from <= at && at < w.to; })) read();
     }
 

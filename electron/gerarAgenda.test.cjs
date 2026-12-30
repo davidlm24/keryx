@@ -5,6 +5,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { createGerarAgenda, READ_MS, RETRY_MS, TICK_MS } = require("./gerarAgenda.cjs");
+const { createGerarCultos } = require("./gerarCultos.cjs");
 const { createStore } = require("./db/store.cjs");
 const schema = require("./db/schema.json");
 
@@ -24,6 +25,7 @@ function fakeGerar(events) {
         g.asked.push(path);
         assert.equal(method, "GET");
         if (g.open) await g.open;
+        if (g.wait) await g.wait(path);
         const refused = g.refuse && g.refuse(path);
         if (refused) { if (refused instanceof Error) throw refused; return refused.body; }
         if (path.startsWith("app_settings")) return g.linked ? g.zones : [];
@@ -44,6 +46,8 @@ function computer(g, { store = createStore({ file: ":memory:", schema, log: () =
     const c = { store, data, on, clock: NOW, skew: 0, said: [], heard: [], ticks: [], saved: 0, wrote: [] };
     const settings = { get: (k, d) => data[k] ?? d, keep: (k, v) => { c.saved += 1; if (v === null) delete data[k]; else data[k] = JSON.parse(JSON.stringify(v)); } };
     const link = { status: () => ({ configured: true, state: c.on ? "on" : "offline", device: (data.gerar || {}).device || null }), rest: g.rest, skew: () => c.skew };
+    // The Chat's own reading, handed over as in main.cjs.
+    c.chat = createGerarCultos({ link, settings, onRead: (what) => { c.handed = c.agenda.near(what); }, log: (m) => c.said.push(m), now: () => c.clock });
     c.agenda = createGerarAgenda({
         link, store, settings, from, stillLinked: g.stillLinked, onChange: (v) => c.heard.push(v), log: (m) => c.said.push(m), now: () => c.clock,
         timers: { setInterval: (fn, ms) => { c.ticks.push({ fn, ms }); return c.ticks.length; }, clearInterval: () => { c.ticks.pop(); } },
@@ -352,6 +356,41 @@ test("the Chat's reading, every five minutes, brings the near ones up to date be
     assert.equal(g.asked.filter((p) => p.startsWith("events")).length, 1, "and not again at each reading");
 });
 
+// Both start in the same minute, each asks the events and then the zone, and the
+// culto moves between the two: whichever is late says 19:00 again.
+test("the Chat's reading and the agenda's cross: the older answer never puts the old hour back, nor says the GERAR did", async () => {
+    const moved = event("a", 0, { date: "2026-12-27T18:30:00+00:00" });
+    for (const late of ["chat", "agenda"]) {
+        const g = fakeGerar([event("a", 0), event("b", 9)]);
+        const c = computer(g);
+        await c.agenda.read();
+        await c.use("a");
+        let open;
+        const zone = new Promise((r) => { open = r; });
+        // The late one's own answer: its events are read, its zone waits.
+        let zones = 0;
+        g.wait = (path) => (path.startsWith("app_settings") && (zones += 1) === 1 ? zone : null);
+        const [first, second] = late === "chat" ? [c.chat, c.agenda] : [c.agenda, c.chat];
+        const waiting = first.read();
+        await settle();
+        g.events = [moved, event("b", 9)];
+        await second.read();
+        await c.handed;
+        const says = () => [c.row("a").startTime, c.row("a").gerar_change?.from.startTime, c.agenda.view().list.find((e) => e.id === "a").date];
+        assert.deepEqual(says(), ["19:30", "19:00", moved.date], late);
+        c.wrote.length = 0;
+        open();
+        await waiting;
+        await c.handed;
+        assert.deepEqual([says(), c.wrote, c.agenda.view().list.length], [["19:30", "19:00", moved.date], [], 2], `${late}: the late answer`);
+        // The next one, of either, speaks again.
+        g.events = [event("a", 0, { date: "2026-12-27T19:00:00+00:00" }), event("b", 9)];
+        await first.read();
+        await c.handed;
+        assert.equal(c.row("a").startTime, "20:00", late);
+    }
+});
+
 test("one nobody used yet, cancelled or moved away right before: the Chat's reading does not bring it, and the agenda is read at once", async () => {
     const happen = { cancelled: event("a", 0, { status: "cancelled" }), moved: event("a", 7), deleted: null };
     for (const [name, now] of Object.entries(happen)) {
@@ -451,6 +490,25 @@ test("two linked computers that hear each other settle: each change is written, 
     const before = lines();
     for (let i = 0; i < 4; i += 1) await round();
     assert.deepEqual(lines(), before);
+});
+
+// Deleted on a KERYX 0.2.40 that was then updated, and written meanwhile on
+// another 0.2.40: the row is back with everything that KERYX knows, and no facts.
+test("a used culto that came back with no facts of the GERAR gets them with the next reading, with no notice", async () => {
+    const g = fakeGerar([event("a", 5, { date: "2027-01-01T18:30:00+00:00" }), event("z", 1)]);
+    const c = computer(g);
+    const line = (id, row) => ({ entity: "Service", id, op: "upsert", at: iso(NOW - DAY), pc: "p040", row: { id, status: "DRAFT", created_date: iso(NOW - 9 * DAY), updated_date: iso(NOW - DAY), ...row } });
+    c.store.applyRemote([line("gerar-a", { title: "Culto a", date: "2027-01-01", startTime: "19:00", location: "Templo", notes: "Santa ceia" }), line("gerar-x", { title: "Sumiu", date: "2026-12-30", startTime: "19:00" })]);
+    assert.equal(c.row("a").gerar, null);
+    await c.agenda.read();
+    const a = c.row("a");
+    assert.deepEqual([a.startTime, a.gerar.id, a.gerar.from, a.notes, a.gerar_change], ["19:30", "a", URL, "Santa ceia", null]);
+    // One whose event did not come is left alone: nothing says whose it is.
+    assert.ok(!g.asked.some((p) => p.includes("id=in.")));
+    assert.equal(c.row("x").gerar, null);
+    c.wrote.length = 0;
+    await c.agenda.read();
+    assert.deepEqual(c.wrote, []);
 });
 
 test("a row with a broken date does not stop the reading of the others", async () => {

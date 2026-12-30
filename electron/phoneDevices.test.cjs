@@ -64,6 +64,23 @@ test("phones and invites of the Equipe are ignored as they are read; its invite 
     assert.equal(d.wasTeam("convite-da-equipe"), false, "expired as any other");
 });
 
+test("the Equipe's paired phones stay in settings.json as they were through every save: an older KERYX put back finds them", () => {
+    const at = "2026-11-08T11:00:00.000Z";
+    const row = (id, role) => ({ id, role, name: `Celular ${id.slice(0, 2)}`, hash: hashOf("k".repeat(43)), createdAt: at, lastSeen: at, agent: "" });
+    const hers = [row("a".repeat(16), "team"), row("b".repeat(16), "team")];
+    const { d, clock, saved } = fixture([hers[0], row("c".repeat(16), "control"), hers[1], row("d".repeat(16), "pulpit")]);
+    const kept = () => saved().filter((x) => x.role === "team");
+    d.check(`${"c".repeat(16)}.${"k".repeat(43)}`); // a tap saves its "visto há…"
+    assert.deepEqual(kept(), hers);
+    d.rename("c".repeat(16), "Celular do João");
+    d.remove("d".repeat(16));
+    for (let i = 0; i < MAX_DEVICES + 2; i += 1) { clock.t += 1000; d.redeem(d.ticket("control").ticket, { name: `P${i}` }); }
+    assert.deepEqual([kept(), d.list().length, saved().length], [hers, MAX_DEVICES, MAX_DEVICES + 2], "out of the thirty");
+    d.removeRole("control");
+    d.flush();
+    assert.deepEqual([saved(), d.list()], [hers, []]);
+});
+
 test("a ticket expires after 5 minutes; cancel and unknown read as expired", () => {
     const { d, clock } = fixture();
     const t = d.ticket("pulpit");

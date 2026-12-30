@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { NOUNS, nameList, serviceName, itemsUsing, setlistLines, templateLines, templatesWithout, versionLines, themeLines, noDefaultLeft, bulkDeleteQuestion, renumberPlan, deletedSay, backgroundQuestion, backgroundSay, backgroundAction, backgroundRemoval, prefsAfterDelete, takenOutSay, deleteCulto } from "./bulkDelete.js";
+import { NOUNS, nameList, serviceName, itemsUsing, setlistLines, templateLines, templatesWithout, versionLines, themeLines, noDefaultLeft, bulkDeleteQuestion, renumberPlan, deletedSay, backgroundQuestion, backgroundSay, backgroundAction, backgroundRemoval, prefsAfterDelete, takenOutSay, deleteCulto, plannedCultos } from "./bulkDelete.js";
 import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
@@ -279,6 +279,40 @@ test("a culto of the GERAR is emptied, never deleted: back to how it was before 
     assert.ok(updated_date > _was, "an edit: it wins over what the others had");
     assert.deepEqual(store.call("ServiceItem", "list", []).map((it) => it.serviceId), ["outro"]);
     assert.deepEqual(store.tombstones().filter((t) => t.entity === "Service"), []);
+});
+
+// Excluded, a culto made here is gone; one of the GERAR stays, emptied.
+test("a culto of the GERAR that was emptied, or only opened, is not what Duplicar copies nor one of the cultos por mês", async () => {
+    const { createStore } = require("../../../electron/db/store.cjs");
+    const store = createStore({ file: ":memory:", schema: require("../../../electron/db/schema.json"), log: () => {} });
+    const entity = (name) => new Proxy({}, { get: (_, op) => async (...args) => store.call(name, op, args) });
+    const { lastService } = await import("./plannerTabs.js");
+    const { servicesInPeriod } = await import("./reports.js");
+    const use = (id, date) => store.call("Service", "fromGerar", [{ title: `Culto ${id}`, date, startTime: "10:00", location: "Templo", gerar: { id, created_at: "2026-10-01T12:00:00Z" } }, "2026-12-01T10:00:00Z"]);
+    const item = (serviceId) => store.call("ServiceItem", "create", [{ serviceId, title: "Hino", type: "SONG" }]);
+    const planned = (sent) => plannedCultos(store.call("Service", "list", []), store.call("ServiceItem", "list", []), sent);
+    const said = (sent) => [lastService(planned(sent), "2026-12-30").title, servicesInPeriod(planned(sent), null, new Date(2026, 11, 30, 12)).at(-1).count];
+    const hand = store.call("Service", "create", [{ title: "À mão", date: "2026-12-20" }]);
+    use("e1", "2026-12-27");
+    assert.deepEqual(said(), ["À mão", 1], "opened and left; one made here counts even empty, as always");
+    item("gerar-e1");
+    assert.deepEqual(said(), ["Culto e1", 2]);
+    await deleteCulto({ Service: entity("Service"), ServiceItem: entity("ServiceItem") }, "gerar-e1");
+    assert.deepEqual(said(), ["À mão", 1]);
+    // Anything of it here: Feito, a theme, or a song sent in it.
+    for (const patch of [{ status: "COMPLETED" }, { theme_id: "natal" }, { worship_team: [{ member_name: "Ana" }] }]) {
+        store.call("Service", "update", ["gerar-e1", patch]);
+        assert.deepEqual(said(), ["Culto e1", 2], JSON.stringify(patch));
+        store.call("Service", "update", ["gerar-e1", { status: "DRAFT", theme_id: "", worship_team: [] }]);
+        assert.deepEqual(said(), ["À mão", 1]);
+    }
+    assert.equal(said([{ service_id: "gerar-e1" }])[1], 2);
+    assert.ok(planned().some((s) => s.id === hand.id));
+    // Both doors of Duplicar and the chart read them.
+    const read = (name) => fs.readFileSync(new URL(`../../components/console/${name}`, import.meta.url), "utf8");
+    assert.match(read("ServicePlanner.jsx"), /lastService\(planned, today\(\)\)/);
+    assert.match(read("ServicePlanner.jsx"), /const previous = planned\.filter\(/);
+    assert.match(read("ReportsView.jsx"), /servicesInPeriod\(held, since\)/);
 });
 
 test("emptying a culto of the GERAR: refused, its setlist stays whole; an item that would not go is said, for the culto stays on screen", async () => {

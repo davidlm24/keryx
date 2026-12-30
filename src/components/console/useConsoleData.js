@@ -19,6 +19,8 @@ import { useFontRows } from "@/hooks/useFonts";
 import { isFontMedia, fontFamilies } from "@/lib/fonts";
 import { visibleService } from "@/lib/console/consoleSetlist";
 import { followList } from "@/lib/console/listCache";
+import { plannedCultos } from "@/lib/console/bulkDelete";
+import { isGerarCulto } from "../../../shared/cultoTime.mjs";
 
 // What the console reads: the library (songs, media, communication pieces),
 // the services and the chosen service's items, the themes. Each list follows
@@ -120,6 +122,14 @@ export const useServiceTemplates = () => useList("ServiceTemplate", ["name"]).da
 export function useServices() {
     const q = useList("Service", ["-date"]);
     return { services: q.data, loaded: q.isSuccess };
+}
+
+// The cultos without the GERAR's that nobody planned here (plannedCultos): what
+// Duplicar copies from and what Relatórios counts. All of them while it reads.
+export function usePlannedCultos(services, sent) {
+    const ids = useMemo(() => services.filter((s) => isGerarCulto(s.id)).map((s) => s.id), [services]);
+    const { data } = useQuery({ queryKey: ["console", "serviceItems", "gerar", ids], queryFn: () => keryx.entities.ServiceItem.filter({ serviceId: { $in: ids } }), enabled: ids.length > 0 });
+    return useMemo(() => (data ? plannedCultos(services, data, sent) : services), [services, data, sent]);
 }
 
 // Mídia and the background library are separate (owner's decision

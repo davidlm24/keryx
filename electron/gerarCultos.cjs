@@ -27,6 +27,11 @@ const FACTS = ["location", "series_id", "created_at"];
 // The latest row, as the agenda and the GERAR's own functions read it.
 const ZONE = "app_settings?select=church_timezone&order=updated_at.desc.nullslast&limit=1";
 
+// The order in which this reading and the agenda's ask and take their answers:
+// both start in the same minute, and a number never goes back as a clock does.
+let turns = 0;
+const turn = () => (turns += 1);
+
 function createGerarCultos({ link, settings, onRead = null, log = console.warn, now = () => Date.now(), timers = { setInterval, clearInterval } }) {
     let every = null;
     let reading = null;
@@ -44,6 +49,7 @@ function createGerarCultos({ link, settings, onRead = null, log = console.warn, 
         const device = cfg().device && cfg().device.id;
         const at = now() + ((link.skew && link.skew()) || 0);
         const day = (ms) => encodeURIComponent(new Date(ms).toISOString());
+        const asked = turn();
         const rows = await link.rest("GET", `events?select=${[...COLS, ...FACTS].join(",")}&status=neq.${HIDDEN}&date=gte.${day(at - 2 * DAY_MS)}&date=lte.${day(at + 2 * DAY_MS)}&order=date.asc&limit=${LIMIT}`);
         if (!Array.isArray(rows)) return;
         const zone = await link.rest("GET", ZONE).catch((err) => {
@@ -59,7 +65,7 @@ function createGerarCultos({ link, settings, onRead = null, log = console.warn, 
         const cultos = { list, tz };
         if (JSON.stringify(c.cultos) !== JSON.stringify(cultos)) settings.keep(KEY, { ...c, cultos });
         if (link.changed) link.changed();
-        if (onRead) onRead({ rows, tz: (Array.isArray(zone) && zone[0] && zone[0].church_timezone) || "" });
+        if (onRead) onRead({ rows, tz: (Array.isArray(zone) && zone[0] && zone[0].church_timezone) || "", asked });
     }
 
     // One read at a time. A refusal is only said: the touch is the test of
@@ -103,4 +109,4 @@ function createGerarCultos({ link, settings, onRead = null, log = console.warn, 
     };
 }
 
-module.exports = { createGerarCultos, READ_MS, ZONE };
+module.exports = { createGerarCultos, READ_MS, ZONE, turn };

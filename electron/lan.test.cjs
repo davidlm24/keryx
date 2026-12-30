@@ -732,6 +732,15 @@ const saysItsError = (html, error) => {
     assert.match(html, /<input [^>]*autocomplete="off"[^>]* aria-invalid="true" aria-describedby="err"/);
     assert.match(html, new RegExp(`<p id="err" class="err">${error}`));
 };
+// Every 127.x.y.z is this computer: an address each.
+const postFrom = (f, from, p, body) => new Promise((resolve, reject) => {
+    const req = http.request(f.base + p, { method: "POST", localAddress: from, agent: false, headers: { "content-type": "application/x-www-form-urlencoded" } }, (res) => {
+        let text = "";
+        res.setEncoding("utf8").on("data", (d) => { text += d; }).on("end", () => resolve({ status: res.statusCode, text, location: res.headers.location }));
+    });
+    req.on("error", reject);
+    req.end(body);
+});
 const postCode = (f, body, headers = {}) => fetch(`${f.base}/lan/remote-code`, { method: "POST", redirect: "manual", headers: { "content-type": "application/x-www-form-urlencoded", ...headers }, body });
 
 test("controle: it runs every action of the contract, the args still checked", () => {
@@ -799,7 +808,10 @@ test("equipe: its code, its cookie and its pairing open nothing, with its door s
     const device = { id: "0123456789abcdef", role: "team", name: "Tablet do louvor", hash: hashOf(secret), createdAt: at, lastSeen: at, agent: "Android" };
     const f = await started({ ...WAS_TEAM, pin: "4321", devices: [device] }, { pairing: true, onRemote: async (a) => { calls.push(a); return { ok: true }; } });
     t.after(() => f.lan.stop());
-    for (const body of ["code=975310", "role=control&code=975310"]) assert.equal((await postCode(f, body)).status, 401, body);
+    for (const body of ["code=975310", "role=control&code=975310"]) {
+        const res = await postCode(f, body);
+        assert.deepEqual([res.status, res.headers.get("location"), res.headers.get("set-cookie")], [303, "/lan/remote-code?role=team", null], body);
+    }
     for (const cookie of [teamCookie(f.cfg), `keryx_dev=${device.id}.${secret}`, "keryx_side=team"]) {
         for (const action of ["state", "next", "end", "library"]) assert.equal((await send(f, { v: 2, action, args: action === "library" ? { tab: "songs" } : {} }, { cookie })).status, 401, `${cookie.slice(0, 12)} ${action}`);
         assert.equal((await page(f.base, "/Remote", { cookie })).headers.get("location"), "/lan/remote-code");
@@ -834,6 +846,22 @@ test("equipe: a page of before posting role=team never enters and is no wrong co
     // Whoever says it was the Equipe is still counted at the Controle's code.
     for (let i = 0; i < 5; i += 1) assert.equal((await postCode(f, "code=000000", { cookie: "keryx_side=team" })).status, 401);
     assert.equal((await postCode(f, "code=246813", { cookie: "keryx_side=team" })).status, 429);
+});
+
+// The first culto after the update: the team opens /Remote as always and types
+// the code it knows, on phones that kept nothing (a new browser).
+test("equipe: her old code typed in the Controle's form never closes it for the others, nor rings the alarm", async (t) => {
+    const said = [];
+    const f = await started(WAS_TEAM, { onRemote: async () => ({ ok: true }), onWrongCodes: (which) => said.push(which) });
+    t.after(() => f.lan.stop());
+    const type = (n, code) => postFrom(f, `127.0.0.${n}`, "/lan/remote-code", `code=${code}`);
+    for (let phone = 2; phone < 10; phone += 1) {
+        for (let i = 0; i < 5; i += 1) { const res = await type(phone, "975310"); assert.deepEqual([res.status, res.location], [303, "/lan/remote-code?role=team"], `${phone} ${i}`); }
+        assert.equal((await type(phone, "246813")).status, 429, "each phone still has its five tries");
+    }
+    assert.deepEqual([said, (await type(20, "246813")).location], [[], "/Remote"], "the Controle's operator enters");
+    // No Equipe in the settings: an empty code is a wrong one, as any.
+    for (const team of [undefined, { enabled: false }]) { f.cfg.team = team; assert.equal((await type(21, "")).status, 401); }
 });
 
 test("equipe: with every door closed its phones are still sent to the sign-in address, and nobody else is", async (t) => {
@@ -1099,15 +1127,7 @@ test("wrong codes from many addresses close that sign-in alone; who is in, a QR 
     const f = await started({ ...REMOTE, pin: "4321" }, { pairing: true, onRemote: async () => ({ ok: true }), onWrongCodes: (which) => said.push(which) });
     t.after(() => f.lan.stop());
     const inside = await remoteSignedIn(f);
-    // Every 127.x.y.z is this computer: an address each.
-    const post = (from, p, body) => new Promise((resolve, reject) => {
-        const req = http.request(f.base + p, { method: "POST", localAddress: from, agent: false, headers: { "content-type": "application/x-www-form-urlencoded" } }, (res) => {
-            let text = "";
-            res.setEncoding("utf8").on("data", (d) => { text += d; }).on("end", () => resolve({ status: res.statusCode, text }));
-        });
-        req.on("error", reject);
-        req.end(body);
-    });
+    const post = (from, p, body) => postFrom(f, from, p, body);
     const guess = async (p, body) => { for (let i = 2; i < 8; i += 1) for (let n = 0; n < 5; n += 1) assert.equal((await post(`127.0.0.${i}`, p, body)).status, 401); };
     await guess("/lan/remote-code", "code=000000");
     const closed = await post("127.0.0.9", "/lan/remote-code", "code=246813");

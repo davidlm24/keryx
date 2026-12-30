@@ -41,7 +41,7 @@ import { planSays } from "@/lib/console/planTimes";
 import { useWinCol } from "./winLayout";
 import { TabRow } from "./TabsPanel";
 import { usePlaced } from "./Menu";
-import { useServices, useShowForecast } from "./useConsoleData";
+import { useServices, usePlannedCultos, useShowForecast } from "./useConsoleData";
 import { useActiveService, activeNow } from "./useActiveService";
 import { cultosOf, clearsActive } from "@/lib/console/consoleSetlist";
 import { includesSearch } from "@/lib/searchText";
@@ -126,7 +126,8 @@ export default function ServicePlanner({ c, data, openId = null, focusId = null,
         const row = await create({}, "Novo culto criado.");
         if (row?.id) showNew(row.id);
     };
-    const last = lastService(services, today());
+    const planned = usePlannedCultos(services);
+    const last = lastService(planned, today());
     const duplicateLast = async () => {
         if (!last) return;
         const row = await create(duplicateFields(last, newServiceDefaults(getPrefs())), `${tabLabel(last)} duplicado.`);
@@ -206,7 +207,7 @@ export default function ServicePlanner({ c, data, openId = null, focusId = null,
         <>
             {bar}
             {showsPlan
-                ? <CultoPlan key={front} c={c} services={services} serviceId={front} data={data} focusId={focus?.id === front ? focus.item : null} onFocused={() => setFocus(null)}
+                ? <CultoPlan key={front} c={c} services={services} planned={planned} serviceId={front} data={data} focusId={focus?.id === front ? focus.item : null} onFocused={() => setFocus(null)}
                     escRef={innerEsc} onEditSong={onEditSong} onEditMedia={onEditMedia} onNewSong={onNewSong} onNewNotice={onNewNotice} onOpenYoutube={onOpenYoutube} onRefused={() => { refusedAt.current = performance.now(); }} onDeleted={(id) => { if (clearsActive(id, activeNow())) activate(null, { undo: false }); close(id); }} />
                 : <NewTab services={services} loaded={loaded} open={tabs.ids} last={last} onNew={newService} onDuplicate={duplicateLast} onOpen={showNew} />}
         </>
@@ -242,7 +243,7 @@ function NewTab({ services, loaded, open, last, onNew, onDuplicate, onOpen }) {
 // item, totals (the hours only with the Previsão do culto); templates (which keep each item's
 // content), duplicating the previous culto, PDF. Everything saves as it
 // changes; nothing here touches the screens.
-function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, escRef, onEditSong = null, onEditMedia = null, onNewSong = null, onNewNotice = null, onOpenYoutube = null, onRefused, onDeleted }) {
+function CultoPlan({ c, services, planned, serviceId, data, focusId = null, onFocused, escRef, onEditSong = null, onEditMedia = null, onNewSong = null, onNewNotice = null, onOpenYoutube = null, onRefused, onDeleted }) {
     // The Mídia row of a video or audio item (Editar o vídeo).
     const mediaOf = (it) => (it?.contentId && (it.type === "VIDEO" || it.type === "AUDIO") ? data.media.find((m) => String(m.id) === String(it.contentId)) || null : null);
     // The columns a splitter resizes, kept per page on this computer (Rodada D3).
@@ -453,7 +454,7 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
         setPop(null);
         await run(keryx.entities.ServiceTemplate.create({ name, items: templateItems(items), ...templateLookFields(lookOf(svc)) }), `Setlist salva como modelo "${name}".`);
     };
-    const previous = services.filter((s) => s.id !== serviceId && (s.date || "") <= (svc?.date || "9999")).sort((a, b) => String(b.date).localeCompare(String(a.date)))[0] || null;
+    const previous = planned.filter((s) => s.id !== serviceId && (s.date || "") <= (svc?.date || "9999")).sort((a, b) => String(b.date).localeCompare(String(a.date)))[0] || null;
     const duplicatePrevious = async () => {
         if (!previous) { c.say("Não há culto anterior para duplicar."); return; }
         const source = (await keryx.entities.ServiceItem.filter({ serviceId: previous.id }, "order")) || [];

@@ -296,6 +296,16 @@ const EMPTY_CULTO = Object.freeze({
     autoplay: false, autoplay_gap: null, status: "DRAFT",
 });
 
+// The cultos with something of them here. One of the GERAR that was emptied, or
+// only opened, stays in the lists, but it has nothing to copy and was no culto
+// of its month: as one made here, which is gone once it is excluded. `items`:
+// the setlists' items; `sent`: the songs sent in them (SongHistory).
+const blank = (v) => v === null || v === undefined || v === "" || (Array.isArray(v) && !v.length);
+export function plannedCultos(services, items, sent = []) {
+    const held = new Set([...items.map((it) => it.serviceId), ...sent.map((h) => h.service_id)]);
+    return services.filter((s) => !isGerarCulto(s.id) || held.has(s.id) || Object.entries(EMPTY_CULTO).some(([k, v]) => !blank(s[k]) && s[k] !== v));
+}
+
 // Excluir culto (Planejar o culto): the culto first, so one that is refused
 // (it throws) keeps its whole setlist; then its items, read from the store —
 // the page's list may lag. An item left behind belongs to no culto: no screen
