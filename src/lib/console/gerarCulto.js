@@ -3,9 +3,9 @@
 // the SAME rule as the GERAR's Mesa (its src/lib/culto-ativo.ts: change both
 // or neither): a culto is near from the midnight of the day before to 3 h
 // after its end, in the church's time zone; the earliest of today's wins,
-// with none today the earliest one near. Trocar holds until the one chosen
-// is over. The cultos come from the main process (electron/gerarCultos.cjs).
-// Pure, tested.
+// with none today the earliest one near. One not published yet gives way
+// (pickCulto). Trocar holds until the one chosen is over. The cultos come from
+// the main process (electron/gerarCultos.cjs). Pure, tested.
 import { gerarPage } from "./gerarView.js";
 import { gerarEvent } from "./gerarImport.js";
 
@@ -14,6 +14,8 @@ const HOURS_AFTER = 3;
 // The Mesa hides nothing else: whoever is on the team of a culto not published
 // yet writes in it (gerarCultos.cjs reads by the same rule).
 const HIDDEN = new Set(["cancelled"]);
+// Before publication (PRE_PUBLISH_SERVICE_STATUSES in the GERAR).
+const UNPUBLISHED = new Set(["draft", "planning"]);
 
 // ---- The church's wall clock ----
 const parts = (at, tz, options) => Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: tz, ...options }).formatToParts(at).map((p) => [p.type, p.value]));
@@ -58,11 +60,19 @@ export function cultosNear(list, now, tz) {
 }
 
 // -> { culto, near }: the one the strip shows (null = none near) and all of
-// them. `chosen`: Trocar's, while it is near.
+// them. `chosen`: Trocar's, while it is near. The Mesa applies the rule only to
+// the cultos that person may open (the GERAR's can_view); this device may open
+// them all, also one hidden on purpose or with nobody on its team. So one not
+// published yet never takes the place of a published one of today, nor of last
+// night's still near: Trocar, its dot and the toast's Ver lead to it.
 export function pickCulto(list, now, tz, chosen = null) {
     const near = cultosNear(list, now, tz);
+    const published = near.filter((e) => !UNPUBLISHED.has(e.status));
     const today = dayOf(now, tz);
-    const culto = (chosen && near.find((e) => e.id === chosen)) || near.find((e) => dayOf(Date.parse(e.date), tz) === today) || near[0] || null;
+    const isToday = (e) => dayOf(Date.parse(e.date), tz) === today;
+    const culto = (chosen && near.find((e) => e.id === chosen))
+        || published.find(isToday) || published.find((e) => Date.parse(e.date) <= now)
+        || near.find(isToday) || published[0] || near[0] || null;
     return { culto, near };
 }
 

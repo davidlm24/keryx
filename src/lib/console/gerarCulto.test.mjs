@@ -61,6 +61,38 @@ test("only a cancelled one is never chosen: a draft or one being planned is, as 
     assert.equal(pickCulto(undefined, at("2026-12-15T08:00:00Z"), TZ).culto, null);
 });
 
+// The Mesa chooses among the cultos that person may open, so one the
+// administrator hid, or with nobody on its team, is on no phone. The device may
+// open them all: it takes one not published yet only where no published one is.
+test("one not published yet never takes the strip from the published one of the day; it waits in Trocar", () => {
+    const cedo = { id: "d", title: "Reunião de líderes", date: "2026-12-20T07:00:00Z", start_time: "08:00:00", end_time: "09:00:00", status: "draft" };
+    const semHora = { ...cedo, id: "h", date: "2026-12-19T23:00:00Z", start_time: null, end_time: null, status: "planning" };
+    // The day before, that morning, during it.
+    for (const now of ["2026-12-19T08:00:00Z", "2026-12-20T06:30:00Z", "2026-12-20T09:30:00Z"]) {
+        const { culto, near } = pickCulto([cedo, semHora, manha], at(now), TZ);
+        assert.equal(culto.id, "m", now);
+        assert.deepEqual(near.map((e) => e.id), ["h", "d", "m"], "still seen and opened");
+    }
+    assert.equal(pickCulto([cedo, manha], at("2026-12-20T06:30:00Z"), TZ, "d").culto.id, "d", "Trocar and Ver open it");
+});
+
+test("the day's only culto is chosen though not published yet, before tomorrow's published one", () => {
+    const rascunho = { ...manha, status: "draft" };
+    const amanha = { ...noite, id: "a", date: "2026-12-21T17:30:00Z" };
+    assert.equal(pickCulto([rascunho], at("2026-12-20T08:00:00Z"), TZ).culto.id, "m");
+    assert.equal(pickCulto([rascunho, amanha], at("2026-12-20T08:00:00Z"), TZ).culto.id, "m");
+    // The day before with nothing published near: the draft, as with any other.
+    assert.equal(pickCulto([rascunho], at("2026-12-19T08:00:00Z"), TZ).culto.id, "m");
+});
+
+test("past midnight in a published culto, one of the new day not published yet does not take its place", () => {
+    const vigilia = { ...noite, id: "v", date: "2026-12-19T21:00:00Z", start_time: "22:00", end_time: "00:30" };
+    const now = at("2026-12-19T23:15:00Z"); // 00:15 there
+    assert.equal(pickCulto([vigilia, { ...manha, status: "draft" }], now, TZ).culto.id, "v");
+    assert.equal(pickCulto([vigilia, manha], now, TZ).culto.id, "m", "a published one does, as in the Mesa");
+    assert.equal(pickCulto([vigilia, { ...manha, status: "draft" }], at("2026-12-20T02:30:00Z"), TZ).culto.id, "m", "3 h after its end");
+});
+
 test("Trocar holds until the one chosen is over, then the KERYX chooses again", () => {
     const seg = { ...noite, id: "g", date: "2026-12-21T19:00:00Z", start_time: "20:00", end_time: "21:00" };
     assert.equal(pickCulto([...both, seg], at("2026-12-20T08:00:00Z"), TZ, "n").culto.id, "n");
@@ -119,12 +151,15 @@ test("no internet: the text stays, the button waits; a start that has not tried 
     assert.deepEqual([starting.line, starting.canSend], [null, true]);
 });
 
-test("a message of a culto not published yet is in the conversation, and the answer goes to it", () => {
+test("a message of a culto not published yet is seen, opened and answered", () => {
     const draft = { ...manha, status: "draft" };
+    const open = (v) => [v.culto.id, v.rows.map((r) => r.id), v.canSend, v.target.id];
+    assert.deepEqual(open(chatView({ status: status({}, { list: [draft] }), rows, now: NOW })), ["m", ["1"], true, "m"]);
+    // Beside a published one of the day: the toast names it with Ver, Trocar has its dot.
     const v = chatView({ status: status({}, { list: [draft, noite] }), rows, now: NOW });
-    assert.deepEqual([v.culto.id, v.rows.map((r) => r.id), v.canSend, v.target.id], ["m", ["1"], true, "m"]);
-    const chosen = chatView({ status: status({}, { list: [draft, noite], chosen: "n" }), rows, now: NOW });
-    assert.equal(messagePlace(rows[0], chosen), "other", "Ver opens it");
+    assert.deepEqual([v.culto.id, messagePlace(rows[0], v), placeWords(rows[0], v, NOW)], ["n", "other", " · Culto de Domingo"]);
+    assert.deepEqual(chatUnread(rows, v, { base: "", by: {} }).cultos, ["m"]);
+    assert.deepEqual(open(chatView({ status: status({}, { list: [draft, noite], chosen: "m" }), rows, now: NOW })), ["m", ["1"], true, "m"]);
 });
 
 // What the Equipe's phones wrote here over the Wi-Fi (until 2026-12-30), and
