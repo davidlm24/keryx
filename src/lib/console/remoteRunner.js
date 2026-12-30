@@ -531,11 +531,11 @@ export function createRemoteRunner(deps) {
     // the store's list catches up).
     const recent = { rows: [] };
 
-    const exec = async ({ action, args = {}, v = 1, role = "control" }, { until, ticket = null }) => {
+    const exec = async ({ action, args = {}, v = 1, role }, { until, ticket = null }) => {
         const d = current();
         const handler = Object.hasOwn(REMOTE_HANDLERS, action) ? REMOTE_HANDLERS[action] : null;
         if (!handler) return refuse("Comando desconhecido.", 400);
-        // What the code that signed the phone in may run (lan.cjs checked it too).
+        // What signed the phone in may run (lan.cjs checked it too); no role, nothing.
         if (!remoteRoleAllows(action, args || {}, role)) return fail("forbidden", M.forbidden);
         // O modo treino: the console works on a copy, so a phone may read but
         // never change anything (the screens stay as they are, quadro 1 = C).

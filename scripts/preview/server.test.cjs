@@ -108,6 +108,12 @@ test("the remote's commands reach the last console tab and its answer comes back
     assert.deepEqual((await answer.json()).error, { message: "Telas travadas.", status: 423, code: "locked" });
     assert.ok(first.ok, "the older tab stays connected, unused");
 
+    // A role nobody knows is refused, never the Controle (no cookie at all is).
+    for (const role of ["admin", "", "toString", "teamx", "control2", "TEAM"]) {
+        const odd = await remote({ v: 2, action: "next" }, { "X-Keryx": "1", cookie: `a=1; keryx_role=${role}` });
+        assert.equal(odd.status, 403, role);
+        assert.equal((await odd.json()).error.code, "forbidden");
+    }
     // The Equipe's phone (Rodada Q; a cookie in the preview): refused what it may not run, its role on what it may.
     const team = { "X-Keryx": "1", cookie: "keryx_role=team" };
     const refused = await remote({ v: 2, action: "next" }, team);

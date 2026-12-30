@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createRemoteRunner, REMOTE_HANDLERS } from "./remoteRunner.js";
+import { createRemoteRunner as makeRunner, REMOTE_HANDLERS } from "./remoteRunner.js";
 import { PROTOCOL } from "./remote.js";
 import { sendBlock, LOCKED_SAY } from "./sendBlock.js";
 import { createAsks } from "./sendChain.js";
@@ -8,6 +8,14 @@ import { rememberPlace, withPlace } from "./setlistPlace.js";
 import { normalizePref } from "../outputPrefs.js";
 
 const M = PROTOCOL.messages;
+
+// Main says who asked with every command (remoteRelay.cjs): the Controle
+// here, unless a test says another role.
+const createRemoteRunner = (deps) => {
+    const { run, answer } = makeRunner(deps);
+    const from = (command) => ({ role: "control", ...command });
+    return { run: (command) => run(from(command)), answer: (command) => answer(from(command)) };
+};
 
 // A console made of fakes: what it was asked to do is in `calls`, what it
 // said in `said`.
@@ -541,6 +549,17 @@ test("púlpito: its state, the slides, nothing else", async () => {
     assert.deepEqual(s.data, { v: 2, app: s.data.app, caps: ["live"], role: "pulpit" });
     for (const action of ["goto", "black", "end", "sendNext", "library", "setlist.add", "chat.send"]) {
         assert.equal((await asPulpit(action, action === "goto" ? { index: 1 } : {})).code, "forbidden", action);
+    }
+});
+
+test("a role nobody knows, or none, runs nothing here either", async () => {
+    for (const odd of [{}, { role: undefined }, { role: "" }, { role: null }, { role: "admin" }, { role: "toString" }]) {
+        const d = planConsole();
+        const { answer } = makeRunner(d);
+        for (const [action, args] of [["state", {}], ["next", {}], ["end", {}], ["black", { on: true }], ["setlist.add", { kind: "song", id: "s1" }], ["chat.send", { from: "Ana", text: "Oi" }]]) {
+            assert.deepEqual(await answer({ action, args, v: 2, ...odd }), { ok: false, message: M.forbidden, status: 403, code: "forbidden" }, `${JSON.stringify(odd)} ${action}`);
+        }
+        assert.deepEqual([d.calls, d.said, d.made], [[], [], []]);
     }
 });
 

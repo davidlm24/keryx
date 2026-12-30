@@ -500,8 +500,8 @@ test("remote: only the listed commands, with checked arguments", async (t) => {
     const state = await send(f, { action: "state" }, { cookie });
     assert.deepEqual((await state.json()).data.result, { items: [] });
     assert.deepEqual(calls, [["sendItem", { itemId: "abc-123" }], ["state", {}]], "extra arguments never reach the console");
-    assert.throws(() => remoteCommand(null));
-    assert.deepEqual(remoteCommand({ action: "bibleFind", args: { ref: "  jo 3 16 " } }), { action: "bibleFind", args: { ref: "jo 3 16" }, v: 1 });
+    assert.throws(() => remoteCommand(null, "control"), (err) => err.status === 400);
+    assert.deepEqual(remoteCommand({ action: "bibleFind", args: { ref: "  jo 3 16 " } }, "control"), { action: "bibleFind", args: { ref: "jo 3 16" }, v: 1 });
 });
 
 test("remote: the console's refusal and its silence reach the phone", async (t) => {
@@ -541,8 +541,8 @@ test("remote: every action of the contract, and only those", () => {
 });
 
 test("remote: args checked by type, unknown keys dropped, v passed on", () => {
-    const ok = (body) => remoteCommand(body);
-    const bad = (body) => assert.throws(() => remoteCommand(body), (err) => err.status === 400, JSON.stringify(body));
+    const ok = (body) => remoteCommand(body, "control");
+    const bad = (body) => assert.throws(() => remoteCommand(body, "control"), (err) => err.status === 400, JSON.stringify(body));
     // enum, int, bool, id, str (trimmed; empty = absent)
     assert.deepEqual(ok({ v: 2, action: "library", args: { tab: "songs", q: "  graça ", skip: 0, limit: 50, fav: true, junk: 1 } }),
         { action: "library", args: { tab: "songs", q: "graça", skip: 0, limit: 50, fav: true }, v: 2 });
@@ -754,8 +754,8 @@ test("equipe: what a role may run is checked by the server", () => {
     assert.equal(roleAllows("library", { tab: "media" }, "team"), false);
     assert.equal(roleAllows("library", { tab: "media", kind: "audio" }, "team"), true);
     // The Controle keeps the whole library.
-    assert.deepEqual(remoteCommand({ v: 2, action: "library", args: { tab: "media" } }).args, { tab: "media" });
-    assert.deepEqual(remoteCommand({ v: 2, action: "library", args: { tab: "pieces" } }).args, { tab: "pieces" });
+    assert.deepEqual(remoteCommand({ v: 2, action: "library", args: { tab: "media" } }, "control").args, { tab: "media" });
+    assert.deepEqual(remoteCommand({ v: 2, action: "library", args: { tab: "pieces" } }, "control").args, { tab: "pieces" });
     assert.deepEqual(remoteCommand({ v: 2, action: "request.send", args: { from: "Júlia", song: "Raridade · lyric video", mediaId: "m1" } }, "team").args, { from: "Júlia", song: "Raridade · lyric video", mediaId: "m1" });
     assert.throws(() => remoteCommand({ v: 2, action: "request.send", args: { from: "Júlia", song: "Raridade", mediaId: "../x" } }, "team"), (err) => err.status === 400);
     assert.deepEqual(remoteCommand({ v: 2, action: "chat.send", args: { from: " Ana ", text: "Oi" } }, "team").args, { from: "Ana", text: "Oi" });
@@ -763,17 +763,17 @@ test("equipe: what a role may run is checked by the server", () => {
     for (const action of ["state", "bibleFind", "requests", "songText"]) assert.equal(roleAllows(action, {}, "team"), true, action);
     // The Controle: everything but the Equipe's chat.
     for (const action of ["chat.send", "request.send", "requests", "songText"]) {
-        assert.throws(() => remoteCommand({ v: 2, action, args: {} }), (err) => err.status === 403, action);
+        assert.throws(() => remoteCommand({ v: 2, action, args: {} }, "control"), (err) => err.status === 403, action);
     }
     assert.equal(roleAllows("setlist.add", {}, "control"), true);
     assert.equal(roleAllows("toString", {}, "team"), false);
     // The checks of the args still hold: a too long text, a chapter alone.
     assert.throws(() => remoteCommand({ v: 2, action: "chat.send", args: { from: "Ana", text: "x".repeat(281) } }, "team"), (err) => err.status === 400);
     assert.throws(() => remoteCommand({ v: 2, action: "chat.send", args: { text: "Oi" } }, "team"), (err) => err.status === 400);
-    assert.throws(() => remoteCommand({ v: 2, action: "setlist.add", args: { book: "João", chapter: 3 } }), (err) => err.status === 400, "a passage needs its verses");
-    assert.throws(() => remoteCommand({ v: 2, action: "setlist.add", args: { kind: "song", id: "s1", book: "João" } }), (err) => err.status === 400);
-    assert.deepEqual(remoteCommand({ v: 2, action: "setlist.add", args: { book: "João", chapter: 3, verseStart: 16 } }).args, { book: "João", chapter: 3, verseStart: 16 });
-    assert.deepEqual(remoteCommand({ v: 2, action: "setlist.add", args: { kind: "media", id: "m1" } }).args, { kind: "media", id: "m1" });
+    assert.throws(() => remoteCommand({ v: 2, action: "setlist.add", args: { book: "João", chapter: 3 } }, "control"), (err) => err.status === 400, "a passage needs its verses");
+    assert.throws(() => remoteCommand({ v: 2, action: "setlist.add", args: { kind: "song", id: "s1", book: "João" } }, "control"), (err) => err.status === 400);
+    assert.deepEqual(remoteCommand({ v: 2, action: "setlist.add", args: { book: "João", chapter: 3, verseStart: 16 } }, "control").args, { book: "João", chapter: 3, verseStart: 16 });
+    assert.deepEqual(remoteCommand({ v: 2, action: "setlist.add", args: { kind: "media", id: "m1" } }, "control").args, { kind: "media", id: "m1" });
 });
 
 test("equipe: off by default; its code signs in as the team, which never touches the air", async (t) => {
@@ -1140,7 +1140,8 @@ test("a new PIN: the screens watching are asked for it; a phone comes back heari
     assert.equal(f.lan.clients().length, 2, "a phone signed in under the PIN stays");
     // Desconectar todos takes that phone's stream on a screen's page too.
     f.lan.dropRemotes("team");
-    assert.equal(f.lan.clients().length, 2);
+    f.lan.dropRemotes();
+    assert.equal(f.lan.clients().length, 2, "another side's, or nobody's");
     f.lan.dropRemotes("control");
     assert.deepEqual(f.lan.clients(), []);
     await own.text();
@@ -1470,13 +1471,39 @@ test("púlpito: roleAllows and remoteCommand", () => {
     assert.deepEqual(remoteCommand({ v: 2, action: "next" }, "pulpit").args, {});
 });
 
+// Deny by default: a role left over from another version is never the Controle.
+const ODD_ROLES = [undefined, null, "", "admin", "toString", "Control", " control", ["control"], 1, true];
 // What main hands the console: the role lan.cjs found, the Púlpito included
 // (it arrived as the Controle and drew the Controle's page, 2026-12-01).
-test("relayRole: control, team and pulpit go as they are; anything else is the Controle", () => {
+test("relayRole: control, team and pulpit go as they are; anything else is nobody", () => {
     assert.equal(relayRole("pulpit"), "pulpit");
     assert.equal(relayRole("team"), "team");
     assert.equal(relayRole("control"), "control");
-    for (const odd of [undefined, null, "", "admin", "toString"]) assert.equal(relayRole(odd), "control", String(odd));
+    for (const odd of ODD_ROLES) assert.equal(relayRole(odd), "", String(odd));
+});
+
+test("a role nobody knows, or none, runs nothing", () => {
+    for (const odd of ODD_ROLES) {
+        for (const action of REMOTE_ACTIONS) {
+            assert.equal(roleAllows(action, {}, odd), false, `${String(odd)} ${action}`);
+            assert.throws(() => remoteCommand({ v: 2, action, args: {} }, odd), (err) => err.status === 403 && err.code === "forbidden", `${String(odd)} ${action}`);
+        }
+    }
+    assert.equal(roleAllows("next"), false);
+    assert.throws(() => remoteCommand({ action: "end" }), (err) => err.status === 403, "a version 1 command too");
+});
+
+test("a phone whose pairing says a role nobody knows is signed out, with every door open", async (t) => {
+    const calls = [];
+    const f = await started(TEAM, { pairing: true, onRemote: async (a) => { calls.push(a); return { ok: true }; } });
+    t.after(() => f.lan.stop());
+    Object.assign(f.devices, { check: () => ({ id: "d1", role: "admin", name: "Celular" }), peek: () => ({ role: "admin" }), redeem: () => { throw new Error("spent"); } });
+    const cookie = "keryx_dev=d1.key";
+    for (const action of ["state", "next", "end", "chat.send"]) assert.equal((await send(f, { v: 2, action }, { cookie })).status, 401, action);
+    assert.equal((await page(f.base, "/Remote", { cookie })).status, 303);
+    assert.equal((await page(f.base, "/lan/pair?t=x")).status, 410, "nor is there a page to pair it");
+    assert.equal((await fetch(`${f.base}/lan/pair`, form("t=x"))).status, 410);
+    assert.deepEqual(calls, []);
 });
 
 // DEZ-438: the full disk of a service day; the phone was paired weeks ago.

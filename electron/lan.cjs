@@ -158,15 +158,15 @@ function argValue(schema, value) {
 // What a role may run (Rodada Q, the contract's notes.roles): the Equipe
 // only the actions marked team: true, with teamArgs' values and the args
 // teamNeeds asks for (the library's media only with kind video or audio,
-// S15); the Controle everything but the Equipe's chat (cap requests).
-// -> true | false.
-function roleAllows(action, args = {}, role = "control") {
+// S15); the Controle everything but the Equipe's chat (cap requests). A
+// role nobody knows, or none, runs nothing. -> true | false.
+function roleAllows(action, args = {}, role) {
     const spec = Object.hasOwn(PROTOCOL.actions, action) ? PROTOCOL.actions[action] : null;
     if (!spec) return false;
+    if (role === "control") return spec.cap !== "requests";
     // The Púlpito: only what the contract marks for it (no args to narrow).
     if (role === "pulpit") return spec.pulpit === true;
-    if (role !== "team") return spec.cap !== "requests";
-    if (spec.team !== true) return false;
+    if (role !== "team" || spec.team !== true) return false;
     for (const [key, values] of Object.entries(spec.teamArgs || {})) {
         if (args[key] !== undefined && !values.includes(args[key])) return false;
     }
@@ -177,19 +177,20 @@ function roleAllows(action, args = {}, role = "control") {
     return true;
 }
 // The role main hands the console with each command (keryx:remote): the
-// one lan.cjs found, never widened. Anything it does not know is the
-// Controle's, as a version 1 page was. The Púlpito must arrive as itself, or
+// one lan.cjs found, never widened. Anything it does not know is "",
+// which the relay and the console refuse. The Púlpito must arrive as itself, or
 // the console answers it the Controle's state and skips its own check
 // (desktop:dev 2026-12-01: a paired Púlpito drew the Controle's page).
 const RELAY_ROLES = new Set(["control", "team", "pulpit"]);
-const relayRole = (role) => (RELAY_ROLES.has(role) ? role : "control");
+const relayRole = (role) => (RELAY_ROLES.has(role) ? role : "");
 const forbidden = () => Object.assign(new Error(PROTOCOL.messages.forbidden), { status: 403, code: "forbidden" });
 
 // A phone's command, checked against the contract: { action, args, v } with
 // only the args that action takes (unknown keys dropped), or an Error with a
-// status. No v = a version 1 page. role: the code that signed the phone in
-// ("control" | "team"); what that role may not run is 403. Pure (tested).
-function remoteCommand(body, role = "control") {
+// status. No v = a version 1 page. role: what signed the phone in ("control" |
+// "team" | "pulpit"); what that role may not run is 403, and with no role
+// everything is. Pure (tested).
+function remoteCommand(body, role) {
     const fail = (message) => Object.assign(new Error(message), { status: 400 });
     if (!body || typeof body !== "object" || Array.isArray(body)) throw fail("Comando inválido.");
     const { action } = body;
@@ -453,7 +454,7 @@ label{display:block;font-size:14px;color:#b9b6b1;margin:0 0 6px}.nm{font-size:17
 .hint{font-size:13px;color:#989590;margin:8px 0 0}.after{font-size:13px;margin:18px 0 0}.after+.after{margin-top:8px}
 a.btn{display:block;margin-top:12px;padding:14px;border-radius:8px;box-shadow:inset 0 0 0 1px #494844;color:#f3f1ee;text-decoration:none;text-align:center;font-weight:600}`;
 const ROLE_NAMES = { control: "Controle", team: "Equipe", pulpit: "Púlpito" };
-const roleName = (role) => ROLE_NAMES[role] || "Controle";
+const roleName = (role) => (Object.hasOwn(ROLE_NAMES, role) ? ROLE_NAMES[role] : "");
 const pairPage = ({ ticket, role, name }) => page("KERYX", `<h1>Conectar este aparelho ao KERYX</h1><span class="chip">${roleName(role)}</span>
 <form method="post" action="${PAIR_PATH}"><input type="hidden" name="t" value="${esc(ticket)}">
 <label for="nm">Nome deste aparelho</label><input class="nm" id="nm" name="name" value="${esc(name)}" maxlength="${NAME_MAX}" autocomplete="off">
@@ -1021,8 +1022,8 @@ function createLanServer({ distDir, mediaDir, bundledDir, store, live = null, ge
         dropDevice(id) { drop((client) => Boolean(id) && (client.deviceId === id || (client.remoteOnly && client.signedBy === id))); },
         // Desconectar todos: the phones' event streams close now (their
         // cookie stops working with the new key the caller saves). role:
-        // only the Controle's ("control") or only the Equipe's ("team").
-        dropRemotes(role = "control") { drop((client) => (client.screen === REMOTE_PATH && (client.role || "control") === role) || (client.remoteOnly && client.signedAs === role)); },
+        // only the Controle's ("control"), the Púlpito's or the Equipe's ("team").
+        dropRemotes(role) { drop((client) => Boolean(role) && ((client.screen === REMOTE_PATH && client.role === role) || (client.remoteOnly && client.signedAs === role))); },
     };
 }
 

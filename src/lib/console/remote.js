@@ -61,13 +61,14 @@ export const REMOTE_CAPS = PROTOCOL.caps.filter((cap) => cap !== "requests");
 export const TEAM_CAPS = [...(PROTOCOL.teamCaps || [])];
 export const PULPIT_CAPS = [...PROTOCOL.pulpitCaps];
 // What a role may run, as electron/lan.cjs checks it (roleAllows there):
-// the console checks again, so a sender that skipped the server is refused.
-export function remoteRoleAllows(action, args = {}, role = "control") {
+// the console checks again, so a sender that skipped the server is refused,
+// and so is a role nobody knows, or none.
+export function remoteRoleAllows(action, args = {}, role) {
     const spec = Object.hasOwn(PROTOCOL.actions, action) ? PROTOCOL.actions[action] : null;
     if (!spec) return false;
+    if (role === "control") return spec.cap !== "requests";
     if (role === "pulpit") return spec.pulpit === true;
-    if (role !== "team") return spec.cap !== "requests";
-    if (spec.team !== true) return false;
+    if (role !== "team" || spec.team !== true) return false;
     const given = (key) => args?.[key] !== undefined;
     return Object.entries(spec.teamArgs || {}).every(([key, values]) => !given(key) || values.includes(args[key]))
         && (spec.teamNeeds || []).every((need) => !Object.entries(need.when).every(([key, value]) => args?.[key] === value) || need.give.every(given));

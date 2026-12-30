@@ -450,8 +450,13 @@ import PROTOCOL from "../../../shared/remoteProtocol.json" with { type: "json" }
 
 test("the role picks the environment and its tabs", () => {
     assert.equal(roleOf(null), null);
-    assert.equal(roleOf({ caps: [] }), "control");
-    assert.equal(roleOf({ role: "team", caps: [] }), "team");
+    for (const role of ["control", "team", "pulpit"]) assert.equal(roleOf({ role, caps: [] }), role);
+    // A role this page does not know, or none, is no page at all: never the Controle's.
+    for (const odd of [{ caps: ["live"] }, { role: "" }, { role: null }, { role: "admin" }, { role: "toString" }]) {
+        assert.equal(roleOf(odd), null, JSON.stringify(odd));
+        assert.deepEqual(tabsFor({ caps: PROTOCOL.caps, ...odd }), []);
+        assert.deepEqual(tabsFor({ caps: PROTOCOL.caps, ...odd }, "team"), [], "whatever the page was before");
+    }
     const team = tabsFor({ role: "team", caps: PROTOCOL.teamCaps });
     assert.deepEqual(team.map(([k]) => k), ["chat", "songs", "setlist"], "N8: Chat (with the pedidos), Biblioteca, Setlist; no Bíblia");
     assert.deepEqual(team.map(([, label]) => label), ["Chat", "Biblioteca", "Setlist"]);

@@ -193,6 +193,10 @@ test("the Equipe (Rodada Q): links only YouTube's, rebuilt; texts clean; capped 
     assert.equal(remoteRoleAllows("next", {}, "team"), false);
     assert.equal(remoteRoleAllows("requests", {}, "control"), false);
     assert.equal(remoteRoleAllows("constructor", {}, "team"), false);
+    // A role nobody knows, or none, runs nothing: never the Controle by default.
+    for (const odd of [undefined, null, "", "admin", "toString", ["control"]]) {
+        for (const action of Object.keys(PROTOCOL.actions)) assert.equal(remoteRoleAllows(action, {}, odd), false, `${String(odd)} ${action}`);
+    }
     // A long Setlist and a long song stay under the cap.
     const items = Array.from({ length: 400 }, (_, i) => ({ id: `i${i}`, type: "SONG", title: "t".repeat(200) }));
     const st = teamState({ items, service: { id: "s", title: "Culto" } });

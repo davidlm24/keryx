@@ -84,7 +84,8 @@ export default function RemoteView() {
     const [kept] = useState(storedRole);
     const [waited, setWaited] = useState(false);
     useEffect(() => { const t = setTimeout(() => setWaited(true), ROLE_WAIT_MS); return () => clearTimeout(t); }, []);
-    const role = roleOf(state) || kept || (waited ? "control" : null);
+    // Once the console answered, its answer alone.
+    const role = state ? roleOf(state) : kept || (waited ? "control" : null);
     useEffect(() => { const r = roleOf(state); if (r) try { localStorage.setItem(ROLE_KEY, r); } catch { /* not kept */ } }, [state]);
 
     if (gate) {

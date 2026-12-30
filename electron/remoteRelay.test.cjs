@@ -98,6 +98,22 @@ test("only the Controle has the exception", async () => {
     assert.ok(live.get().content);
 });
 
+test("a role nobody knows, or none, is refused at once: neither the console nor the exception runs it", async () => {
+    for (const up of [true, false]) {
+        const { relay, live, sent } = await fixture();
+        relay.listening(up);
+        const { rev } = live.get();
+        for (const meta of [undefined, {}, { role: "" }, { role: null }, { role: "admin" }, { role: "toString" }]) {
+            for (const action of ["end", "black", "next", "state"]) {
+                assert.deepEqual(await atOnce(relay.command(action, {}, meta)), { ok: false, message: PROTOCOL.messages.forbidden, status: 403, code: "forbidden" }, `${JSON.stringify(meta)} ${action}`);
+            }
+        }
+        assert.deepEqual(sent, []);
+        assert.equal(live.get().rev, rev);
+        assert.equal(relay.acted(), false);
+    }
+});
+
 test("a page that stopped answering is down until it answers again; one that opens is until it listens", async () => {
     const { relay, sent } = await fixture();
     const goes = async () => {
