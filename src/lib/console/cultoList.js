@@ -8,7 +8,7 @@
 import { cultosOf } from "./consoleSetlist.js";
 import { statusOf } from "./setlist.js";
 import { cultoWhen, dayWords } from "./gerarCulto.js";
-import { HOUR, dayOf, timeOf, instantOf, hhmm, cultoWindow, cultoState, gerarCultoId, isGerarCulto } from "../../../shared/cultoTime.mjs";
+import { HOUR, dayOf, timeOf, instantOf, hhmm, cultoSpan, cultoState, gerarCultoId, isGerarCulto } from "../../../shared/cultoTime.mjs";
 
 const NO_NAME = "Culto sem nome";
 // Past this the day alone could be of another year.
@@ -33,7 +33,7 @@ function entry(row, event, { activeId, now, tz }) {
     const facts = row ? factsOf(row, tz) : event;
     const at = Date.parse(facts.date || "");
     const dated = Number.isFinite(at);
-    const w = cultoWindow(facts, tz);
+    const w = cultoSpan(facts, tz);
     const time = dated && hhmm(facts.start_time) ? timeOf(at, tz) : "";
     const title = String((row || event).title || "").trim() || NO_NAME;
     const theirs = !row || isGerarCulto(row.id) || Boolean(row.gerar?.id);
@@ -90,25 +90,54 @@ export function cultoList({ services, agenda = null, activeId = "", now, tz = ag
 }
 
 // The culto to offer, or null: today's nearest that is still to be done — not
-// "Feito" here, nor closed or over in the GERAR —, unless it is the active one
-// already. So the evening's is offered with the morning's still active. One
+// "Feito" here, nor closed or over in the GERAR —, when it is nearer than the
+// active one. So the evening's is offered with the morning's still active. One
 // not published yet is never offered; active, it counts as any other.
 //
-// Behind what the church is at, nothing is offered: what began before the active
-// one, or with it, once that has begun, and what began with one already done.
-// Most often it is the same culto made by hand, which has no end here: its twin
-// of the GERAR would ask to take its place all through the service.
+// Taking an offer changes the Setlist of every console, so none is made in the
+// middle of the active one. Most often a culto made by hand is one of the GERAR's
+// too, and has no end here, or no hour at all: it is read as its twin, the one
+// that begins with it or, with no hour, one of its day that has begun.
 export function cultoOffer(list, now) {
-    const away = (e) => (!e.time ? Infinity : now < e.at ? e.at - now : Math.max(0, now - e.end));
-    const active = list.today.find((e) => e.active && !e.done && !CLOSED.has(e.state));
-    // Active with no hour known: it may have begun already.
-    const since = !active || (active.time && active.at > now) ? -Infinity : active.time ? active.at : now;
-    const behind = (e) => Boolean(e.time) && (e.at <= since || list.today.some((d) => d.done && d.time && d.at === e.at));
-    const near = list.today
-        .filter((e) => !e.over && !e.done && !CLOSED.has(e.state) && (e.active || (["published", "own"].includes(e.state) && !behind(e))))
-        .map((e) => ({ e, away: away(e) }))
-        .sort((a, b) => (a.away === b.away ? 0 : a.away - b.away) || b.e.active - a.e.active || Boolean(b.e.serviceId) - Boolean(a.e.serviceId) || byTime(a.e, b.e));
-    return near.length && !near[0].e.active ? near[0].e : null;
+    const same = (a, b) => a.day === b.day && a.time === b.time;
+    const begun = (e) => Boolean(e.time) && e.at <= now;
+    const twins = (e) => list.all.filter((x) => x === e || (same(x, e) && !CLOSED.has(x.state)));
+    const endOf = (e) => Math.max(...twins(e).map((x) => x.end));
+    const away = (e) => (!e.time ? Infinity : now < e.at ? e.at - now : Math.max(0, now - endOf(e)));
+
+    // The active one, and how near it is while it, or its twin, is not over.
+    const active = list.active && !list.active.done && !CLOSED.has(list.active.state) ? list.active : null;
+    const ahead = Boolean(active) && (active.time ? active.at > now : list.next.includes(active));
+    const church = !active ? [] : active.time ? twins(active) : list.all.filter((e) => e.day === active.day && begun(e) && !CLOSED.has(e.state));
+    const near = Math.min(...church.filter((e) => !e.over && list.today.includes(e)).map(away));
+
+    // "Feito" with no hour known stands for the first of its day that has begun
+    // and is not done.
+    const done = list.all.filter((e) => e.done);
+    const loose = done.filter((e) => e.state === "own" && e.day && !e.time);
+    const stood = new Set();
+    for (const d of loose) {
+        const twin = list.all.find((e) => e.day === d.day && begun(e) && !e.done && ["published", "own", "finished"].includes(e.state) && !stood.has(e));
+        if (twin) stood.add(twin);
+    }
+
+    // With no end known it may last 3 hours (`over`); an hour, once the church
+    // has gone on to another.
+    const ended = (e) => now >= (endOf(e) > e.at ? endOf(e) : ahead || loose.some((d) => d.day === e.day) ? e.at + HOUR : Infinity);
+    // Behind what the church is at: what has ended; what began before or with
+    // one already done, or the active one once that has begun; with no hour known
+    // for the active one, what has begun, and until it is over what is not close.
+    const behind = (e) => {
+        if (stood.has(e) || done.some((d) => same(d, e) || (begun(d) && begun(e) && e.at <= d.at)) || (active && same(active, e))) return true;
+        if (!e.time) return false;
+        if (ended(e)) return true;
+        if (!active || ahead) return false;
+        if (active.time) return e.at <= active.at;
+        return (begun(e) && e.day <= active.day) || (list.today.includes(active) && e.at - now > SOON_MS);
+    };
+    return list.today
+        .filter((e) => !e.over && !e.done && ["published", "own"].includes(e.state) && !behind(e) && (near === Infinity || away(e) < near))
+        .sort((a, b) => (away(a) === away(b) ? 0 : away(a) - away(b)) || Boolean(b.serviceId) - Boolean(a.serviceId) || byTime(a, b))[0] || null;
 }
 
 // For a menu: { today, active, next, more }. Today's and the active one are
