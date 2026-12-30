@@ -59,7 +59,8 @@ export const hhmm = (v) => {
 // starts; `start_time` only says its hour is known, `end_time` is the one
 // source of its end (missing = it ends as it starts; before the start = the day
 // after); with no hour known it ends with its day. The same rule as the GERAR's
-// Mesa (gerarCulto.js); past `to`, a culto is over everywhere here.
+// Mesa, for the Chat (gerarCulto.js); what is over in KERYX's own list and
+// notices is cultoSpan's `to`.
 const HOURS_AFTER = 3;
 export function cultoWindow(culto, tz) {
     const start = Date.parse(culto?.date || "");
@@ -72,6 +73,21 @@ export function cultoWindow(culto, tz) {
         if (end < start) end = instantOf(nextDay(day, 1), hhmm(culto.end_time), tz);
     }
     return { from: instantOf(nextDay(day, -1), "00:00", tz), end, to: end + HOURS_AFTER * HOUR };
+}
+
+// The same, without an end that no longer means anything: the GERAR's form that
+// moves a culto leaves `end_time` behind, and 10:00-12:00 moved to 17:00 would
+// last until noon of the next day, with every culto until then in its shadow.
+// So an end on the next day counts up to 12 hours after the start, by the clock
+// on the wall (a vigília, 19:00-07:00); past that it is not known.
+const LONGEST = 12 * 60;
+const minutes = (time) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
+export function cultoSpan(culto, tz) {
+    const w = cultoWindow(culto, tz);
+    const end = hhmm(culto?.end_time);
+    if (!w || !end || !hhmm(culto.start_time)) return w;
+    const back = minutes(timeOf(Date.parse(culto.date), tz)) - minutes(end);
+    return back > 0 && back < 24 * 60 - LONGEST ? cultoWindow({ ...culto, end_time: null }, tz) : w;
 }
 
 // ---- A culto of the GERAR ----
@@ -126,7 +142,7 @@ export const cultoState = (status) => STATES[status] || "other";
 const COLUMNS = ["title", "date", "startTime", "location"];
 const OFF = new Set(["unpublished", "cancelled", "archived", "gone"]);
 
-const over = (facts, tz, now) => { const w = cultoWindow(facts, tz); return Boolean(w) && w.to <= now; };
+const over = (facts, tz, now) => { const w = cultoSpan(facts, tz); return Boolean(w) && w.to <= now; };
 
 // What the GERAR changed, `was` to `is` (the facts of `gerar`), on top of what
 // it had changed before: { what, from, to, when }, or null. `what` = the columns,

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
-import { dayOf, timeOf, nextDay, instantOf, hhmm, cultoColumns, cultoFromEvent, gerarCultoId, isGerarCulto, GERAR_CULTO, cultoWindow, cultoState, cultoPatch, cultoGone } from "./cultoTime.mjs";
+import { dayOf, timeOf, nextDay, instantOf, hhmm, cultoColumns, cultoFromEvent, gerarCultoId, isGerarCulto, GERAR_CULTO, cultoWindow, cultoSpan, cultoState, cultoPatch, cultoGone } from "./cultoTime.mjs";
 
 const require = createRequire(import.meta.url);
 const EVENT = { id: "5e0c4c1a-1111-4222-8333-444455556666", title: "Culto de domingo", date: "2026-12-27T09:00:00+00:00", start_time: "10:00", end_time: "11:30:00", location: "Templo", status: "published", series_id: null, created_at: "2026-10-01T12:00:00.123456+00:00" };
@@ -116,6 +116,23 @@ test("a day nobody can read is no day, never an error; a year of two digits keep
 test("over is 3 h after the end, for a culto past midnight too", () => {
     const w = cultoWindow({ date: "2026-12-31T21:00:00Z", start_time: "22:00", end_time: "00:30" }, LUX);
     assert.deepEqual([w.from, w.end, w.to].map((ms) => new Date(ms).toISOString()), ["2026-12-29T23:00:00.000Z", "2026-12-31T23:30:00.000Z", "2027-01-01T02:30:00.000Z"]);
+});
+
+test("an end left behind by a move to later is not known; a vigília's is", () => {
+    // The GERAR's form that moves a culto writes its day and hour, never its end.
+    const until = (start, end, date = "2026-12-27") => { const c = { date: new Date(instantOf(date, start, LUX)).toISOString(), start_time: start, end_time: end }; return ["cultoSpan", "cultoWindow"].map((f) => { const { end: e } = { cultoSpan, cultoWindow }[f](c, LUX); return `${dayOf(e, LUX).slice(5)} ${timeOf(e, LUX)}`; }); };
+    assert.deepEqual(until("17:00", "12:00"), ["12-27 17:00", "12-28 12:00"], "the Chat's window stays the Mesa's");
+    assert.deepEqual(until("10:45", "10:30:00")[0], "12-27 10:45");
+    for (const [start, end] of [["22:00", "06:00"], ["22:00", "00:30"], ["19:00", "07:00"]]) assert.deepEqual(until(start, end), Array(2).fill(`12-28 ${end}`));
+    assert.deepEqual(until("19:00", "07:00", "2026-10-24")[0], "10-25 07:00", "13 hours, the night the clocks go back");
+    for (const end of ["12:00", "22:30", "24:00", null]) assert.equal(...until("10:00", end));
+    const noHour = { date: "2026-12-27T14:42:00Z", start_time: null, end_time: "12:00" };
+    assert.deepEqual(cultoSpan(noHour, LUX), cultoWindow(noHour, LUX));
+    assert.equal(cultoSpan({ date: null }, LUX), null);
+    // So the change of a culto of yesterday is no news.
+    const moved = { date: "2026-12-26T14:00:00Z", start_time: "15:00", end_time: "12:00" };
+    const patch = cultoPatch(row(moved), want({ ...moved, title: "Ceia" }), LUX, Date.parse("2026-12-27T08:00:00Z"));
+    assert.deepEqual([patch.title, "gerar_change" in patch], ["Ceia", false]);
 });
 
 test("every status of the GERAR has a state here; one it does not know is never 'published'", () => {
