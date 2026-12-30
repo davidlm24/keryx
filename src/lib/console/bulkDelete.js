@@ -303,6 +303,8 @@ const EMPTY_CULTO = Object.freeze({
 // A culto of the GERAR is emptied, never deleted: the event is still there, and
 // a delete here would take it from a computer that uses it. Its items stay on
 // screen when they would not go, so the first refusal is thrown, after the rest.
+// -> true when the culto went, false when it is still there: its tab stays, and
+// the church's active culto too.
 export async function deleteCulto(entities, id) {
     if (isGerarCulto(id)) {
         const items = (await entities.ServiceItem.filter({ serviceId: id })) || [];
@@ -310,7 +312,7 @@ export async function deleteCulto(entities, id) {
         let refused = null;
         for (const it of items) await entities.ServiceItem.delete(it.id).catch((err) => { refused ||= err; });
         if (refused) throw refused;
-        return true;
+        return false;
     }
     await entities.Service.delete(id);
     const items = (await entities.ServiceItem.filter({ serviceId: id }).catch(() => [])) || [];

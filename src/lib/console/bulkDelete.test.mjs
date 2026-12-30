@@ -243,7 +243,7 @@ test("Excluir culto: the culto first; refused, its setlist stays whole and nothi
     await assert.rejects(deleteCulto(refused, "a"), /não respondeu/);
     assert.equal(refused.rows.length, 3, "not a culto with half its setlist");
     const done = fakeStore({ items: [...items, { id: "late", serviceId: "a" }] });
-    await deleteCulto(done, "a");
+    assert.equal(await deleteCulto(done, "a"), true, "it went: its tab and the church's pointer go with it (the planner's onDeleted)");
     assert.deepEqual([[...done.cultos], done.rows.map((r) => r.id)], [["b"], ["3"]], "what was added after the page loaded goes too");
     // The culto is gone: rows that would not go are seen by no screen, never an error.
     for (const fails of [["1"], ["filter"]]) {
@@ -272,13 +272,13 @@ test("a culto of the GERAR is emptied, never deleted: back to how it was before 
     assert.ok(["theme_id", "background", "notes", "operator_notes", "worship_team", "autoplay", "status"].every((f) => f in used));
     store.call("Service", "update", [asBorn.id, used]);
     for (const [i, serviceId] of [asBorn.id, asBorn.id, "outro"].entries()) store.call("ServiceItem", "create", [{ serviceId, title: `Item ${i}`, order: i }]);
-    await deleteCulto(entities, asBorn.id);
+    assert.equal(await deleteCulto(entities, asBorn.id), false, "it is still there: its tab stays, and so does the church's active culto");
     const { updated_date, ...row } = store.call("Service", "get", [asBorn.id]);
     const { updated_date: _was, ...born } = asBorn;
     assert.deepEqual(row, born);
     assert.ok(updated_date > _was, "an edit: it wins over what the others had");
     assert.deepEqual(store.call("ServiceItem", "list", []).map((it) => it.serviceId), ["outro"]);
-    assert.deepEqual(store.tombstones(null, "Service"), []);
+    assert.deepEqual(store.tombstones().filter((t) => t.entity === "Service"), []);
 });
 
 test("emptying a culto of the GERAR: refused, its setlist stays whole; an item that would not go is said, for the culto stays on screen", async () => {
