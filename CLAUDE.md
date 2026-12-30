@@ -2933,7 +2933,8 @@ the warnings stay). **Menus
   (below). The rows are `ServiceMessage` (synced; `sender`, not `from`; never
   the legacy ChatMessage; `side` team | operator — "" = team, rows of
   before): the GERAR's, the operator's, and what the Equipe's phones wrote
-  until 2026-12-30 (history, still listed). A pedido is a
+  until 2026-12-30 (history: their pedidos stay listed, their chat leaves the
+  conversation after a day, `inPlace` below). A pedido is a
   card "<singer> canta <song>" with its note, every text drawn as plain
   text (it came from outside). **Novo pedido is the (+) of the pane's
   header** (owner 2026-12-26; of 2026-11-10 it stays beside the eye of
@@ -3298,7 +3299,9 @@ the warnings stay). **Menus
   tested; the entries are `src/lib/console/gerarBack.js`, tested): on a
   request from the GERAR, Atendido = `completed` there, Desfazer =
   `in_review`, Excluir… = `cancelled` with "Excluído na mesa" (never for one
-  already closed there); the operator's chat message goes to the GERAR's
+  already closed there; its question says so only on a computer with a device
+  in the GERAR, for elsewhere nothing is queued: `removeQuestion`); the
+  operator's chat message goes to the GERAR's
   culto on the Chat's strip (owner 2026-12-22, below; none = the field is
   off), its row keeps `gerar_event` and,
   once sent, the GERAR's id as `external_id` ("enviada ao GERAR" under the
@@ -3333,7 +3336,7 @@ the warnings stay). **Menus
   = read only with "Ligar ao GERAR…"; no internet = the text stays and the
   button waits. A row with no culto (the Equipe's phones, until 2026-12-30)
   shows for a day, then only where the GERAR is not connected, and never turns
-  the field on. The preview:
+  the field on (`inPlace`). The preview:
   `keryx.preview.gerar.cultos` = dois | um | nenhum.
   **The KERYX library in the GERAR** (contract C8, owner 2026-11-18; the
   GERAR's `docs/agent-tasks/codex-keryx-biblioteca.md`; `electron/gerarLibrary.cjs`,
