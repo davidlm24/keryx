@@ -576,6 +576,7 @@ function createMainWindow(settings) {
     mainWindow.on("session-end", () => {
         if (live) live.flush();
         if (gerarOutbox) gerarOutbox.stop();
+        if (gerarAgenda) gerarAgenda.stop();
         if (appSettings) appSettings.flush();
         if (runMarker) runMarker.clear();
     });

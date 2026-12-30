@@ -10,7 +10,8 @@
 // its rows here too, so an hour changed right before a culto arrives in time.
 //
 // Kept in settings.json "gerarAgenda" (this computer's, never synced; written
-// only when it changed): { from, device, at, tz, list }, stamped with the
+// when it changed, and `at` — when it was last read — once an hour and on the
+// way out): { from, device, at, tz, list }, stamped with the
 // GERAR's address and this computer's id there, so it is never another link's.
 // Out of gerarLink.status(): it is long, and that goes to every window at each
 // change. The pages ask for it (op "agenda") and hear the event keryx:gerar:agenda.
@@ -39,6 +40,7 @@ const READ_MS = 15 * 60 * 1000;
 const RETRY_MS = 5 * 60 * 1000; // after a reading that failed
 const TICK_MS = 60 * 1000;
 const SOON_MS = 30 * 60 * 1000;
+const STAMP_MS = 60 * 60 * 1000; // how old the kept `at` may get
 const DAY_MS = 86400000;
 const BACK_DAYS = 2;
 const AHEAD_DAYS = 56;
@@ -72,10 +74,13 @@ function createGerarAgenda({ link, store, settings, from, stillLinked = async ()
     };
     const view = () => { const k = kept(); return k ? { list: k.list, tz: k.tz, from: k.from, at: new Date(readAt || Date.parse(k.at)).toISOString() } : null; };
     const tell = () => { if (onChange) onChange(view()); };
+    // The same list read again: not a write each time, but KERYX opened without
+    // internet must not say that a list read last night is days old.
+    const apart = (k, at) => Math.abs(at - Date.parse(k.at));
     function keep(list, tz, at) {
         const k = kept();
         const same = k && k.tz === tz && JSON.stringify(k.list) === JSON.stringify(list);
-        if (!same) settings.keep(KEY, { from: address, device: deviceId(), at: new Date(at || readAt || (k && Date.parse(k.at)) || now()).toISOString(), tz, list });
+        if (!same || (at && apart(k, at) >= STAMP_MS)) settings.keep(KEY, { from: address, device: deviceId(), at: new Date(at || readAt || (k && Date.parse(k.at)) || now()).toISOString(), tz, list });
         if (at) readAt = at;
         if (!same || at) tell();
     }
@@ -209,11 +214,13 @@ function createGerarAgenda({ link, store, settings, from, stillLinked = async ()
             keep(sorted([...k.list.filter((e) => !ids.has(e.id)), ...fresh]), zoneNow);
         }
         apply(t, fresh, zoneNow);
-        // A published one that should be near and did not come was cancelled,
-        // moved away or deleted: the whole agenda says which, now.
+        // A published one that should be near and did not come, used here or only
+        // offered, was cancelled, moved away or deleted: the whole agenda says
+        // which, now.
         const at = there();
-        const gone = missing(t, fresh, zoneNow).some((r) => { const w = t.cultoWindow(r.gerar, zoneNow); return t.cultoState(r.gerar.status) === "published" && w && w.from <= at && at < w.to; });
-        if (gone) read();
+        const came = new Set(fresh.map((e) => e.id));
+        const known = [...missing(t, fresh, zoneNow).map((r) => r.gerar), ...(k ? k.list : []).filter((e) => !came.has(e.id))];
+        if (known.some((e) => { const w = t.cultoWindow(e, zoneNow); return t.cultoState(e.status) === "published" && w && w.from <= at && at < w.to; })) read();
     }
 
     async function tick() {
@@ -230,6 +237,8 @@ function createGerarAgenda({ link, store, settings, from, stillLinked = async ()
     function stop() {
         if (every) timers.clearInterval(every);
         every = null;
+        const k = kept();
+        if (k && readAt && apart(k, readAt)) settings.keep(KEY, { ...k, at: new Date(readAt).toISOString() });
     }
 
     return {

@@ -352,6 +352,57 @@ test("the Chat's reading, every five minutes, brings the near ones up to date be
     assert.equal(g.asked.filter((p) => p.startsWith("events")).length, 1, "and not again at each reading");
 });
 
+test("one nobody used yet, cancelled or moved away right before: the Chat's reading does not bring it, and the agenda is read at once", async () => {
+    const happen = { cancelled: event("a", 0, { status: "cancelled" }), moved: event("a", 7), deleted: null };
+    for (const [name, now] of Object.entries(happen)) {
+        const g = fakeGerar([event("a", 0), event("b", 9), event("d", 0, { status: "draft" })]);
+        const c = computer(g);
+        await c.agenda.read();
+        const near = async () => { c.clock += 5 * 60000; g.asked.length = 0; await c.agenda.near({ rows: g.events.filter((e) => e.id === "a" && e.status === "published" && Date.parse(e.date) < NOW + 2 * DAY), tz: "Europe/Luxembourg" }); await settle(); return g.asked.filter((p) => p.startsWith("events")).length; };
+        assert.equal(await near(), 0, "a draft and a far one are not missed");
+        g.events = [...(now ? [now] : []), event("b", 9), event("d", 0, { status: "draft" })];
+        assert.equal(await near(), 1, name);
+        const a = c.agenda.view().list.find((e) => e.id === "a");
+        assert.deepEqual([a?.status, a?.date], [now?.status, now?.date], name);
+        assert.equal(await near(), 0, `${name}: and not again at each reading`);
+    }
+});
+
+test("when it was read is kept too: once an hour and on the way out, never at every reading", async () => {
+    const g = fakeGerar([event("a", 0)]);
+    const c = computer(g);
+    const reopened = () => computer(g, { data: JSON.parse(JSON.stringify(c.data)), on: false }).agenda.view().at;
+    for (let i = 0; i < 8; i += 1) { await c.agenda.read(); c.clock += READ_MS; }
+    assert.deepEqual([c.saved, reopened()], [2, iso(NOW + 4 * READ_MS)]);
+    c.agenda.stop();
+    c.agenda.stop();
+    assert.deepEqual([c.saved, reopened(), c.agenda.view().at], [3, iso(NOW + 7 * READ_MS), iso(NOW + 7 * READ_MS)]);
+    // Desconectar: nothing of it is written back.
+    await c.agenda.read();
+    delete c.data.gerar;
+    c.agenda.stop();
+    c.agenda.follow();
+    assert.deepEqual([c.data.gerarAgenda, c.agenda.view()], [undefined, null]);
+});
+
+test("the office is on all week and the sound desk only on Sunday: the desk gets every change by the sync", async () => {
+    const g = fakeGerar([event("a", 7)]);
+    const [office, sound] = [computer(g), computer(g, { data: { gerar: { device: { id: "dev-2" } } } })];
+    await office.agenda.read();
+    await office.use("a");
+    g.events = [event("a", 7, { status: "cancelled" })];
+    office.clock += 2 * DAY;
+    await office.agenda.read();
+    g.events = [event("a", 7, { status: "cancelled", title: "Ceia" })];
+    office.clock += 2 * DAY;
+    await office.agenda.read();
+    sound.store.applyRemote(JSON.parse(JSON.stringify(office.store.outbox(0))));
+    sound.wrote.length = 0;
+    sound.clock = office.clock + 2 * DAY;
+    await sound.agenda.read();
+    assert.deepEqual([sound.wrote, changed(sound.row("a"))], [[], ["cancelled", "title"]]);
+});
+
 test("the church's zone: the last one read when it cannot be, never a guess, never one this KERYX does not know", async () => {
     const g = fakeGerar([event("a", 0)]);
     const c = computer(g);
