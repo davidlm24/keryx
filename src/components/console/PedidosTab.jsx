@@ -39,10 +39,10 @@ import { pedidosOf, isPedido, isDone, sentTime, songOfPedido, mediaOfPedido, ped
 // noted it and the note, cut with "…" (whole in the tooltip), and the
 // actions as glyphs, always on screen; in a narrow column the first line is
 // the louvor's alone (console.css, the `ped` container). Novo pedido is the (+)
-// of the header over it (TeamPane, TabsPanel; `noting`): the form takes the tab's place until Anotar pedido or Cancelar (the
-// phone's fields; the card says "Anotado por você" with an "operador"
-// badge, and the Equipe sees it too).
-// Every text came from a phone or a field and is rendered as plain text.
+// of the header over it (TeamPane, TabsPanel; `noting`): the form takes the
+// tab's place until Anotar pedido or Cancelar (the card says "Anotado por
+// você" with an "operador" badge).
+// Every text came from the GERAR or a field and is rendered as plain text.
 export default function PedidosTab({ c, data, messages, onPrepare, onAddSong, onAddMedia, onAddStage, onLyricsSearch, onWrite, noting = false, setNoting = () => {}, ask, drags = true }) {
     const rows = pedidosOf(messages || []);
     const listRef = usePinnedList(rows.length, { ask });
@@ -62,7 +62,7 @@ export default function PedidosTab({ c, data, messages, onPrepare, onAddSong, on
             {noting
                 ? <NewPedido songs={data.songs || []} media={data.media || []} onWrite={onWrite} onDone={(ok) => { setNoting(false); if (ok) c.say("Pedido anotado."); }} />
                 : !rows.length
-                    ? <Empty icon="user" title="Nenhum pedido">O que a equipe pedir, ou você anotar no +, aparece aqui.</Empty>
+                    ? <Empty icon="user" title="Nenhum pedido">O que a equipe pedir no GERAR, ou você anotar no +, aparece aqui.</Empty>
                     : (
                         <div className="ped-list" ref={listRef} role="log" aria-label="Pedidos de louvor">
                             {rows.map((r) => {
@@ -136,7 +136,7 @@ export default function PedidosTab({ c, data, messages, onPrepare, onAddSong, on
     );
 }
 
-// Novo pedido (S14 = A): the phone's fields — quem canta, o louvor (typed,
+// Novo pedido (S14 = A): quem canta, o louvor (typed,
 // or picked from the library), a note. Anotar pedido writes a pedido row of
 // the operator's (side "operator"). O louvor is one field with a picker
 // under it while it has the focus (S15 = A): Letras · Vídeos · Áudios and
@@ -302,7 +302,9 @@ export function useMessageTools(c, data) {
         const whose = r.side === "operator"
             ? (isPedido(r) ? "O pedido que você anotou" : "A sua mensagem")
             : `${isPedido(r) ? "O pedido" : "A mensagem"} de ${r.sender || "alguém da equipe"}`;
-        if (!(await confirm({ title: `Excluir ${what}?`, text: `${whose} sai desta lista e dos celulares da equipe.` }))) return;
+        // From the GERAR: cancelled there, "Excluído na mesa" (wave 3).
+        const back = removeBack(r);
+        if (!(await confirm({ title: `Excluir ${what}?`, text: `${whose} sai desta lista${back ? " e é cancelado no GERAR" : ""}.` }))) return;
         try {
             // A GERAR row two computers both brought goes with its copy (oneGerarCopy shows one).
             const copies = r.source === "gerar" && r.external_id
@@ -310,8 +312,7 @@ export function useMessageTools(c, data) {
                 : [];
             const ids = new Set([r.id, ...(Array.isArray(copies) ? copies.map((x) => x.id) : [])]);
             for (const id of ids) await keryx.entities.ServiceMessage.delete(id);
-            // From the GERAR: cancelled there, "Excluído na mesa" (wave 3).
-            pushToGerar(removeBack(r), c.say);
+            pushToGerar(back, c.say);
         } catch (err) { c.say(err?.message || "Não foi possível excluir."); }
     };
     const saveLink = async (r) => {

@@ -627,7 +627,7 @@ function CultoPlan({ c, services, serviceId, data, focusId = null, onFocused, es
                     </CfgGroup>
                     <div className="pl-danger"><Btn small onClick={deleteService}>Excluir culto…</Btn></div>
                 </Panel>
-                {/* Who serves in this culto: Escala, the Equipe is the phones' (owner 2026-12-22, mark 19 = A). */}
+                {/* Who serves in this culto: Escala, never Equipe (owner 2026-12-22, mark 19 = A). */}
                 <Panel title={<>Escala <span className="kx-count">· {(svc.worship_team || []).length}</span></>} bodyStyle={{ display: "flex", flexDirection: "column" }}>
                     {(svc.worship_team || []).map((m, i) => (
                         <Row key={`${m.member_name}${i}`} icon="user" title={m.member_name} meta={m.role}

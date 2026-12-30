@@ -1,5 +1,5 @@
 // KERYX no celular · Aparelhos (owner 2026-11-08, marks M1–M5 = A): the
-// words of the door cards' list and of the pairing dialog. The phones paired
+// words of the Controle card's list and of the pairing dialog. The phones paired
 // by QR come from network info().devices (electron/phoneDevices.cjs); the
 // phones that typed the code are the live streams with no device.
 
@@ -7,19 +7,17 @@ const MIN = 60 * 1000;
 const HOUR = 60 * MIN;
 const DAY = 24 * HOUR;
 
-// The door a paired phone belongs to: the Púlpito (owner 2026-11-30, quadro
-// 4 = C) has no code of its own and lives in the Controle's card.
-export const doorOf = (role) => (role === "pulpit" ? "control" : role);
-
-// The paired phones of one door, connected first, then the most recent.
-export function devicesOf(info, role) {
-    return (info?.devices || []).filter((d) => doorOf(d.role) === role)
+// The paired phones of the card, connected first, then the most recent: the
+// Controle's and the Púlpito's (owner 2026-11-30, quadro 4 = C: it has no code
+// of its own and lives there).
+export function devicesOf(info) {
+    return (info?.devices || []).filter((d) => d.role === "control" || d.role === "pulpit")
         .sort((a, b) => Number(Boolean(b.online)) - Number(Boolean(a.online)) || String(b.lastSeen).localeCompare(String(a.lastSeen)));
 }
 
-// The phones of one door that entered by typing its code (connected now).
-export function codePhonesOf(info, role) {
-    return (info?.clients || []).filter((cl) => cl.screen === "/Remote" && cl.role === role && !cl.deviceId);
+// The phones that entered by typing the Controle's code (connected now).
+export function codePhonesOf(info) {
+    return (info?.clients || []).filter((cl) => cl.screen === "/Remote" && cl.role === "control" && !cl.deviceId);
 }
 
 // "conectado agora", else when it was seen: "visto há 5 min", "há 3 h",
@@ -56,7 +54,7 @@ export function inviteText({ role, link, expires }) {
     const d = new Date(expires);
     const two = (n) => String(n).padStart(2, "0");
     const when = Number.isNaN(d.getTime()) ? "" : `${two(d.getDate())}/${two(d.getMonth() + 1)}, ${two(d.getHours())}:${two(d.getMinutes())}`;
-    const side = role === "team" ? "Equipe (pedidos, chat e letras)" : role === "pulpit" ? "Púlpito (o slide no ar e o próximo, para quem prega)" : "Controle (o controle remoto das telas)";
+    const side = role === "pulpit" ? "Púlpito (o slide no ar e o próximo, para quem prega)" : "Controle (o controle remoto das telas)";
     return `Entre no KERYX como ${side}. Abra no Wi-Fi da igreja:\n${link}\nO link vale${when ? ` até ${when}` : " 24 horas"} e serve para um celular.`;
 }
 // WhatsApp's share link with the message (it opens in the system's browser).
