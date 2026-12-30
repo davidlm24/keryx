@@ -76,13 +76,43 @@ test("one not published yet never takes the strip from the published one of the 
     assert.equal(pickCulto([cedo, manha], at("2026-12-20T06:30:00Z"), TZ, "d").culto.id, "d", "Trocar and Ver open it");
 });
 
-test("the day's only culto is chosen though not published yet, before tomorrow's published one", () => {
-    const rascunho = { ...manha, status: "draft" };
+// Tomorrow's team reads tomorrow's culto; a draft of today may have nobody.
+test("the day before a published culto, a draft of today does not take the strip: it is chosen by itself only with none published near", () => {
+    const hoje = { ...manha, id: "d", title: "Reunião de jovens", status: "draft" };
+    const semHora = { ...hoje, id: "h", date: "2026-12-19T23:00:00Z", start_time: null, end_time: null, status: "planning" };
     const amanha = { ...noite, id: "a", date: "2026-12-21T17:30:00Z" };
-    assert.equal(pickCulto([rascunho], at("2026-12-20T08:00:00Z"), TZ).culto.id, "m");
-    assert.equal(pickCulto([rascunho, amanha], at("2026-12-20T08:00:00Z"), TZ).culto.id, "m");
-    // The day before with nothing published near: the draft, as with any other.
-    assert.equal(pickCulto([rascunho], at("2026-12-19T08:00:00Z"), TZ).culto.id, "m");
+    for (const now of ["2026-12-20T00:30:00Z", "2026-12-20T09:30:00Z", "2026-12-20T13:00:00Z"]) {
+        const { culto, near } = pickCulto([hoje, semHora, amanha], at(now), TZ);
+        assert.equal(culto.id, "a", now);
+        assert.deepEqual(near.map((e) => e.id), ["h", "d", "a"]);
+        assert.equal(pickCulto([hoje, amanha], at(now), TZ, "d").culto.id, "d", "Trocar and Ver open it");
+        assert.equal(pickCulto([hoje], at(now), TZ).culto.id, "d", "alone");
+    }
+    assert.equal(pickCulto([hoje], at("2026-12-19T08:00:00Z"), TZ).culto.id, "d", "the day before too");
+    // Its team's message is seen, opened and answered all the same.
+    const row = from("1", hoje, "2026-12-20T07:30:00Z");
+    const v = chatView({ status: status({}, { list: [hoje, amanha] }), rows: [row], now: NOW });
+    assert.deepEqual([v.target.id, messagePlace(row, v), placeWords(row, v, NOW), chatUnread([row], v, { base: "", by: {} }).cultos], ["a", "other", " · Reunião de jovens", ["d"]]);
+    const open = chatView({ status: status({}, { list: [hoje, amanha], chosen: "d" }), rows: [row], now: NOW });
+    assert.deepEqual([open.rows, open.canSend, open.target.id], [[row], true, "d"]);
+});
+
+test("with a published one near, those not published yet change nothing: the choice is the Mesa's, among the published", () => {
+    const list = [];
+    for (const [d, day] of ["2026-12-18", "2026-12-19", "2026-12-20", "2026-12-21"].entries()) {
+        for (const [h, start, end] of [[8, "09:00", "10:30"], [18, "19:00", "21:00"], [21, "22:00", "00:30"]]) {
+            for (const state of ["draft", "published", "planning", "confirmed"]) list.push({ id: `${d}-${h}-${state}`, title: state, date: `${day}T${String(h).padStart(2, "0")}:00:00Z`, start_time: start, end_time: end, status: state });
+        }
+    }
+    // Three of them at a time, every 3 hours of three days.
+    for (let set = 0; set < 48; set += 1) {
+        const some = [0, 17, 35].map((n) => list[(set + n) % list.length]);
+        const published = some.filter((e) => ["published", "confirmed"].includes(e.status));
+        for (let now = at("2026-12-18T00:00:00Z"); now < at("2026-12-21T00:00:00Z"); now += 3 * 3600000) {
+            const among = pickCulto(published, now, TZ).culto;
+            if (among) assert.equal(pickCulto(some, now, TZ).culto.id, among.id, `${set} ${iso(now)}`);
+        }
+    }
 });
 
 test("past midnight in a published culto, one of the new day not published yet does not take its place", () => {

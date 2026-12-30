@@ -3,7 +3,7 @@
 // the SAME rule as the GERAR's Mesa (its src/lib/culto-ativo.ts: change both
 // or neither): a culto is near from the midnight of the day before to 3 h
 // after its end, in the church's time zone; the earliest of today's wins,
-// with none today the earliest one near. One not published yet gives way
+// with none today the earliest one near. The published ones come first
 // (pickCulto). Trocar holds until the one chosen is over. The cultos come from
 // the main process (electron/gerarCultos.cjs). Pure, tested.
 import { gerarPage } from "./gerarView.js";
@@ -62,17 +62,16 @@ export function cultosNear(list, now, tz) {
 // -> { culto, near }: the one the strip shows (null = none near) and all of
 // them. `chosen`: Trocar's, while it is near. The Mesa applies the rule only to
 // the cultos that person may open (the GERAR's can_view); this device may open
-// them all, also one hidden on purpose or with nobody on its team. So one not
-// published yet never takes the place of a published one of today, nor of last
-// night's still near: Trocar, its dot and the toast's Ver lead to it.
+// them all, also one hidden on purpose or with nobody on its team. So the rule
+// runs over the published ones, and one not published yet is chosen by itself
+// only with none published near, today's included: Trocar, its dot and the
+// toast's Ver lead to it.
 export function pickCulto(list, now, tz, chosen = null) {
     const near = cultosNear(list, now, tz);
-    const published = near.filter((e) => !UNPUBLISHED.has(e.status));
     const today = dayOf(now, tz);
-    const isToday = (e) => dayOf(Date.parse(e.date), tz) === today;
+    const byRule = (cultos) => cultos.find((e) => dayOf(Date.parse(e.date), tz) === today) || cultos[0];
     const culto = (chosen && near.find((e) => e.id === chosen))
-        || published.find(isToday) || published.find((e) => Date.parse(e.date) <= now)
-        || near.find(isToday) || published[0] || near[0] || null;
+        || byRule(near.filter((e) => !UNPUBLISHED.has(e.status))) || byRule(near) || null;
     return { culto, near };
 }
 

@@ -3335,8 +3335,8 @@ the warnings stay). **Menus
   "Mesa e KERYX", quadro 5; `electron/gerarCultos.cjs` reads them,
   `src/lib/console/gerarCulto.js` chooses, both tested; `useGerarChat`): a 44
   px strip says which (today's, else the next near; only a cancelled one is out;
-  one not published yet is in, as in the GERAR's Mesa, but never takes the strip
-  from the day's published one, `pickCulto`), "Trocar" only with
+  one not published yet is in, as in the GERAR's Mesa, but is chosen by itself
+  only with none published near, `pickCulto`), "Trocar" only with
   another one near, kept by main until that culto is over. Only its messages
   show; one of another culto names it in the toast, whose Ver changes the
   strip, and lights a dot on Trocar. None near = the field off; not connected
