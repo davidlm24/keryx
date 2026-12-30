@@ -12,6 +12,7 @@ import { readQuickRef } from "../console/quickRef.js";
 import { bibleBooks, BIBLE_VERSIONS, formatReference } from "../bibleBooks.js";
 import { REVEAL_WORDS } from "../revealWords.js";
 import { verseSegments } from "../verseMarks.js";
+import { PEDIDO_MAX } from "../console/pedidoMax.js";
 
 const { messages } = PROTOCOL;
 
@@ -591,12 +592,13 @@ export function teamStrip(live, { stale = false, unknown = false } = {}) {
     return { tone: h.tone, text: on ? `No ar · ${h.title}` : "Nada no ar", pos: [on ? h.pos : "", "só leitura"].filter(Boolean).join(" · ") };
 }
 
-// The sender's name, asked once and kept on the phone (≤ limits.requestFrom).
+// The sender's name, asked once and kept on the phone.
 export const NAME_KEY = "keryx.remote.name";
-const REQ = PROTOCOL.actions["request.send"].args;
-const CHAT = PROTOCOL.actions["chat.send"].args;
 const clip = (value, max) => String(value ?? "").replace(/\s+/g, " ").trim().slice(0, max);
-export const cleanName = (value) => clip(value, PROTOCOL.limits.requestFrom);
+// The fields' maxLength: the console's own (pedidoMax.js), and the sender's,
+// which only this page asks.
+export const PEDIDO_LIMITS = { from: 40, singer: PEDIDO_MAX.singer, song: PEDIDO_MAX.song, note: PEDIDO_MAX.note, link: PEDIDO_MAX.link, text: PEDIDO_MAX.chat };
+export const cleanName = (value) => clip(value, PEDIDO_LIMITS.from);
 
 // A YouTube link as typed ("youtu.be/abc…", "https://www.youtube.com/watch?v=…",
 // a Shorts link) -> its id, or null when it is not YouTube's. What goes is
@@ -605,7 +607,7 @@ export const cleanName = (value) => clip(value, PROTOCOL.limits.requestFrom);
 const YT_ID = /^[\w-]{11}$/;
 export function youtubeId(value) {
     const raw = String(value || "").trim();
-    if (!raw || raw.length > PROTOCOL.limits.link) return null;
+    if (!raw || raw.length > PEDIDO_LIMITS.link) return null;
     let url;
     try { url = new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`); } catch { return null; }
     if (url.username || url.password) return null;
@@ -625,22 +627,22 @@ export const youtubeCover = (link) => {
     return id ? `https://i.ytimg.com/vi/${id}/mqdefault.jpg` : null;
 };
 
-// The pedido sheet's fields -> request.send's args, checked against the
-// contract's limits. mediaId (S15): a video or an audio picked in the
-// sheet's Vídeos or Áudios; never beside a songId. -> { args } | { error, message }
+// The pedido sheet's fields -> request.send's args, within PEDIDO_LIMITS.
+// mediaId (S15): a video or an audio picked in the sheet's Vídeos or Áudios;
+// never beside a songId. -> { args } | { error, message }
 export function pedidoArgs({ from, singer, song, songId, mediaId, note, link } = {}) {
     const name = cleanName(from);
     if (!name) return { error: "from", message: "Escreva o seu nome." };
-    const title = clip(song, REQ.song.max);
+    const title = clip(song, PEDIDO_LIMITS.song);
     // A YouTube link alone is a pedido too: the console names it from YouTube.
     if (!title && !String(link || "").trim()) return { error: "song", message: "Escreva o louvor, escolha da biblioteca ou cole um link do YouTube." };
     const args = { from: name };
     if (title) args.song = title;
-    const who = clip(singer, REQ.singer.max);
+    const who = clip(singer, PEDIDO_LIMITS.singer);
     if (who) args.singer = who;
     if (songId && new RegExp(PROTOCOL.idPattern).test(songId)) args.songId = songId;
     else if (mediaId && new RegExp(PROTOCOL.idPattern).test(mediaId)) args.mediaId = mediaId;
-    const obs = String(note ?? "").trim().slice(0, REQ.note.max);
+    const obs = String(note ?? "").trim().slice(0, PEDIDO_LIMITS.note);
     if (obs) args.note = obs;
     if (String(link || "").trim()) {
         const url = youtubeUrl(link);
@@ -654,7 +656,7 @@ export function pedidoArgs({ from, singer, song, songId, mediaId, note, link } =
 export function chatArgs({ from, text, link } = {}) {
     const name = cleanName(from);
     if (!name) return { error: "from", message: "Escreva o seu nome." };
-    const args = { from: name, text: String(text ?? "").trim().slice(0, CHAT.text.max) };
+    const args = { from: name, text: String(text ?? "").trim().slice(0, PEDIDO_LIMITS.text) };
     if (String(link || "").trim()) {
         const url = youtubeUrl(link);
         if (!url) return { error: "link", message: messages.notYouTube };
@@ -664,9 +666,6 @@ export function chatArgs({ from, text, link } = {}) {
     if (!args.text) return { error: "text", message: "Escreva a mensagem." };
     return { args };
 }
-// The fields' maxLength, from the contract.
-export const PEDIDO_LIMITS = { from: PROTOCOL.limits.requestFrom, singer: REQ.singer.max, song: REQ.song.max, note: REQ.note.max, link: PROTOCOL.limits.link, text: CHAT.text.max };
-
 // The Equipe asks `requests` for each kind (its Pedidos and its Chat, S12)
 // every 15 s, every 5 s for the chat while the Chat is open (the operator
 // answers there), and right after a send; the newest page only.

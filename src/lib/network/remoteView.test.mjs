@@ -509,7 +509,7 @@ test("the pedido form against the contract's limits", () => {
     assert.equal(long.singer.length, spec.singer.max);
     assert.equal(long.note.length, spec.note.max);
     assert.equal(cleanName("  Ana   Souza "), "Ana Souza");
-    assert.equal(PEDIDO_LIMITS.text, PROTOCOL.limits.requestText);
+    assert.deepEqual(PEDIDO_LIMITS, { from: 40, singer: 60, song: 80, note: 200, link: 200, text: 280 });
     // A video or an audio of the library (S15), never beside a song.
     assert.deepEqual(pedidoArgs({ from: "Júlia", song: "Raridade · lyric video", mediaId: "m-1" }).args, { from: "Júlia", song: "Raridade · lyric video", mediaId: "m-1" });
     assert.deepEqual(pedidoArgs({ from: "J", song: "x", songId: "s-1", mediaId: "m-1" }).args, { from: "J", song: "x", songId: "s-1" });

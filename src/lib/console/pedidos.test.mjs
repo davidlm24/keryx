@@ -5,6 +5,7 @@ import {
     isOperator, pedidosOf, chatOf, tabOf, chatHead, pedidoBy, operatorChat, operatorPedido, pedidoItem, singerOf, PEDIDO_MAX,
     pedidoMediaKind, pedidoMediaTag, pedidoMediaWarn, mediaOfPedido, pedidoThumb, pickRows, PICK_TABS, openPedidos, unreadCount, withPedido, pedidoYouTube,
 } from "./pedidos.js";
+import PROTOCOL from "../../../shared/remoteProtocol.json" with { type: "json" };
 
 const row = (id, sentAt, extra = {}) => ({ id, sentAt, kind: "chat", sender: "Ana", text: "oi", status: "open", ...extra });
 
@@ -86,7 +87,17 @@ test("a bubble's head and a pedido card's", () => {
     assert.deepEqual(pedidoBy(row("p", at, { kind: "pedido", side: "operator" })), { lead: "Anotado por ", who: "você", operator: true });
 });
 
-test("the operator's chat message: trimmed, at most the contract's length, nothing when empty", () => {
+// The fields' lengths are the console's own (pedidoMax.js): the phones'
+// contract may lose the Equipe's actions and Novo pedido still opens. While
+// it has them, the two agree.
+test("Novo pedido and the Chat have their own limits, the same as the phones'", () => {
+    assert.deepEqual(PEDIDO_MAX, { singer: 60, song: 80, note: 200, link: 200, chat: 280 });
+    const { "request.send": pedido, "chat.send": chat } = PROTOCOL.actions;
+    if (pedido) for (const key of ["singer", "song", "note", "link"]) assert.equal(PEDIDO_MAX[key], pedido.args[key].max, key);
+    if (chat) assert.equal(PEDIDO_MAX.chat, chat.args.text.max);
+});
+
+test("the operator's chat message: trimmed, at most its own length, nothing when empty", () => {
     const at = "2026-10-23T19:02:00.000Z";
     assert.deepEqual(operatorChat("  Já mudei para Sol. ", at), { kind: "chat", side: "operator", sender: "Operador", text: "Já mudei para Sol.", status: "open", sentAt: at });
     assert.equal(operatorChat("   ", at), null);

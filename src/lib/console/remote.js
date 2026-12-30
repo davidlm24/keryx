@@ -58,7 +58,7 @@ export const EMERGENCY = new Set(["black", "logo", "clear", "off", "end", "alert
 // The sections this console runs for each code (state.caps): the Controle
 // every one but the Equipe's chat; the Equipe its own few (Rodada Q).
 export const REMOTE_CAPS = PROTOCOL.caps.filter((cap) => cap !== "requests");
-export const TEAM_CAPS = [...PROTOCOL.teamCaps];
+export const TEAM_CAPS = [...(PROTOCOL.teamCaps || [])];
 export const PULPIT_CAPS = [...PROTOCOL.pulpitCaps];
 // What a role may run, as electron/lan.cjs checks it (roleAllows there):
 // the console checks again, so a sender that skipped the server is refused.

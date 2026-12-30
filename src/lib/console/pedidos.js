@@ -6,14 +6,15 @@
 // the console's toast and the tabs' unread dots read it. Every text here
 // came from a phone or a field: the tabs render it as plain text, never as
 // HTML.
-import PROTOCOL from "../../../shared/remoteProtocol.json" with { type: "json" };
 import { fold } from "../bibleSearch.js";
 import { mediaIcon, mmss } from "./libraryRows.js";
 import { getYouTubeId, getYouTubeThumbnail } from "../../utils/youtube.js";
 import { linkNote, youtubeLink } from "../youtubeLinks.js";
 import { GERAR_MUSIC, GERAR_CATEGORY, oneGerarCopy } from "./gerarImport.js";
+import { PEDIDO_MAX } from "./pedidoMax.js";
 
-const REQ = PROTOCOL.actions["request.send"].args;
+// The maxLength of the fields of Novo pedido and of the Chat.
+export { PEDIDO_MAX };
 
 // A row is fresh for the toast this long after it was sent (a row that
 // arrives later, by the sync after a pause, is listed but says nothing).
@@ -193,12 +194,12 @@ const clip = (value, max) => String(value ?? "").replace(/\s+/g, " ").trim().sli
 // The operator's message in the Chat tab -> the ServiceMessage's fields
 // (no serviceId: the console adds it), or null when there is nothing to send.
 export function operatorChat(text, sentAt = new Date().toISOString()) {
-    const t = String(text ?? "").trim().slice(0, PROTOCOL.limits.requestText);
+    const t = String(text ?? "").trim().slice(0, PEDIDO_MAX.chat);
     if (!t) return null;
     return { kind: "chat", side: "operator", sender: OPERATOR, text: t, status: "open", sentAt };
 }
 
-// A pedido the operator notes (Novo pedido; the phone's fields and limits:
+// A pedido the operator notes (Novo pedido; its limits are PEDIDO_MAX:
 // quem canta, o louvor — from the library or typed —, a note). songId only
 // when that song is in the library; mediaId (S15) only when that video or
 // audio is in the Mídia, and never beside a songId. `media`: the console's
@@ -211,26 +212,24 @@ export function operatorPedido({ singer, song, songId, mediaId, note, link, link
     const typed = String(link ?? "").trim();
     const yt = typed ? youtubeLink(typed) : null;
     if (typed && !yt) return { error: "link", message: "Esse link não é do YouTube." };
-    const title = clip(song, REQ.song.max) || (yt ? clip(linkTitle, REQ.song.max) || "Vídeo do YouTube" : "");
+    const title = clip(song, PEDIDO_MAX.song) || (yt ? clip(linkTitle, PEDIDO_MAX.song) || "Vídeo do YouTube" : "");
     if (!title) return { error: "song", message: "Escreva o louvor, escolha da biblioteca ou cole um link do YouTube." };
     const fields = { kind: "pedido", side: "operator", sender: OPERATOR, song: title, status: "open", sentAt };
     if (yt) fields.link = yt;
-    const who = clip(singer, REQ.singer.max);
+    const who = clip(singer, PEDIDO_MAX.singer);
     if (who) fields.singer = who;
-    const obs = String(note ?? "").trim().slice(0, REQ.note.max);
+    const obs = String(note ?? "").trim().slice(0, PEDIDO_MAX.note);
     if (obs) fields.text = obs;
     if (songId && songs.some((s) => s.id === songId)) fields.songId = songId;
     else if (mediaId && pedidoMediaKind(media.find((m) => m.id === mediaId))) fields.mediaId = mediaId;
     return { fields };
 }
-// The fields' maxLength in the Novo pedido form, the contract's.
-export const PEDIDO_MAX = { singer: REQ.singer.max, song: REQ.song.max, note: REQ.note.max, link: REQ.link.max, chat: PROTOCOL.limits.requestText };
 
 // What a pedido gives the ServiceItem it becomes (its + Setlist, S13 = A):
 // who sings, and its note as the item's notes.
 export function pedidoItem(r) {
     if (!isPedido(r)) return {};
-    const who = clip(r.singer, REQ.singer.max);
+    const who = clip(r.singer, PEDIDO_MAX.singer);
     const note = String(r.text || "").trim();
     return { ...(who ? { requested_by: who } : {}), ...(note ? { notes: note } : {}) };
 }
