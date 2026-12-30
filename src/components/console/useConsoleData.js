@@ -244,9 +244,8 @@ export function useRundown(activeId, library) {
     return { services, view, items: resolved, loaded };
 }
 
-// The Equipe's chat and song requests of the chosen culto (ServiceMessage,
-// Rodada Q), in the order they came: the controle remoto's runner reads
-// them (requests, the 30 s dedupe), the Pedidos tab will list them.
+// The team's chat and song requests of the chosen culto (ServiceMessage,
+// Rodada Q), in the order they came: Pedidos e chat lists them.
 export function useServiceMessages(serviceId) {
     const client = useQueryClient();
     useEffect(() => keryx.entities.ServiceMessage.subscribe(() => client.invalidateQueries({ queryKey: ["console", "serviceMessages"] })), [client]);

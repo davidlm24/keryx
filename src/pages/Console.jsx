@@ -1150,13 +1150,13 @@ export default function Console() {
             c.say(added ? [saidAdded(added.title, added.at), note].filter(Boolean).join(" ") : `${formatReference(ref)} não existe na ${version}.`);
         } catch (err) { c.say(err?.message || "Não foi possível adicionar."); }
     };
-    // Controle remoto (a phone, electron/lan.cjs): useRemote.js runs each
-    // command as the console's own key or palette would; the Equipe's
-    // messages are the culto's ServiceMessage rows (Rodada Q).
+    // Pedidos e chat: the culto's ServiceMessage rows.
     const messages = useServiceMessages(serviceId);
     // What the GERAR sends: written here, in the culto on screen (wave 2).
     useGerarImport({ ensureService });
-    useRemote({ c, data, service, items, kept, rows: setPlan.rows, prefs, playerPick, sendStage, buildStage, referenceVerses, messages, ensureService, addPassage: (a) => addPassage({ ...a, end: true }), addToSetlist: (stage) => addStageToSetlist(stage, undefined, { silent: true, end: true }), alertLeft: alertLeftInLine });
+    // Controle remoto (a phone, electron/lan.cjs): useRemote.js runs each
+    // command as the console's own key or palette would.
+    useRemote({ c, data, service, items, kept, rows: setPlan.rows, prefs, playerPick, sendStage, buildStage, referenceVerses, ensureService, addPassage: (a) => addPassage({ ...a, end: true }), addToSetlist: (stage) => addStageToSetlist(stage, undefined, { silent: true, end: true }), alertLeft: alertLeftInLine });
 
     // Ctrl+= / Ctrl+− / Ctrl+0 zoom the console (main process,
     // electron/consoleZoom.cjs): say where it stands. Ctrl+wheel (and a

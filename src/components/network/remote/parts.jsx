@@ -79,7 +79,7 @@ export function HoldButton({ ms, label, holding: holdingLabel = "Continue segura
 // onClose is a new function each time the page behind draws (each change on
 // air), so it is read when used: in the effect's deps it took the focus out
 // of the field being typed in (sheetFocus.js). By title: one sheet may turn
-// into another in place (the pedido's and its library).
+// into another in place.
 export function Sheet({ title, onClose, children }) {
     const box = useRef(null);
     const close = useRef(onClose);
@@ -117,16 +117,15 @@ export function Toggle({ title, sub, on, onChange, disabled = false, busy = fals
 }
 
 // What the last command said; after Encerrar tudo it holds Desfazer for 8 s.
-// docked (the Controle, vistoria 2026-11-07): right above the dock, never
-// over it; the Equipe's sits under its strip. A screen reader hears it from a
-// region that is always on the page (one born with its words in it is often
-// skipped: DEZ-225); the key says the same refusal again.
-export function Toast({ toast, onUndo, onClose, canUndo, docked = false }) {
+// It sits right above the dock, never over it (2026-11-07). A screen reader
+// hears it from a region that is always on the page (one born with its words
+// in it is often skipped: DEZ-225); the key says the same refusal again.
+export function Toast({ toast, onUndo, onClose, canUndo }) {
     return (
         <>
             <span className="rm-sr" role="status" aria-live={toast?.bad ? "assertive" : "polite"}>{toast && <span key={toast.id}>{toast.text}</span>}</span>
             {toast && (
-                <div className={`rm-toast ${docked ? "is-docked" : ""} ${toast.bad ? "is-bad" : ""}`} key={toast.id}>
+                <div className={`rm-toast ${toast.bad ? "is-bad" : ""}`} key={toast.id}>
                     <span>{toast.text}</span>
                     {toast.undo && canUndo
                         ? <button type="button" className="rm-toast-act" onClick={() => { onClose(); onUndo(); }}>Desfazer</button>
@@ -137,17 +136,15 @@ export function Toast({ toast, onUndo, onClose, canUndo, docked = false }) {
     );
 }
 
-// The sections, a bar at the bottom in reach of the thumb, the same for the
-// Controle and the Equipe (owner 2026-11-08, "mais simples" N1 = A; a rail on
-// the left in landscape, remote.css). tabs: [key, label, icon]; dots: the
-// keys with something new (the Equipe's Chat).
-export function TabBar({ tabs, shown, onTab, label, dots = {} }) {
+// The sections, a bar at the bottom in reach of the thumb (owner 2026-11-08,
+// "mais simples" N1 = A; a rail on the left in landscape, remote.css).
+// tabs: [key, label, icon].
+export function TabBar({ tabs, shown, onTab, label }) {
     return (
         <nav className="rm-tabs" role="tablist" aria-label={label}>
             {tabs.map(([k, name, icon]) => (
                 <button type="button" key={k} role="tab" aria-selected={shown === k} className="rm-tab" onClick={() => onTab(k)}>
                     <Icon name={icon} size={22} />{name}
-                    {dots[k] && <span className="rm-new is-tab"><span className="rm-sr">· novas</span></span>}
                 </button>
             ))}
         </nav>

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { isYouTubeRow, checkWords, linkActions, stateOfCheck, stateOfCode, jobMeta, jobFraction, jobActive, refusedWords, linkNote, videoLink } from "./youtubeLinks.js";
+import { isYouTubeRow, checkWords, linkActions, stateOfCheck, stateOfCode, jobMeta, jobFraction, jobActive, refusedWords, linkNote, videoLink, youtubeLink } from "./youtubeLinks.js";
 
 const link = { type: "video", file_url: "https://youtu.be/aBcDeFgHiJk", title: "Abertura" };
 
@@ -63,4 +63,10 @@ test("a player that never loaded (no internet) is said as such, never as the vid
     assert.equal(stateOfCode(YT_UNREACHABLE), "offline");
     assert.match(refusedWords({ code: YT_UNREACHABLE, title: "Romper" }), /“Romper”: sem internet/);
     assert.doesNotMatch(refusedWords({ code: YT_UNREACHABLE }), /erro/);
+});
+
+test("youtubeLink: a pedido's link is only YouTube's, rebuilt from its id", () => {
+    const yt = "https://www.youtube.com/watch?v=dQw4w9WgXcQ";
+    for (const ok of ["https://youtu.be/dQw4w9WgXcQ", "https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=3", "http://m.youtube.com/shorts/dQw4w9WgXcQ", "https://music.youtube.com/watch?v=dQw4w9WgXcQ"]) assert.equal(youtubeLink(ok), yt, ok);
+    for (const bad of ["https://evil.com/youtube.com/watch?v=dQw4w9WgXcQ", "https://youtube.com.evil.com/watch?v=dQw4w9WgXcQ", "javascript:alert(1)//youtu.be/dQw4w9WgXcQ", "https://user@youtube.com/watch?v=dQw4w9WgXcQ", "https://youtube.com/", "youtu.be/dQw4w9WgXcQ", ""]) assert.equal(youtubeLink(bad), null, bad);
 });

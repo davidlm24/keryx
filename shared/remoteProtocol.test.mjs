@@ -2,19 +2,34 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { WHILE_LOCKED, OP_NAMES } from "./live-state.mjs";
-import { REMOTE_LABEL } from "../src/lib/console/remote.js";
+import { REMOTE_LABEL, remoteRoleAllows } from "../src/lib/console/remote.js";
+import { roleOf, tabsFor } from "../src/lib/network/remoteView.js";
 
 // The controle remoto's contract (Rodada G6): the server (electron/lan.cjs),
 // the console's runner and the phone all code against shared/remoteProtocol.json
 // (main with require(), pages with `import … with { type: "json" }`).
 const require = createRequire(import.meta.url);
 const PROTOCOL = require("./remoteProtocol.json");
-const { REMOTE_ACTIONS } = require("../electron/lan.cjs");
+const { REMOTE_ACTIONS, roleAllows, relayRole } = require("../electron/lan.cjs");
+const { createDevices } = require("../electron/phoneDevices.cjs");
 const { actions } = PROTOCOL;
 const ARG_TYPES = new Set(["enum", "int", "bool", "id", "str"]);
 
 test("the contract is version 2", () => {
     assert.equal(PROTOCOL.version, 2);
+});
+
+test("every step knows the same roles: one taken out of only some of them fails here", () => {
+    const devices = createDevices({ load: () => [], save: () => {} });
+    const pairs = (role) => { try { return devices.ticket(role).role === role; } catch { return false; } };
+    for (const role of ["control", "pulpit", "team", "admin", "", undefined]) {
+        // `state` is what every role may ask.
+        const known = [pairs(role), roleAllows("state", role), Boolean(relayRole(role)), remoteRoleAllows("state", role), roleOf({ role }) === role];
+        assert.equal(new Set(known).size, 1, `${String(role)}: paired, server, relay, console, phone = ${known}`);
+        // The Equipe left on 2026-12-30: "team" is a role like any made-up one.
+        assert.equal(known[0], role === "control" || role === "pulpit", String(role));
+        if (!known[0]) assert.deepEqual(tabsFor(null, role), []);
+    }
 });
 
 test("every action lan.cjs takes today is in the contract", () => {
@@ -100,43 +115,22 @@ test("the Púlpito's actions are its state and the slides of the item on air", (
     for (const [name, a] of Object.entries(actions)) if (a.pulpit !== undefined) assert.equal(a.pulpit, true, `${name}: pulpit is true or absent`);
 });
 
-// The Equipe (Rodada Q): what its code may run never changes the air or the
-// plan — only reads and its own messages (cap requests), and its caps are
-// its own few. lan.cjs and the console both read team / teamArgs.
-test("the Equipe's actions only read or send its messages", () => {
-    assert.ok(PROTOCOL.teamCaps.every((cap) => PROTOCOL.caps.includes(cap)), "teamCaps are caps");
-    const team = Object.entries(actions).filter(([, a]) => a.team === true).map(([name]) => name).sort();
-    assert.deepEqual(team, ["bibleFind", "chat.send", "library", "request.send", "requests", "songText", "state"]);
-    for (const name of team) {
-        const a = actions[name];
-        assert.ok(a.kind === "R" || a.cap === "requests", `${name}: a read or a message`);
-        assert.ok(!a.ops && !a.opsBy, `${name}: no live-state op`);
-        if (a.cap) assert.ok(PROTOCOL.teamCaps.includes(a.cap), `${name}: cap ${a.cap} is the Equipe's`);
-        for (const [key, values] of Object.entries(a.teamArgs || {})) {
-            assert.ok(a.args[key]?.type === "enum" && values.every((v) => a.args[key].values.includes(v)), `${name}.teamArgs.${key}`);
-        }
-    }
-    for (const [name, a] of Object.entries(actions)) {
-        if (a.team !== undefined) assert.equal(a.team, true, `${name}: team is true or absent`);
-        if (a.cap === "requests") assert.equal(a.team, true, `${name}: the chat is the Equipe's`);
-    }
-    // A pedido may be a YouTube link alone (vistoria 31/10): the song is
-    // optional, the link stays, and who asks is always required.
-    assert.equal(actions["request.send"].args.song.required, undefined);
-    assert.equal(actions["request.send"].args.link.type, "str");
-    assert.equal(actions["request.send"].args.from.required, true);
-    // The Mídia only as videos and audios to pick for a pedido (S15).
-    assert.deepEqual(actions["library"].teamArgs, { tab: ["songs", "media"], kind: ["video", "audio"] });
-    assert.deepEqual(actions["library"].teamNeeds, [{ when: { tab: "media" }, give: ["kind"] }]);
-    for (const [name, a] of Object.entries(actions)) {
-        for (const need of a.teamNeeds || []) {
-            for (const [key, value] of Object.entries(need.when)) assert.ok(a.teamArgs?.[key]?.includes(value), `${name}.teamNeeds when ${key}`);
-            for (const key of need.give) assert.ok(a.teamArgs?.[key], `${name}.teamNeeds gives ${key} from teamArgs`);
-        }
-    }
-    // setlist.add writes the plan, never the air: no op, so it works locked.
+// The dated exception of notes.versioning: the Equipe's part is gone whole,
+// and the phones' contract knows nothing of messages any more.
+test("nothing is left of the Equipe in the contract; the version is still 2", () => {
+    for (const name of ["chat.send", "request.send", "requests", "songText"]) assert.equal(actions[name], undefined, name);
+    for (const [name, a] of Object.entries(actions)) for (const key of ["team", "teamArgs", "teamNeeds"]) assert.ok(!(key in a), `${name}.${key}`);
+    assert.ok(!PROTOCOL.caps.includes("requests") && !("teamCaps" in PROTOCOL));
+    assert.match(PROTOCOL.notes.versioning, /Exception, 2026-12-30/);
+    // Every cap and every result is some action's.
+    for (const cap of PROTOCOL.caps) assert.ok(cap === "live" || Object.values(actions).some((a) => a.cap === cap), cap);
+    for (const result of Object.keys(PROTOCOL.results)) assert.ok(Object.values(actions).some((a) => a.result === result), result);
+});
+
+test("setlist.add writes the plan, never the air: no op, so it works locked", () => {
     assert.equal(actions["setlist.add"].kind, "T");
     assert.equal(actions["setlist.add"].cap, "plan");
+    assert.ok(!actions["setlist.add"].ops && !actions["setlist.add"].opsBy);
 });
 
 // The console's runner (src/lib/console/remoteRunner.js) has a handler for

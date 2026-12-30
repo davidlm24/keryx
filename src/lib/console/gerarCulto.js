@@ -3,19 +3,19 @@
 // the SAME rule as the GERAR's Mesa (its src/lib/culto-ativo.ts: change both
 // or neither): a culto is near from the midnight of the day before to 3 h
 // after its end, in the church's time zone; the earliest of today's wins,
-// with none today the earliest one near. Trocar holds until the one chosen
-// is over. The cultos come from the main process (electron/gerarCultos.cjs).
-// Pure, tested.
+// with none today the earliest one near. The published ones come first
+// (pickCulto). Trocar holds until the one chosen is over. The cultos come from
+// the main process (electron/gerarCultos.cjs). Pure, tested.
 import { gerarPage } from "./gerarView.js";
 import { gerarEvent } from "./gerarImport.js";
 
 const HOUR = 3600000;
 const HOURS_AFTER = 3;
-// The team does not see these in the GERAR.
-const HIDDEN = new Set(["draft", "planning", "cancelled"]);
-// "Some phone wrote in this culto": the church keeps one Setlist for months,
-// so a phone's message counts for the day.
-const PHONES_MS = 24 * HOUR;
+// The Mesa hides nothing else: whoever is on the team of a culto not published
+// yet writes in it (gerarCultos.cjs reads by the same rule).
+const HIDDEN = new Set(["cancelled"]);
+// Before publication (PRE_PUBLISH_SERVICE_STATUSES in the GERAR).
+const UNPUBLISHED = new Set(["draft", "planning"]);
 
 // ---- The church's wall clock ----
 const parts = (at, tz, options) => Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: tz, ...options }).formatToParts(at).map((p) => [p.type, p.value]));
@@ -60,11 +60,18 @@ export function cultosNear(list, now, tz) {
 }
 
 // -> { culto, near }: the one the strip shows (null = none near) and all of
-// them. `chosen`: Trocar's, while it is near.
+// them. `chosen`: Trocar's, while it is near. The Mesa applies the rule only to
+// the cultos that person may open (the GERAR's can_view); this device may open
+// them all, also one hidden on purpose or with nobody on its team. So the rule
+// runs over the published ones, and one not published yet is chosen by itself
+// only with none published near, today's included: Trocar, its dot and the
+// toast's Ver lead to it.
 export function pickCulto(list, now, tz, chosen = null) {
     const near = cultosNear(list, now, tz);
     const today = dayOf(now, tz);
-    const culto = (chosen && near.find((e) => e.id === chosen)) || near.find((e) => dayOf(Date.parse(e.date), tz) === today) || near[0] || null;
+    const byRule = (cultos) => cultos.find((e) => dayOf(Date.parse(e.date), tz) === today) || cultos[0];
+    const culto = (chosen && near.find((e) => e.id === chosen))
+        || byRule(near.filter((e) => !UNPUBLISHED.has(e.status))) || byRule(near) || null;
     return { culto, near };
 }
 
@@ -84,9 +91,11 @@ export function cultoWhen(culto, now, tz) {
 
 // ---- The conversation ----
 const eventId = (r) => String(r?.gerar_event?.id || "");
-// From a phone of the local network (the modo Equipe, until it goes).
-export const fromPhone = (r) => r?.side !== "operator" && r?.source !== "gerar";
-const phonesNow = (rows, now) => rows.some((r) => fromPhone(r) && now - (Date.parse(r.sentAt || "") || 0) < PHONES_MS);
+// Not connected, the messages the sync brings are all there is to read. A row
+// with no culto (the Equipe's phones wrote it over the Wi-Fi until 2026-12-30,
+// or the operator answered one) is in no culto's conversation: only there it
+// still shows. The rows are never deleted.
+const inPlace = (r, { link, culto }) => link === "off" || (Boolean(eventId(r)) && (link === "load" || eventId(r) === culto?.id));
 
 // Everything the Chat shows. `status`: the GERAR's on this computer (null =
 // not asked yet; undefined = no desktop); `rows`: the KERYX culto's chat;
@@ -94,10 +103,11 @@ const phonesNow = (rows, now) => rows.some((r) => fromPhone(r) && now - (Date.pa
 //   link    "off" no connection here · "load" not known yet · "wait" the
 //           cultos not read yet · "none" none near · "culto"
 //   culto, near [{ culto, when }], when    the strip and Trocar's list
-//   rows    the culto's messages, and what has no culto (the phones')
-//   mixed   the phones' are among them: a message from the GERAR says so
-//   offline, phones (they still take an answer over the Wi-Fi)
-//   canWrite, canSend, target (the message's gerar_event), line { words, tone }
+//   rows    the culto's messages; not connected, everything there is
+//   offline, target (the message's gerar_event)
+//   canWrite  there is a culto: with none nobody would read it
+//   canSend   and internet
+//   line { words, tone }
 // }
 export function chatView({ status, rows = [], now = Date.now(), online = true }) {
     const page = status ? gerarPage(status) : "off";
@@ -106,19 +116,16 @@ export function chatView({ status, rows = [], now = Date.now(), online = true })
     const at = now + (Number(cultos?.skew) || 0);
     const { culto, near } = cultos ? pickCulto(cultos.list, at, cultos.tz, cultos.chosen) : { culto: null, near: [] };
     const link = status === null ? "load" : !linked ? "off" : !cultos ? "wait" : culto ? "culto" : "none";
-    // Not connected, the messages the sync brings are all there is to read.
-    const shown = link === "off" || link === "load" ? rows : rows.filter((r) => !eventId(r) || eventId(r) === culto?.id);
+    const shown = rows.filter((r) => inPlace(r, { link, culto }));
     const offline = linked && (!online || (page === "offline" && Boolean(status.error)));
-    const phones = phonesNow(shown, now);
     return {
-        link, culto, offline, phones, rows: shown,
+        link, culto, offline, rows: shown,
         when: culto ? cultoWhen(culto, at, cultos.tz) : "",
         near: near.map((e) => ({ culto: e, when: cultoWhen(e, at, cultos.tz) })),
-        mixed: shown.some(fromPhone),
-        canWrite: Boolean(culto) || phones,
-        canSend: phones || (Boolean(culto) && !offline),
+        canWrite: Boolean(culto),
+        canSend: Boolean(culto) && !offline,
         target: culto ? gerarEvent(culto) : null,
-        line: lineOf({ link, offline, phones, some: shown.length > 0 }),
+        line: lineOf({ link, offline, some: shown.length > 0 }),
     };
 }
 
@@ -127,15 +134,9 @@ export function chatView({ status, rows = [], now = Date.now(), online = true })
 export const UNLINKED = "Este computador não está ligado ao GERAR";
 export const NONE_NEAR = "Nenhum culto perto";
 export const NONE_HELP = "O chat manda para o culto de hoje ou para o próximo do GERAR. Quando houver um, você escreve aqui.";
-function lineOf({ link, offline, phones, some }) {
+function lineOf({ link, offline, some }) {
     const warn = (words) => ({ words, tone: "warn" });
     const quiet = (words) => ({ words, tone: "quiet" });
-    if (phones) {
-        if (link === "culto") return offline ? warn("Sem internet. Vai agora para os celulares e para o GERAR quando a internet voltar.") : null;
-        if (link === "off") return quiet("Sem conexão com o GERAR. Vai só para os celulares.");
-        if (link === "none") return quiet("Nenhum culto do GERAR perto. Vai só para os celulares.");
-        return link === "wait" ? quiet("Vai só para os celulares.") : null;
-    }
     if (link === "culto") return offline ? warn("Sem internet. O texto fica guardado aqui até a conexão voltar.") : null;
     if (!some) return null;
     if (link === "off") return quiet(`${UNLINKED}.`);
@@ -144,17 +145,16 @@ function lineOf({ link, offline, phones, some }) {
 
 // Where a message is for the strip: "here" (read as it comes), "other" (a
 // culto near: Trocar, or the toast's Ver, shows it) or "away" (its culto is
-// not near: it shows when it is).
+// not near: it shows when it is; or it has none).
 export function messagePlace(r, view) {
-    const id = eventId(r);
-    if (!id || view.link === "off" || view.link === "load" || id === view.culto?.id) return "here";
-    return view.near.some((n) => n.culto.id === id) ? "other" : "away";
+    if (inPlace(r, view)) return "here";
+    return view.near.some((n) => n.culto.id === eventId(r)) ? "other" : "away";
 }
 
 // What the toast adds of a message that is not in the conversation shown.
 export function placeWords(r, view, now = Date.now()) {
     const place = messagePlace(r, view);
-    if (place === "here") return "";
+    if (place === "here" || !eventId(r)) return "";
     const name = String(r.gerar_event?.title || "").trim() || "outro culto";
     if (place === "other") return ` · ${name}`;
     const day = String(r.gerar_event?.date || "").slice(0, 10);

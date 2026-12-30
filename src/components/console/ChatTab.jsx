@@ -1,7 +1,7 @@
 import React, { useRef, useState } from "react";
 import Icon from "./Icon";
 import { Btn, Empty } from "./kx";
-import { chatHead, isOperator, operatorChat, PEDIDO_MAX, isGerar } from "@/lib/console/pedidos";
+import { chatHead, isOperator, operatorChat, PEDIDO_MAX } from "@/lib/console/pedidos";
 import { keryx } from "@/api/keryxClient";
 import { replyBack, replyLine, REFUSED } from "@/lib/console/gerarBack";
 import { UNLINKED, NONE_NEAR, NONE_HELP } from "@/lib/console/gerarCulto";
@@ -23,12 +23,9 @@ import { usePinnedList, useMessageTools, TrashBtn, YouTubeCard } from "./Pedidos
 // each, the composer fixed at the bottom (Enter sends); every text is
 // rendered as plain text. What the operator writes is a ServiceMessage of
 // side "operator" made through the store (onWrite), then queued for the
-// strip's culto (gerarOutbox.cjs).
-//
-// While the modo Equipe exists the phones of the Wi-Fi are here too: their
-// messages have no culto and always show, a message from the GERAR then wears
-// its badge, and a phone that wrote today keeps the field on with no culto,
-// no connection or no internet, a line saying where the message goes.
+// strip's culto (gerarOutbox.cjs); with no culto the field is off.
+// What the Equipe's phones wrote over the Wi-Fi (until 2026-12-30) has no
+// culto: only a computer not connected to the GERAR still shows it.
 // After Enviar, by the mouse too, the cursor is back in the field; while the
 // field is empty ← → PageUp PageDown move the slide on air (emptyFieldStep).
 // `novos`: the cultos Trocar has something new in (usePedidos.js). `ask`: how
@@ -62,12 +59,10 @@ export default function ChatTab({ c, data, messages, onPrepare, onWrite, novos =
         const { target } = view;
         setBusy(true);
         try {
-            const row = await onWrite(target ? { ...fields, gerar_event: target } : fields);
+            const row = await onWrite({ ...fields, gerar_event: target });
             draft.sent(text);
-            if (target) {
-                pushToGerar(replyBack(row, target, globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random()}`), c.say)
-                    .then((queued) => (queued || !row?.id ? null : keryx.entities.ServiceMessage.update(row.id, { gerar_status: REFUSED }))).catch(() => {});
-            }
+            pushToGerar(replyBack(row, target, globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random()}`), c.say)
+                .then((queued) => (queued || !row?.id ? null : keryx.entities.ServiceMessage.update(row.id, { gerar_status: REFUSED }))).catch(() => {});
         } catch (err) { c.say(err?.message || "Não foi possível enviar."); } finally { setBusy(false); }
     };
     const connect = onSettings && <Btn kind="outline" onClick={() => onSettings("conexoes")}>Ligar ao GERAR…</Btn>;
@@ -83,7 +78,7 @@ export default function ChatTab({ c, data, messages, onPrepare, onWrite, novos =
                             return (
                                 <div key={r.id} className={`ped-msg ${op ? "is-op" : ""}`}>
                                     <span className="ped-row">
-                                        <span className="ped-h">{chatHead(r)}{view.mixed && isGerar(r) && <span className="ped-badge is-kind" title="Veio do GERAR">GERAR</span>}</span>
+                                        <span className="ped-h">{chatHead(r)}</span>
                                         <span className="ped-x"><TrashBtn r={r} onRemove={tools.remove} /></span>
                                     </span>
                                     {r.text && !(r.link && r.text === "Vídeo do YouTube") && <span className="ped-t">{r.text}</span>}
@@ -95,8 +90,8 @@ export default function ChatTab({ c, data, messages, onPrepare, onWrite, novos =
                     </div>
                 )}
             {view.line && <p className={`ped-dest-off ${view.line.tone === "quiet" ? "is-quiet" : ""}`} role="status">{view.line.words}</p>}
-            {/* Not connected and no phone to answer: nowhere to write. */}
-            {view.link === "off" && !view.phones ? rows.length > 0 && <span className="ped-dest-foot">{connect}</span> : (
+            {/* Not connected: nowhere to write. */}
+            {view.link === "off" ? rows.length > 0 && <span className="ped-dest-foot">{connect}</span> : (
                 <form className="ped-compose" onSubmit={(e) => { e.preventDefault(); field.current?.focus(); send(); }}>
                     <input ref={field} className="kx-input" value={text} onChange={(e) => setText(e.target.value)} maxLength={PEDIDO_MAX.chat} disabled={!view.canWrite} placeholder="Escreva uma mensagem…" aria-label="Mensagem para a equipe" spellCheck
                         onKeyDown={onKey} />

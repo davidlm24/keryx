@@ -1,6 +1,6 @@
 // The title YouTube gives a link (its oEmbed check in the main process,
-// electron/youtube.cjs `check`), for a pedido that is only a link — the
-// phone's (remoteRunner's youtubeName) and the console's Novo pedido.
+// electron/youtube.cjs `check`), for a pedido that is only a link: the
+// console's Novo pedido.
 // "" when the check says it is blocked or gone, the bridge is missing, or
 // it takes longer than `ms`.
 export async function youtubeTitle(url, ms = 2000) {

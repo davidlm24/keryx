@@ -2,7 +2,7 @@ import React, { useRef } from "react";
 import Icon from "@/components/console/Icon";
 import { useLiveNow } from "@/hooks/useLiveState";
 import { HOLD_MS } from "@/lib/console/remoteClient";
-import { arrowLabels, canRun, dockModes, endState, isV1, nowBarInfo, onAirNow, playerInfo, UNDO_MS, volumeStep } from "@/lib/network/remoteView";
+import { arrowLabels, canRun, dockModes, endState, nowBarInfo, onAirNow, playerInfo, UNDO_MS, volumeStep } from "@/lib/network/remoteView";
 import { Cmd, HoldButton } from "./parts";
 
 // The controls at the bottom, always on screen while something is on air,
@@ -19,7 +19,7 @@ import { Cmd, HoldButton } from "./parts";
 // first row gives way to it (remote.css). Tela preta, Logo and Limpar are the
 // header's Telas. After this phone's Encerrar tudo the dock stays for its
 // Desfazer.
-export default function ControlDock({ live, state, caps, c, mode, setMode, ended, onUndo, onShort, onPresent }) {
+export default function ControlDock({ live, caps, c, mode, setMode, ended, onUndo, onShort, onPresent }) {
     const now = useLiveNow(1000, Boolean(live?.video || live?.media || live?.audio));
     // The Desfazer after Encerrar keeps the dock until its 8 s are up.
     useLiveNow(1000, Boolean(ended));
@@ -36,7 +36,6 @@ export default function ControlDock({ live, state, caps, c, mode, setMode, ended
     return (
         <section className="rm-dock" aria-label="Controles do que está no ar">
             <div className="rm-dk1">
-                {asPlayer && !caps.has("player") && <PlayToggle p={p} state={state} caps={caps} c={c} />}
                 {asPlayer
                     ? (
                         <div className="rm-dk-mid is-static" aria-label={`${p.title}, ${p.at}${p.length ? ` de ${p.length}` : ""}`}>
@@ -64,63 +63,43 @@ export default function ControlDock({ live, state, caps, c, mode, setMode, ended
                     <Cmd c={c} action="next" className="rm-dk-arr" label={n?.reveal || "Próximo slide"}>{n?.reveal || label.next}<Icon name="chevron-right" size={24} /></Cmd>
                 </div>
             )}
-            {asPlayer && caps.has("player") && <PlayerPad p={p} state={state} caps={caps} c={c} />}
+            {asPlayer && caps.has("player") && <PlayerPad p={p} c={c} />}
         </section>
     );
 }
 
-// ⏯ on the dock's row: the player's toggle (a version 1 console: `play`).
-function PlayToggle({ p, state, caps, c }) {
-    const full = caps.has("player");
-    if (!full && !isV1(state)) return null;
-    return full
-        ? <Cmd c={c} k="p-toggle" action="player" args={{ do: "toggle", layer: p.layer }} className="rm-dk-play" label={p.paused ? "Tocar" : "Pausar"}><Icon name={p.paused ? "play" : "pause"} size={24} /></Cmd>
-        : <Cmd c={c} action="play" className="rm-dk-play" label={p.paused ? "Tocar" : "Pausar"}><Icon name={p.paused ? "play" : "pause"} size={24} /></Cmd>;
-}
-
 // The player's rows in the dock (N5): ⏮ ↺10 ⏯ 10↻ ⏭, then the eye, the
-// volume in steps of 10 % and mute. A version 1 console only has tocar/pausar
-// (on row 1).
-function PlayerPad({ p, state, caps, c }) {
+// volume in steps of 10 % and mute.
+function PlayerPad({ p, c }) {
     const lastVolume = useRef(100);
-    const full = caps.has("player");
-    if (!full && !isV1(state)) return null;
     if (p.volume > 0) lastVolume.current = p.volume;
     const layer = p.layer;
     const muted = p.volume === 0;
     const vol = (v) => ({ do: "volume", layer, volume: v });
     return (
         <div className="rm-pad is-dock" role="group" aria-label={`Player: ${p.title}`}>
-            {full ? (
-                <>
-                    <div className="rm-ctl">
-                        <Cmd c={c} k="p-prev" action="player" args={{ do: "prev", layer }} label="Anterior" disabled={!p.list}><Icon name="skip-back" size={20} /><small>Anterior</small></Cmd>
-                        <Cmd c={c} k="p-back" action="player" args={{ do: "back", layer }} label="Voltar 10 segundos"><Icon name="undo" size={18} />10 s</Cmd>
-                        <Cmd c={c} k="p-toggle" action="player" args={{ do: "toggle", layer }} className="is-play" label={p.paused ? "Tocar" : "Pausar"}><Icon name={p.paused ? "play" : "pause"} size={22} /><small>{p.paused ? "Tocar" : "Pausar"}</small></Cmd>
-                        <Cmd c={c} k="p-fwd" action="player" args={{ do: "forward", layer }} label="Avançar 10 segundos"><Icon name="redo" size={18} />10 s</Cmd>
-                        <Cmd c={c} k="p-next" action="player" args={{ do: "next", layer }} label="Próximo" disabled={!p.list}><Icon name="skip-fwd" size={20} /><small>Próximo</small></Cmd>
-                    </div>
-                    <div className="rm-vol2">
-                        {p.swap
-                            ? (
-                                <Cmd c={c} k="p-swap" action="player" args={{ do: "swap", layer }} className={p.swap.sound ? "is-sound" : ""} disabled={p.swap.disabled || (p.swap.sound && (c.flags.locked || c.flags.stale))} label={p.swap.title} title={p.swap.title} pressed={p.swap.sound}>
-                                    <Icon name={p.swap.sound ? "eye-off" : "eye"} size={20} />
-                                </Cmd>
-                            )
-                            : <span />}
-                        <span className="rm-vol-n" aria-live="polite">{muted ? "mudo" : `${p.volume}%`}</span>
-                        <Cmd c={c} k="p-vol" action="player" args={vol(volumeStep(p.volume, -10))} label="Volume menos 10" disabled={muted}><Icon name="minus" size={18} /></Cmd>
-                        <Cmd c={c} k="p-vol" action="player" args={vol(volumeStep(muted ? 0 : p.volume, 10))} label="Volume mais 10"><Icon name="plus" size={18} /></Cmd>
-                        <Cmd c={c} k="p-mute" action="player" args={vol(muted ? lastVolume.current : 0)} className={muted ? "is-on" : ""} label={muted ? "Tirar o mudo" : "Mudo"} pressed={muted}>
-                            <Icon name={muted ? "volume-off" : "volume"} size={20} />
+            <div className="rm-ctl">
+                <Cmd c={c} k="p-prev" action="player" args={{ do: "prev", layer }} label="Anterior" disabled={!p.list}><Icon name="skip-back" size={20} /><small>Anterior</small></Cmd>
+                <Cmd c={c} k="p-back" action="player" args={{ do: "back", layer }} label="Voltar 10 segundos"><Icon name="undo" size={18} />10 s</Cmd>
+                <Cmd c={c} k="p-toggle" action="player" args={{ do: "toggle", layer }} className="is-play" label={p.paused ? "Tocar" : "Pausar"}><Icon name={p.paused ? "play" : "pause"} size={22} /><small>{p.paused ? "Tocar" : "Pausar"}</small></Cmd>
+                <Cmd c={c} k="p-fwd" action="player" args={{ do: "forward", layer }} label="Avançar 10 segundos"><Icon name="redo" size={18} />10 s</Cmd>
+                <Cmd c={c} k="p-next" action="player" args={{ do: "next", layer }} label="Próximo" disabled={!p.list}><Icon name="skip-fwd" size={20} /><small>Próximo</small></Cmd>
+            </div>
+            <div className="rm-vol2">
+                {p.swap
+                    ? (
+                        <Cmd c={c} k="p-swap" action="player" args={{ do: "swap", layer }} className={p.swap.sound ? "is-sound" : ""} disabled={p.swap.disabled || (p.swap.sound && (c.flags.locked || c.flags.stale))} label={p.swap.title} title={p.swap.title} pressed={p.swap.sound}>
+                            <Icon name={p.swap.sound ? "eye-off" : "eye"} size={20} />
                         </Cmd>
-                    </div>
-                </>
-            ) : (
-                <div className="rm-ctl is-one">
-                    <Cmd c={c} action="play" className="is-play" label={p.paused ? "Tocar" : "Pausar"}><Icon name={p.paused ? "play" : "pause"} size={24} />{p.paused ? "Tocar" : "Pausar"}</Cmd>
-                </div>
-            )}
+                    )
+                    : <span />}
+                <span className="rm-vol-n" aria-live="polite">{muted ? "mudo" : `${p.volume}%`}</span>
+                <Cmd c={c} k="p-vol" action="player" args={vol(volumeStep(p.volume, -10))} label="Volume menos 10" disabled={muted}><Icon name="minus" size={18} /></Cmd>
+                <Cmd c={c} k="p-vol" action="player" args={vol(volumeStep(muted ? 0 : p.volume, 10))} label="Volume mais 10"><Icon name="plus" size={18} /></Cmd>
+                <Cmd c={c} k="p-mute" action="player" args={vol(muted ? lastVolume.current : 0)} className={muted ? "is-on" : ""} label={muted ? "Tirar o mudo" : "Mudo"} pressed={muted}>
+                    <Icon name={muted ? "volume-off" : "volume"} size={20} />
+                </Cmd>
+            </div>
         </div>
     );
 }

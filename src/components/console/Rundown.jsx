@@ -7,7 +7,7 @@ import { Row, Btn, IconBtn, Empty, SelBar, RowMark, SingerTag, TakeTag } from ".
 import { itemTakes, takeLabel, takeChoice } from "@/lib/console/mediaTakes";
 import { singerOf, PEDIDO_MAX } from "@/lib/console/pedidos";
 
-// Who sings, at most the phone's pedido length (the contract's).
+// Who sings, at most as long as in a pedido (pedidoMax.js).
 const SINGER_MAX = PEDIDO_MAX.singer;
 import { useMultiSelect } from "./useMultiSelect";
 import { pickedOf, selectionCount } from "@/lib/console/multiSelect";
@@ -175,9 +175,8 @@ export default function Rundown({ service, items, loaded = true, airItemId, airN
         } catch (err) { onSay?.(err?.message || "Não foi possível tirar os itens."); }
     };
     // Quem canta (owner 2026-11-10): who sings an item is the item's own
-    // (ServiceItem.requested_by, the gold tag on the row; the Equipe's
-    // Setlist shows it too), set from its right click — one row, or every
-    // row marked at once; "Tirar quem canta" clears it. It replaced the
+    // (ServiceItem.requested_by, the tag on the row), set from its right
+    // click — one row, or every row marked at once; "Tirar quem canta" clears it. It replaced the
     // Ferramentas panel's Novo pedido: whoever is at the console already has the song.
     const writeSinger = async (rows, name) => {
         try {
@@ -192,7 +191,7 @@ export default function Rundown({ service, items, loaded = true, airItemId, airN
         const name = await askText({
             title: rows.length === 1 ? `Quem canta · ${rows[0].title || typeLabel(rows[0].type)}` : `Quem canta · ${rows.length} itens`,
             placeholder: "Nome de quem canta", ok: "Salvar", initial: now,
-            hint: "Aparece no item, no planejador e na Setlist da equipe.",
+            hint: "Aparece no item e no planejador.",
         });
         const clean = String(name || "").replace(/\s+/g, " ").trim().slice(0, SINGER_MAX);
         if (clean && clean !== now) writeSinger(rows, clean);

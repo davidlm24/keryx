@@ -30,7 +30,7 @@ export const GERAR_CLOSED = new Set(["cancelled", "declined"]);
 const clean = (v, max) => String(v ?? "").replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "").replace(/\s+/g, " ").trim().slice(0, max);
 
 // The culto of the GERAR, only to show (the request enters the culto the
-// console shows, as the phones' do).
+// console shows).
 export function gerarEvent(ev) {
     if (!ev || !ev.id) return null;
     return { id: String(ev.id), title: clean(ev.title, 180), date: clean(ev.date, 10) };

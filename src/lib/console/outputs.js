@@ -48,7 +48,7 @@ export function netState(client) {
 }
 export const localId = (key) => `${LOCAL}${key}`;
 
-// A phone on /Remote (the Controle or the Equipe) is a companion, never a
+// A phone on /Remote (the Controle or the Púlpito) is a companion, never a
 // screen: its browser drops the event stream whenever it goes to the
 // background, so it never counts in the health, the banner or "2 telas"
 // (the 31/10 service). KERYX no celular lists the phones (PhonesBlock).

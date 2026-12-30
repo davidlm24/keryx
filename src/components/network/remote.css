@@ -1,8 +1,8 @@
 /* ---- Controle remoto (/Remote): a phone in one hand (Rodada G6) ----
    The page is src/pages/RemoteView.jsx (+ src/components/network/remote/).
    The owner's picks (17/10; "mais simples" 2026-11-08, N1 = A): tabs at the
-   bottom for the Controle and the Equipe, in reach of the thumb; a left rail
-   and two columns in landscape and on a tablet; targets of at least 44 px,
+   bottom, in reach of the thumb; a left rail and two columns in landscape
+   and on a tablet; targets of at least 44 px,
    48 where the thumb works (Anterior / Próximo 96), text of at least 12 px;
    the risky things held down. Sized in
    px for a phone, the four safe areas kept, the scroll never pulling the
@@ -61,7 +61,6 @@
 .rm-b.is-go:active:not(:disabled) { background: var(--brand-pressed); }
 .rm-b.is-on { background: color-mix(in srgb, var(--warn) 24%, var(--bg-2)); border-color: var(--warn); color: var(--warn-fg); }
 .rm-b.is-sound { background: color-mix(in srgb, var(--danger) 26%, var(--bg-2)); border-color: var(--danger); color: var(--danger-fg); }
-.rm-b.is-wide { width: 100%; }
 .rm-b.is-two { flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; text-align: left; padding: 6px 12px; }
 .rm-b.is-two small { font-size: 12px; font-weight: 500; opacity: .8; }
 .rm-b.is-two b { max-width: 100%; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -188,7 +187,6 @@
 .rm-dk-prog .rm-bar { flex: 1 1 auto; height: 4px; }
 .rm-dk-swap { font-family: inherit; flex: none; display: inline-flex; align-items: center; gap: 2px; height: 44px; padding: 0 8px 0 14px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--bg-2); color: var(--fg-2); font-size: 12px; font-weight: 600; touch-action: manipulation; }
 .rm-dk-swap:active { background: var(--bg-3); }
-.rm-b.rm-dk-play { flex: none; width: 52px; min-height: 52px; padding: 0; background: var(--fg-1); border-color: var(--fg-1); color: var(--bg-0); }
 .rm-b.rm-dk-eye { flex: none; width: 48px; min-height: 52px; padding: 0; }
 .rm-b.rm-act.rm-dk-end { flex: none; min-width: 72px; min-height: 52px; }
 .rm-dk2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
@@ -215,7 +213,6 @@
 .rm-prog { display: flex; align-items: center; gap: 8px; font-family: var(--font-mono, ui-monospace, monospace); font-size: 12px; color: var(--fg-3); }
 .rm-prog .rm-bar { flex: 1 1 auto; }
 .rm-ctl { display: grid; grid-template-columns: 1fr 1fr 1.4fr 1fr 1fr; gap: 6px; }
-.rm-ctl.is-one { grid-template-columns: 1fr; }
 .rm-ctl > .rm-b { min-height: 56px; padding: 0; font-size: 13px; }
 .rm-ctl > .rm-b.is-play { background: var(--fg-1); border-color: var(--fg-1); color: var(--bg-0); }
 .rm-vol2 { display: grid; grid-template-columns: 52px 1fr 52px 52px 52px; gap: 6px; align-items: center; }
@@ -312,12 +309,11 @@ button.rm-vrow:active { background: var(--bg-2); }
 .rm-sheet .rm-item { background: var(--bg-1); }
 .rm-tlock { position: fixed; inset: 0; z-index: 30; background: #000c; touch-action: none; }
 
-/* What the last command said (a refusal, Encerrar, the hold hint). */
-.rm-toast { position: fixed; z-index: 25; left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right)); bottom: calc(68px + env(safe-area-inset-bottom)); display: flex; align-items: center; gap: 10px; padding: 6px 6px 6px 14px; min-height: 52px; border-radius: 12px; background: var(--bg-3); box-shadow: 0 0 0 1px var(--line-strong), 0 10px 28px #000a; color: var(--fg-1); font-size: 13.5px; line-height: 1.3; }
-/* The Controle's (2026-11-07): right above the dock, never over it; with
-   nothing on air, at the bottom of the screen. */
-.rm-toast.is-docked { position: absolute; z-index: 25; left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right)); bottom: calc(100% + 8px); top: auto; }
-.rm-dockwrap:not(:has(.rm-dock)) > .rm-toast.is-docked { bottom: calc(12px + env(safe-area-inset-bottom)); }
+/* What the last command said (a refusal, Encerrar, the hold hint): right above
+   the dock, never over it; with nothing on air, at the bottom of the screen
+   (2026-11-07). */
+.rm-toast { position: absolute; z-index: 25; left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right)); bottom: calc(100% + 8px); display: flex; align-items: center; gap: 10px; padding: 6px 6px 6px 14px; min-height: 52px; border-radius: 12px; background: var(--bg-3); box-shadow: 0 0 0 1px var(--line-strong), 0 10px 28px #000a; color: var(--fg-1); font-size: 13.5px; line-height: 1.3; }
+.rm-dockwrap:not(:has(.rm-dock)) > .rm-toast { bottom: calc(12px + env(safe-area-inset-bottom)); }
 .rm-toast.is-bad { color: var(--warn-fg); box-shadow: 0 0 0 1px color-mix(in srgb, var(--warn) 50%, transparent), 0 10px 28px #000a; }
 .rm-toast > span { flex: 1 1 auto; min-width: 0; }
 .rm-toast-act { font-family: inherit; flex: none; min-height: 44px; padding: 0 14px; border: 0; border-radius: 9px; background: var(--brand); color: var(--on-brand); font-weight: 600; }
@@ -351,119 +347,17 @@ button.rm-vrow:active { background: var(--bg-2); }
 /* Manter a tela ligada: the video that keeps it on (never seen). */
 .rm-awake { position: fixed; right: 0; bottom: 0; width: 2px; height: 2px; opacity: .01; pointer-events: none; }
 
-
-/* The Equipe (Rodada Q PR4; the owner's mockup): the same page signed in
-   with the Equipe's code. A thin strip on top with what is on air, only to
-   read; Pedidos (a chat with the operator), Músicas (the lyrics), Bíblia and
-   the Setlist to read. */
-.rm-strip { flex: none; display: flex; align-items: center; gap: 8px; min-height: 40px; padding: calc(4px + env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 4px max(16px, env(safe-area-inset-left)); background: var(--bg-1); border-bottom: 1px solid var(--line); font-size: 13px; }
-.rm-strip .rm-dot { width: 8px; height: 8px; box-shadow: none; }
-.rm-strip.is-amber .rm-dot { background: var(--warn-fg); }
-.rm-strip.is-grey .rm-dot { background: var(--fg-3); }
-.rm-strip b { flex: 1 1 auto; min-width: 0; color: var(--fg-1); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.rm-strip.is-grey b { color: var(--fg-3); }
-/* With Atualizar beside it (mark 34) the message takes a second line on a narrow phone, never "…". */
-.rm-strip:has(> button) b { white-space: normal; line-height: 1.2; }
-.rm-strip > span:not(.rm-dot) { flex: none; color: var(--fg-3); font-size: 12px; }
-/* The Equipe's way to the Controle (owner 2026-10-30, C = A): small, after "só leitura". */
-.rm-strip .rm-swap { position: relative; flex: none; border: 0; color: var(--fg-1); font: inherit; font-size: 12px; text-decoration: none; padding: 6px 10px; border-radius: 8px; background: var(--bg-3); }
-.rm-strip .rm-swap::before { content: ""; position: absolute; inset: -8px -4px; }
-.rm-swap-row { text-decoration: none; color: inherit; }
-.rm-env { flex: none; display: flex; align-items: center; gap: 8px; min-width: 0; padding: 8px max(16px, env(safe-area-inset-right)) 4px max(16px, env(safe-area-inset-left)); }
-.rm-env b { flex: none; color: var(--fg-1); font-size: 17px; }
-.rm-env-me { font-family: inherit; margin-left: auto; min-width: 0; min-height: 44px; padding: 0 4px; border: 0; background: none; color: var(--fg-3); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-
-/* Pedidos: the messages, newest at the bottom. */
-.rm-scroll.rm-chat { gap: 8px; }
-.rm-chat > :first-child { margin-top: auto; }
-.rm-msg { max-width: 82%; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
-.rm-msg.is-mine { align-self: flex-end; align-items: flex-end; }
-.rm-msg-h { padding: 0 4px; font-size: 12px; color: var(--fg-3); }
-.rm-msg-t { display: flex; flex-direction: column; gap: 6px; max-width: 100%; padding: 9px 12px; border-radius: 14px 14px 14px 4px; background: var(--bg-2); color: var(--fg-1); font-size: 14px; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; }
-.rm-msg.is-mine .rm-msg-t { border-radius: 14px 14px 4px 14px; background: var(--bg-3); }
-/* The operator's (S12/S14): on the left, a gold wash and ring, "Operador" in gold. */
-.rm-msg.is-op .rm-msg-t { background: color-mix(in srgb, var(--brand) 14%, var(--bg-2)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--brand) 45%, transparent); }
-.rm-msg.is-op .rm-msg-h { color: var(--brand); }
-.rm-badge { display: inline-flex; align-items: center; height: 20px; margin-left: 6px; padding: 0 8px; border-radius: 999px; background: color-mix(in srgb, var(--brand) 20%, transparent); color: var(--brand); font-size: 12px; letter-spacing: 0; }
-/* Pedidos | Chat (S12): a segmented switch, each side with its gold dot. */
+/* A sheet's segments (the Bíblia's Livro | Capítulo). */
 .rm-seg { flex: none; display: flex; gap: 2px; margin: 4px max(16px, env(safe-area-inset-right)) 8px max(16px, env(safe-area-inset-left)); padding: 3px; border-radius: 12px; background: var(--bg-1); }
 .rm-seg button { font-family: inherit; flex: 1 1 0; min-width: 0; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 0; border-radius: 9px; background: none; color: var(--fg-3); font-size: 14px; font-weight: 500; }
 .rm-seg button[aria-pressed="true"] { background: var(--bg-3); color: var(--fg-1); }
-/* The Escolher da biblioteca sheet's Letras · Vídeos · Áudios (S15 = A). */
 .rm-seg.is-sheet { margin: 0 0 4px; background: var(--bg-0); }
 .rm-seg.is-sheet button[aria-pressed="true"] { background: var(--bg-2); }
-.rm-new { flex: none; width: 8px; height: 8px; border-radius: 999px; background: var(--brand); }
-.rm-new.is-tab { position: absolute; top: 9px; left: calc(50% + 10px); }
 .rm-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-/* Who sings, on the Setlist to read (S13). */
-.rm-who { flex: 0 1 auto; min-width: 0; max-width: 40%; display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 999px; background: color-mix(in srgb, var(--brand) 20%, transparent); color: var(--brand); font-size: 12px; font-weight: 500; }
-.rm-who svg { flex: none; }
-.rm-who > span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.rm-ped .rm-msg-h { color: var(--brand); letter-spacing: .04em; }
-.rm-ped-w { font-size: 15px; line-height: 1.35; }
-.rm-ped-w b { font-weight: 600; }
-.rm-ped-w > svg { vertical-align: -3px; margin-right: 6px; color: var(--brand); }
-.rm-ped-n { font-size: 13px; color: var(--fg-2); }
-.rm-ped-s { font-size: 12px; color: var(--fg-3); }
-.rm-ped-s.is-done { color: var(--fg-2); }
-.rm-yt { display: flex; align-items: center; gap: 10px; min-width: 0; color: inherit; text-decoration: none; }
-.rm-yt img { flex: none; width: 96px; height: 54px; border-radius: 8px; object-fit: cover; background: var(--bg-3); }
-.rm-yt > span { min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
-.rm-yt small { font-size: 12px; color: var(--fg-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.rm-compose { gap: 8px; padding-bottom: 10px; }
-.rm-cbar { display: flex; align-items: center; gap: 8px; }
-.rm-pedir { font-family: inherit; flex: none; height: 46px; display: inline-flex; align-items: center; gap: 6px; padding: 0 14px; border: 0; border-radius: 23px; background: var(--brand); color: var(--on-brand); font-size: 14px; font-weight: 600; touch-action: manipulation; }
-.rm-pedir:active { background: var(--brand-pressed); }
-.rm-cbar .rm-cin { min-width: 0; }
-.rm-round { flex: none; width: 46px; height: 46px; display: grid; place-items: center; padding: 0; border: 1px solid var(--line-strong); border-radius: 50%; background: none; color: var(--fg-2); touch-action: manipulation; }
-.rm-round[aria-pressed="true"] { border-color: var(--brand); color: var(--fg-1); }
-.rm-round.is-go { border-color: var(--brand); background: var(--brand); color: var(--on-brand); }
-.rm-round:disabled { opacity: .38; }
-.rm-cin { flex: 1 1 auto; min-width: 0; height: 46px; padding: 0 16px; border: 1px solid var(--line); border-radius: 23px; background: var(--bg-1); color: var(--fg-1); font: inherit; font-size: 16px; outline: 0; }
-.rm-cin:focus { border-color: var(--rh); }
 
-/* The pedido sheet and the name: labelled fields. */
-.rm-f { display: flex; flex-direction: column; gap: 6px; }
-.rm-f > span, .rm-f > label { font-size: 13px; color: var(--fg-2); }
-.rm-in { height: 48px; padding: 0 14px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--bg-1); color: var(--fg-1); font: inherit; font-size: 16px; outline: 0; }
-.rm-in:focus { border-color: var(--rh); }
-.rm-in.is-bad { border-color: var(--warn); }
-.rm-lib { font-family: inherit; align-self: flex-start; display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 2px; border: 0; background: none; color: var(--brand); font-size: 13.5px; }
-.rm-picked { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 4px 0 14px; border-radius: 12px; background: color-mix(in srgb, var(--brand) 14%, var(--bg-1)); box-shadow: inset 0 0 0 1.5px var(--brand); color: var(--fg-1); font-size: 15px; }
-.rm-picked b { flex: 1 1 auto; min-width: 0; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.rm-picked small { flex: none; font-size: 12px; color: var(--fg-2); }
-.rm-picked-x { flex: none; width: 44px; height: 44px; display: grid; place-items: center; border: 0; border-radius: 10px; background: none; color: var(--fg-2); }
-.rm-err { margin: 0; font-size: 13px; color: var(--warn-fg); }
-
-/* A song's lyrics. */
-.rm-fix.rm-songtop { flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; padding-top: 8px; padding-bottom: 8px; }
 .rm-back { font-family: inherit; display: inline-flex; align-items: center; gap: 4px; min-height: 44px; padding: 0 14px 0 8px; border: 0; border-radius: 999px; background: var(--bg-1); color: var(--fg-2); font-size: 14px; }
-.rm-songtools { display: flex; gap: 6px; }
-.rm-songttl { display: flex; flex-direction: column; gap: 2px; padding: 0 4px; }
-.rm-songttl b { color: var(--fg-1); font-size: 17px; }
-.rm-songttl span { font-size: 13px; color: var(--fg-3); }
-.rm-lyrics { gap: 14px; }
-.rm-part { display: flex; flex-direction: column; gap: 3px; padding: 0 4px; }
-.rm-part h3 { margin: 0 0 2px; font-size: 12px; font-weight: 600; letter-spacing: .07em; text-transform: uppercase; color: var(--fg-3); }
-.rm-part p { margin: 0; display: flex; flex-direction: column; color: var(--fg-1); font-size: 16px; line-height: 1.45; }
-.rm-lyrics.is-big .rm-part p { font-size: 28px; line-height: 1.3; }
-.rm-ch { color: var(--brand); font-size: 12px; font-weight: 600; white-space: pre; }
-.rm-lyrics.is-big .rm-ch { font-size: 15px; }
-/* A musicians' note ("// suave", owner 2026-11-26): italic, a step down. */
-.rm-ln-note { font-style: italic; font-size: .85em; opacity: .75; }
-
-/* A video or an audio of the Mídia (Músicas, owner 2026-10-28, M6). */
-.rm-poster { flex: none; aspect-ratio: 16 / 9; display: grid; place-items: center; overflow: hidden; border-radius: 14px; border: 1px solid var(--line); background: var(--bg-2); color: var(--fg-3); }
-.rm-poster img { width: 100%; height: 100%; object-fit: cover; }
-.rm-note { margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--bg-1); color: var(--fg-3); font-size: 13px; line-height: 1.45; }
-
-/* The Setlist to read: an item that is not a song is not a button. */
-.rm-item.is-read { cursor: default; }
-.is-team .rm-item.is-air { border-color: color-mix(in srgb, var(--air) 45%, transparent); }
-.rm-foot.rm-hint { margin: 0; padding-top: 10px; padding-bottom: 12px; }
 .rm-v.is-read { -webkit-line-clamp: unset; display: block; }
-/* The answer under the strip, never over the composer. */
-.rm.is-team .rm-toast { top: calc(48px + env(safe-area-inset-top)); bottom: auto; }
+
 /* Landscape and a tablet: the tabs as a rail on the left, Apresentar's
    slides as many columns as fit (the mockup's frame at 812 × 375). */
 @container rm (min-width: 600px) {
@@ -474,8 +368,7 @@ button.rm-vrow:active { background: var(--bg-2); }
     .rm-main { padding-left: 12px; }
     .rm-sticky { margin-left: -12px; padding-left: 12px; }
     .rm-sheet { left: 50%; right: auto; width: min(560px, 100%); transform: translateX(-50%); }
-    .rm-toast { left: calc(88px + env(safe-area-inset-left)); bottom: calc(12px + env(safe-area-inset-bottom)); max-width: 560px; }
-    .rm-toast.is-docked { left: 12px; right: auto; width: min(560px, calc(100% - 24px)); }
+    .rm-toast { left: 12px; right: auto; width: min(560px, calc(100% - 24px)); }
     .rm-main.is-split { padding: 0; }
     .rm-slides { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
     .rm-dock { border-radius: 0; }
@@ -493,7 +386,7 @@ button.rm-vrow:active { background: var(--bg-2); }
     .rm-dock { flex-direction: row; align-items: center; gap: 10px; padding-top: 6px; padding-bottom: calc(6px + env(safe-area-inset-bottom)); }
     .rm-dk1 { flex: 1 1 auto; min-width: 0; min-height: 48px; }
     .rm-dk2 { flex: none; width: min(320px, 40%); }
-    .rm-b.rm-dk-arr, .rm-b.rm-act.rm-dk-end, .rm-b.rm-dk-play, .rm-b.rm-dk-eye { min-height: 48px; }
+    .rm-b.rm-dk-arr, .rm-b.rm-act.rm-dk-end, .rm-b.rm-dk-eye { min-height: 48px; }
     .rm-b.rm-act { min-height: 48px; }
 }
 
@@ -540,7 +433,7 @@ button.rm-vrow:active { background: var(--bg-2); }
    reduces transparency, or a browser with no backdrop-filter or no
    color-mix (its ground), gets the solid ground. */
 @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) and (color: color-mix(in srgb, red, blue)) {
-    .rm-head, .rm-strip, .rm-tabs, .rm-dockwrap:has(.rm-dock), .rm-dockwrap:has(.rm-sendslot:not(:empty)), .rm-bbar.is-top {
+    .rm-head, .rm-tabs, .rm-dockwrap:has(.rm-dock), .rm-dockwrap:has(.rm-sendslot:not(:empty)), .rm-bbar.is-top {
         background: color-mix(in srgb, var(--bg-1) 62%, transparent);
         -webkit-backdrop-filter: blur(22px) saturate(160%);
         backdrop-filter: blur(22px) saturate(160%);
@@ -553,7 +446,7 @@ button.rm-vrow:active { background: var(--bg-2); }
     }
 }
 @media (prefers-reduced-transparency: reduce) {
-    .rm-head, .rm-strip, .rm-tabs, .rm-dockwrap:has(.rm-dock), .rm-dockwrap:has(.rm-sendslot:not(:empty)), .rm-bbar.is-top { background: var(--bg-1); -webkit-backdrop-filter: none; backdrop-filter: none; }
+    .rm-head, .rm-tabs, .rm-dockwrap:has(.rm-dock), .rm-dockwrap:has(.rm-sendslot:not(:empty)), .rm-bbar.is-top { background: var(--bg-1); -webkit-backdrop-filter: none; backdrop-filter: none; }
     .rm-sheet { background: var(--bg-2); -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
 /* Chrome before 111, Safari before 16.2: a color-mix is no colour there, so
@@ -571,7 +464,6 @@ button.rm-vrow:active { background: var(--bg-2); }
     .rm-sect > .rm-main:not(.is-split) { padding-bottom: calc(16px + var(--rm-tabs, 0px) + var(--rm-dock, 0px)); }
     .rm-sect > .rm-main.is-split > .rm-scroll:last-child { padding-bottom: calc(12px + var(--rm-tabs, 0px) + var(--rm-dock, 0px)); }
     .rm-sect > .rm-main.is-split > .rm-foot { margin-bottom: calc(var(--rm-tabs, 0px) + var(--rm-dock, 0px)); }
-    .rm.is-team .rm-sect > .rm-main.is-split > .rm-foot { margin-bottom: var(--rm-tabs, 0px); }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -584,12 +476,7 @@ button.rm-vrow:active { background: var(--bg-2); }
     .rm-tab[aria-selected="true"]::after, .rm-tg[aria-checked="true"]::before { background: Highlight; }
     .rm-item.is-sel, .rm-b.is-on, .rm-b[aria-pressed="true"], .rm-grid button.is-sel, .rm-grid button.is-range, .rm-chip[aria-pressed="true"] { outline: 2px solid Highlight; }
     .rm-dot { background: CanvasText; }
-    /* Pedidos | Chat: the side shown is chosen, a dot of news a system colour;
-       the operator's bubble, the badge and the singer's tag keep an edge. */
     .rm-seg button[aria-pressed="true"] { outline: 2px solid Highlight; outline-offset: -2px; }
-    .rm-new { background: LinkText; }
-    .rm-msg.is-op .rm-msg-t { outline: 2px solid Highlight; outline-offset: -2px; }
-    .rm-badge, .rm-who { outline: 1px solid CanvasText; outline-offset: -1px; }
     /* Apresentar, the dock and the Bíblia (owner 2026-10-28): on air fills
        with Highlight, the next a dotted ring, a marked verse a solid one;
        Encerrar armed keeps its edge, its fill is Highlight while held. */

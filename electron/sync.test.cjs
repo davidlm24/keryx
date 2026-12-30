@@ -862,7 +862,7 @@ function churchInABox(mediaDir) {
         }],
         // requested_by: who sings, when the item came from a pedido (Rodada Q, S13).
         ServiceItem: [{ serviceId: ids.service, order: 1, type: "SONG", title: "Grande é o Senhor", contentId: ids.song, end_action: "loop", requested_by: "Ana" }],
-        // The Equipe's chat and a song request (Rodada Q): only text, no file;
+        // The team's chat and a song request (Rodada Q): only text, no file;
         // the operator's answer and the pedido it noted carry side (S12/S14).
         ServiceMessage: [
             { serviceId: ids.service, kind: "chat", sender: "Marcos", text: "O baixo vai atrasar uns 5 minutos.", status: "open", sentAt: "2026-10-25T21:52:00.000Z" },

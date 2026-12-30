@@ -23,15 +23,8 @@ export const STATE_EVERY_MS = 20000;
 // The Desfazer after Encerrar tudo, as on the console.
 export const UNDO_MS = 8000;
 
-// The sections this console runs. A version 1 console sends no caps: it
-// runs only what the old page did (slides, Tela preta/Logo, the Setlist, a
-// verse; tocar/pausar is its `play`, see isV1).
-const V1_CAPS = ["live", "setlist", "bible"];
-export const isV1 = (state) => Boolean(state) && !Array.isArray(state.caps);
-export function capsOf(state) {
-    if (!state) return new Set();
-    return new Set(Array.isArray(state.caps) ? state.caps : V1_CAPS);
-}
+// The sections this console runs for this phone: what its answer says.
+export const capsOf = (state) => new Set(Array.isArray(state?.caps) ? state.caps : []);
 // An action the console runs (its cap there; `state` always).
 export const canRun = (caps, action) => {
     const cap = PROTOCOL.actions[action]?.cap;
@@ -505,12 +498,21 @@ export function bibleVersions(bible) {
     return [...first, ...ids.filter((id) => id !== bible?.version)].map((id) => ({ id, installed: installed.has(id) }));
 }
 
-// ---- The Equipe (Rodada Q PR4) ---------------------------------------------
+// ---- Which page this phone is ----------------------------------------------
 
 // Which environment the page is: the role the console's `state` answers
-// (the code that signed the phone in). Before the first answer the page
-// waits a moment for it (RemoteView), then draws the Controle.
-export const roleOf = (state) => (!state ? null : state.role === "team" || state.role === "pulpit" ? state.role : "control");
+// (the code that signed the phone in). An answer with a role this page does
+// not know, or none, is no page (null).
+const ROLES = ["control", "pulpit"];
+export const roleOf = (state) => (ROLES.includes(state?.role) ? state.role : null);
+// The page drawn: once the console answered, its answer alone. Before that,
+// the role kept on this phone (one this page does not know waits for the
+// answer); a phone that kept none draws the Controle after a moment
+// (`waited`).
+export function pageRole(state, { kept = null, waited = false } = {}) {
+    if (state || kept) return roleOf(state || { role: kept });
+    return waited ? "control" : null;
+}
 
 // O Púlpito (owner 2026-11-30, quadro 4 = C): what the preacher's phone shows
 // from the live state — the slide on air big, its place, the next, and the
@@ -550,12 +552,10 @@ export function pulpitView(live, { stale = false, unknown = false } = {}) {
     };
 }
 
-// The tabs of each environment: [key, label, icon, cap], a bar at the bottom
-// for both (owner 2026-11-08, "mais simples" N1 = A; replaced the ☰ of the
-// 07/11 vistoria). The Controle opens on the Biblioteca (owner 2026-10-28,
-// M1 = A: it never leaves it by itself); what is on air is "No ar" (the old
-// Apresentar). The Equipe has three (N8: Chat — its pedidos inside —,
-// Biblioteca, Setlist; no Bíblia, owner 2026-11-08) and never a projection.
+// The Controle's tabs: [key, label, icon, cap], a bar at the bottom (owner
+// 2026-11-08, "mais simples" N1 = A; replaced the ☰ of the 07/11 vistoria).
+// It opens on the Biblioteca (owner 2026-10-28, M1 = A: it never leaves it by
+// itself); what is on air is "No ar" (the old Apresentar).
 export const CONTROL_TABS = [
     ["library", "Biblioteca", "media", "library"],
     ["present", "No ar", "monitor", "live"],
@@ -563,233 +563,13 @@ export const CONTROL_TABS = [
     ["setlist", "Setlist", "list", "setlist"],
     ["more", "Mais", "more", null],
 ];
-export const TEAM_TABS = [
-    ["chat", "Chat", "chat", "requests"],
-    ["songs", "Biblioteca", "media", "library"],
-    ["setlist", "Setlist", "list", null],
-];
 // The tabs a phone shows: its role's, those whose cap the console runs
-// (all of them while no state came yet). role: the page drawn (the Equipe's
-// before its first answer, so it never shows the Controle's tabs).
-export function tabsFor(state, role = null) {
-    const tabs = (roleOf(state) || role) === "team" ? TEAM_TABS : CONTROL_TABS;
+// (all of them while no state came yet). role: the page drawn, which counts
+// only before the first answer. The Púlpito has none.
+export function tabsFor(state, role) {
+    const who = state ? roleOf(state) : role;
+    const tabs = who === "control" ? CONTROL_TABS : [];
     if (!state) return tabs;
     const caps = capsOf(state);
     return tabs.filter(([, , , cap]) => !cap || caps.has(cap));
 }
-
-// The Equipe's strip on top (no buttons, no Tirar): what is on air, its
-// place, and that this phone only reads; with no answer from the computer,
-// that, and Atualizar (owner 2026-12-22, mark 34 = A).
-//   -> { tone, text, pos, refresh? }
-export function teamStrip(live, { stale = false, unknown = false } = {}) {
-    if (stale) return { tone: "grey", text: "Sem sinal do computador", pos: "", refresh: true };
-    if (!live) return { tone: "grey", text: "Sem sinal do computador", pos: "só leitura" };
-    if (unknown) return { tone: "amber", text: messages.unknownOutcome, pos: "", refresh: true };
-    const h = airHeader(live);
-    const on = h.title !== "Nada no ar";
-    return { tone: h.tone, text: on ? `No ar · ${h.title}` : "Nada no ar", pos: [on ? h.pos : "", "só leitura"].filter(Boolean).join(" · ") };
-}
-
-// The sender's name, asked once and kept on the phone (≤ limits.requestFrom).
-export const NAME_KEY = "keryx.remote.name";
-const REQ = PROTOCOL.actions["request.send"].args;
-const CHAT = PROTOCOL.actions["chat.send"].args;
-const clip = (value, max) => String(value ?? "").replace(/\s+/g, " ").trim().slice(0, max);
-export const cleanName = (value) => clip(value, PROTOCOL.limits.requestFrom);
-
-// A YouTube link as typed ("youtu.be/abc…", "https://www.youtube.com/watch?v=…",
-// a Shorts link) -> its id, or null when it is not YouTube's. What goes is
-// the URL rebuilt from the id; the console rebuilds it again (and refuses
-// anything else, 400).
-const YT_ID = /^[\w-]{11}$/;
-export function youtubeId(value) {
-    const raw = String(value || "").trim();
-    if (!raw || raw.length > PROTOCOL.limits.link) return null;
-    let url;
-    try { url = new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`); } catch { return null; }
-    if (url.username || url.password) return null;
-    const host = url.hostname.toLowerCase().replace(/^(www|m|music)\./, "");
-    let id = null;
-    if (host === "youtu.be") id = url.pathname.slice(1).split("/")[0];
-    else if (host === "youtube.com") id = url.searchParams.get("v") || (url.pathname.match(/^\/(?:shorts|embed|live)\/([\w-]+)/) || [])[1];
-    return id && YT_ID.test(id) ? id : null;
-}
-export const youtubeUrl = (value) => {
-    const id = youtubeId(value);
-    return id ? `https://www.youtube.com/watch?v=${id}` : null;
-};
-// The cover of a YouTube link (the console's Pedidos shows YouTube's too).
-export const youtubeCover = (link) => {
-    const id = youtubeId(link);
-    return id ? `https://i.ytimg.com/vi/${id}/mqdefault.jpg` : null;
-};
-
-// The pedido sheet's fields -> request.send's args, checked against the
-// contract's limits. mediaId (S15): a video or an audio picked in the
-// sheet's Vídeos or Áudios; never beside a songId. -> { args } | { error, message }
-export function pedidoArgs({ from, singer, song, songId, mediaId, note, link } = {}) {
-    const name = cleanName(from);
-    if (!name) return { error: "from", message: "Escreva o seu nome." };
-    const title = clip(song, REQ.song.max);
-    // A YouTube link alone is a pedido too: the console names it from YouTube.
-    if (!title && !String(link || "").trim()) return { error: "song", message: "Escreva o louvor, escolha da biblioteca ou cole um link do YouTube." };
-    const args = { from: name };
-    if (title) args.song = title;
-    const who = clip(singer, REQ.singer.max);
-    if (who) args.singer = who;
-    if (songId && new RegExp(PROTOCOL.idPattern).test(songId)) args.songId = songId;
-    else if (mediaId && new RegExp(PROTOCOL.idPattern).test(mediaId)) args.mediaId = mediaId;
-    const obs = String(note ?? "").trim().slice(0, REQ.note.max);
-    if (obs) args.note = obs;
-    if (String(link || "").trim()) {
-        const url = youtubeUrl(link);
-        if (!url) return { error: "link", message: messages.notYouTube };
-        args.link = url;
-    }
-    return { args };
-}
-// The composer -> chat.send's args. A link alone goes with a text of its
-// own (the contract asks for one).
-export function chatArgs({ from, text, link } = {}) {
-    const name = cleanName(from);
-    if (!name) return { error: "from", message: "Escreva o seu nome." };
-    const args = { from: name, text: String(text ?? "").trim().slice(0, CHAT.text.max) };
-    if (String(link || "").trim()) {
-        const url = youtubeUrl(link);
-        if (!url) return { error: "link", message: messages.notYouTube };
-        args.link = url;
-        if (!args.text) args.text = "Vídeo do YouTube";
-    }
-    if (!args.text) return { error: "text", message: "Escreva a mensagem." };
-    return { args };
-}
-// The fields' maxLength, from the contract.
-export const PEDIDO_LIMITS = { from: PROTOCOL.limits.requestFrom, singer: REQ.singer.max, song: REQ.song.max, note: REQ.note.max, link: PROTOCOL.limits.link, text: CHAT.text.max };
-
-// The Equipe asks `requests` for each kind (its Pedidos and its Chat, S12)
-// every 15 s, every 5 s for the chat while the Chat is open (the operator
-// answers there), and right after a send; the newest page only.
-// The other side of the phone (owner 2026-10-30, C = A): the sign-in page
-// on that side (electron/lan.cjs codePage, ?role=), which asks for that
-// side's own code — the Equipe never becomes the Controle without it.
-export const SWAP_TO = { control: "/lan/remote-code?role=control", team: "/lan/remote-code?role=team" };
-
-export const REQUESTS_EVERY_MS = 15000;
-export const REQUESTS_CHAT_MS = 5000;
-export const requestsEvery = (kind, chatOpen) => (kind === "chat" && chatOpen ? REQUESTS_CHAT_MS : REQUESTS_EVERY_MS);
-const hhmm = (iso) => {
-    const d = new Date(iso);
-    return Number.isNaN(d.getTime()) ? "" : `${two(d.getHours())}:${two(d.getMinutes())}`;
-};
-// The culto's messages as the phone lists them, oldest first: this phone's
-// own (by its name) on the right as "Você"; the operator's (side
-// "operator", S12/S14: a reply in the console's Chat, a pedido it noted) as
-// "Operador" and "Anotado pelo operador"; a pedido says whether the operator
-// saw to it. Everything is drawn as plain text (it came from phones).
-const isMine = (r, mine) => Boolean(mine) && r.side !== "operator" && cleanName(r.from).toLowerCase() === mine;
-// The Escolher da biblioteca sheet's tabs (S15 = A): Letras · Vídeos ·
-// Áudios, each a chip of the Mídia's list (its library args and glyph).
-export const PICK_CHIPS = ["songs", "video", "audio"].map((key) => ({ ...chipOf(key), label: { songs: "Letras", video: "Vídeos", audio: "Áudios" }[key] }));
-// A pedido's glyph: the kind of its video or audio (requests' media), else a song.
-const PEDIDO_GLYPH = { video: "film", youtube: "youtube", audio: "volume" };
-export const pedidoGlyph = (r) => PEDIDO_GLYPH[r?.media] || "music";
-
-export function messageRows(rows = [], me = "") {
-    const mine = cleanName(me).toLowerCase();
-    return rows.map((r) => {
-        const own = isMine(r, mine);
-        const op = r.side === "operator";
-        const at = hhmm(r.at);
-        const done = r.status === "done";
-        const who = op ? "Operador" : own ? "Você" : r.from || "Equipe";
-        return {
-            id: r.id,
-            kind: r.kind === "pedido" ? "pedido" : "chat",
-            mine: own,
-            operator: op,
-            head: [who, at].filter(Boolean).join(" · "),
-            // A pedido card's line on top.
-            by: op ? "Anotado pelo operador" : own ? "Você pediu" : `Pedido de ${r.from || "Equipe"}`,
-            at,
-            text: String(r.text || ""),
-            singer: String(r.singer || ""),
-            song: String(r.song || ""),
-            icon: pedidoGlyph(r),
-            link: r.link || null,
-            cover: r.link ? youtubeCover(r.link) : null,
-            done,
-            status: done ? "✓ Atendido" : op ? "" : own ? "Enviado · aguardando o operador" : "Aguardando o operador",
-        };
-    });
-}
-
-// What this phone has not seen yet (the Chat tab's gold dot, N8; both kinds:
-// the pedidos and the messages): a row it did not send, newer than the last one it
-// saw there (`seen`, an ISO time kept per kind in SEEN_KEY).
-export const SEEN_KEY = "keryx.remote.seen";
-// The Equipe's one conversation (owner 2026-11-08, N8): the pedidos and the
-// chat of the culto in one thread, oldest first — the two pages of
-// `requests` (each kind asked on its own, the contract unchanged) merged by
-// when each was sent, the id breaking a tie. `more`: the computer keeps
-// older ones than either page shows.
-export function threadRows(pages = {}) {
-    const rows = [...(pages.pedido?.rows || []), ...(pages.chat?.rows || [])];
-    rows.sort((a, b) => String(a.at || "").localeCompare(String(b.at || "")) || String(a.id || "").localeCompare(String(b.id || "")));
-    const more = ["pedido", "chat"].some((k) => pages[k] && pages[k].total > (pages[k].rows || []).length);
-    return { rows, more, ready: Boolean(pages.pedido || pages.chat) };
-}
-export function newestAt(rows = []) {
-    return rows.reduce((m, r) => (String(r.at || "") > m ? String(r.at || "") : m), "");
-}
-export function hasUnseen(rows = [], seen = "", me = "") {
-    const mine = cleanName(me).toLowerCase();
-    return rows.some((r) => !isMine(r, mine) && String(r.at || "") > String(seen || ""));
-}
-
-// The Equipe's Setlist to read: the item on air marked and the next
-// playable one after it. A song opens its lyrics.
-const isSection = (it) => Boolean(it.section) || String(it.type).toUpperCase() === "SECTION";
-export function teamSetlistRows(state) {
-    const items = state?.items || [];
-    const air = state?.airItemId || null;
-    const at = air ? items.findIndex((it) => it.id === air) : -1;
-    const next = at >= 0 ? items.slice(at + 1).find((it) => !isSection(it))?.id || null : null;
-    return items.map((it) => {
-        if (isSection(it)) return { id: it.id, section: true, title: it.title || "Seção" };
-        return {
-            id: it.id,
-            section: false,
-            title: it.title || "Sem título",
-            icon: typeIcon(it.type),
-            sub: typeLabel(it.type),
-            // A song opens its lyrics when the console says which song it is.
-            songId: String(it.type || "").toUpperCase() === "SONG" && it.songId ? it.songId : null,
-            // Who sings, when the item came from a pedido (S13).
-            singer: String(it.singer || "").trim(),
-            tag: it.id === air ? "air" : it.id === next ? "next" : null,
-        };
-    });
-}
-
-// A song's lyrics on the phone (songText): the chords cut out of each line
-// and shown above it (Cifra), or left out; a musicians' note ("// suave",
-// chords.js) apart, always shown (the Equipe is the musicians).
-// -> [{ name, lines: [{ chords, text, note }] }]
-const CHORD = /\[([^\]\n]{1,12})\]/g;
-const NOTE = /(^|[^:])\/\/(.*)$/;
-export function lyricParts(song, { chords = false } = {}) {
-    return (song?.parts || []).map((p) => ({
-        name: String(p.name || "").trim(),
-        lines: (p.lines || []).map((raw) => {
-            const m = NOTE.exec(String(raw));
-            const line = m ? String(raw).slice(0, m.index + m[1].length) : String(raw);
-            const found = [...line.matchAll(CHORD)].map((c) => c[1]);
-            const text = line.replace(CHORD, "").replace(/\s{2,}/g, " ").trim();
-            return { chords: chords ? found.join("  ") : "", text, note: m ? m[2].trim() : "" };
-        }).filter((l) => l.text || l.chords || l.note),
-    })).filter((p) => p.lines.length);
-}
-export const hasChords = (song) => (song?.parts || []).some((p) => (p.lines || []).some((l) => /\[[^\]\n]{1,12}\]/.test(l)));
-// "Pedras Vivas · Tom G"
-export const songSub = (song) => [song?.artist, song?.key ? `Tom ${song.key}` : ""].filter(Boolean).join(" · ");

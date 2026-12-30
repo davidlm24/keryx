@@ -71,7 +71,7 @@ test("what the operator wrote is never announced nor a dot", () => {
     const old = row("old", new Date(now - 3000).toISOString());
     assert.equal(isOperator(mine), true);
     assert.equal(isOperator(team), false);
-    assert.equal(isOperator(old), false, "a row of before (no side) is the Equipe's");
+    assert.equal(isOperator(old), false, "a row of before (no side) is the team's");
     assert.deepEqual(freshMessages([mine, team, old], new Set(), now).map((r) => r.id), ["team", "old"]);
     assert.equal(unreadCount([mine], ""), 0);
     assert.equal(unreadCount([mine, team], mine.sentAt), 1);
@@ -86,7 +86,13 @@ test("a bubble's head and a pedido card's", () => {
     assert.deepEqual(pedidoBy(row("p", at, { kind: "pedido", side: "operator" })), { lead: "Anotado por ", who: "você", operator: true });
 });
 
-test("the operator's chat message: trimmed, at most the contract's length, nothing when empty", () => {
+// The fields' lengths are the console's own (pedidoMax.js), never the
+// phones' contract's.
+test("Novo pedido and the Chat have their own limits", () => {
+    assert.deepEqual(PEDIDO_MAX, { singer: 60, song: 80, note: 200, link: 200, chat: 280 });
+});
+
+test("the operator's chat message: trimmed, at most its own length, nothing when empty", () => {
     const at = "2026-10-23T19:02:00.000Z";
     assert.deepEqual(operatorChat("  Já mudei para Sol. ", at), { kind: "chat", side: "operator", sender: "Operador", text: "Já mudei para Sol.", status: "open", sentAt: at });
     assert.equal(operatorChat("   ", at), null);

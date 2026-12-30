@@ -31,6 +31,16 @@ test("an item that left the Setlist: the refusal reads the state again, so the s
     assert.match(read("pages/RemoteView.jsx"), /useCommands\(\{ setGate, refresh \}\)/);
 });
 
+test("a phone with no role draws no page: a refused state counts as an answer, and the Controle's page is drawn by name", () => {
+    const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
+    assert.match(read("components/network/remote/usePhone.js"), /if \(r\.code === "forbidden"\) return setState\(\{\}\);\s+if \(!r\.ok/);
+    const page = read("pages/RemoteView.jsx");
+    assert.match(page, /const role = pageRole\(state, \{ kept, waited \}\);/);
+    // Any other role stops here: the Controle's page is only what comes after.
+    const stop = page.indexOf('if (role !== "control") return');
+    assert.ok(stop > 0 && stop < page.indexOf("<ControlDock"), "the check comes before the Controle's page");
+});
+
 test("a list comes back to the item on air when its tab is opened, and as the air moves; never under a finger (DEZ-070)", () => {
     // Opened with something on air, or the air moved while it shows.
     assert.equal(scrollsToAir({ active: false, air: "a" }, { active: true, air: "a" }), true, "the tab opened again");

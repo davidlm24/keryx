@@ -49,7 +49,7 @@ test("Salvar does nothing, and says so, on a tab with no culto (DEZ-458)", () =>
 test("Salvar is quiet beside its words, and who serves is the Escala (owner 2026-12-22, mark 19 = A)", () => {
     assert.match(planner, /\{showsPlan && <span className="kx-meta pl-saves">Tudo é salvo ao mudar<\/span>\}<Btn small kind="outline"/);
     assert.match(planner, /<Panel title=\{<>Escala /);
-    assert.doesNotMatch(planner, /da equipe|a equipe|>Equipe/, "the Equipe is the phones' (Rodada Q)");
+    assert.doesNotMatch(planner, /da equipe|a equipe|>Equipe/, "Escala is its one name");
 });
 
 test("Salvar never says \"Culto salvo.\" over the reason a field was just refused (DEZ-162)", () => {

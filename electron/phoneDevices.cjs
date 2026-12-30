@@ -32,7 +32,9 @@ const { createSeenClock } = require("./seenClock.cjs");
 
 // The Púlpito (owner 2026-11-30, quadro 4 = C) is a paired phone only: no
 // code of its own, under the Controle's door (lan.cjs roleOn).
-const ROLES = new Set(["control", "team", "pulpit"]);
+// The Equipe's phones ("team") left on 2026-12-30: rows and invites of that
+// role are ignored as they are read, whatever settings.json still says.
+const ROLES = new Set(["control", "pulpit"]);
 const TICKET_MS = 5 * 60 * 1000;
 const INVITE_MS = 24 * 60 * 60 * 1000;
 const MAX_INVITES = 20;
@@ -83,9 +85,12 @@ function normalizeDevices(list, now = Date.now(), alive = new Set()) {
 function createDevices({ load, save, loadInvites = null, saveInvites = null, now = () => Date.now(), floor = 0, log = () => {} } = {}) {
     const clock = createSeenClock({ now, floor });
     const memInvites = { rows: [] };
-    const invites = () => (loadInvites ? loadInvites() : memInvites.rows)
-        .filter((v) => v && typeof v.hash === "string" && ROLES.has(v.role) && Number(v.expires) > now());
-    const keepInvites = (rows) => { if (saveInvites) saveInvites(rows); else memInvites.rows = rows; };
+    const kept = () => (loadInvites ? loadInvites() : memInvites.rows)
+        .filter((v) => v && typeof v.hash === "string" && Number(v.expires) > now());
+    const invites = () => kept().filter((v) => ROLES.has(v.role));
+    // The Equipe's stay until their 24 h end, to be recognised (wasTeam).
+    const teamInvites = () => kept().filter((v) => v.role === "team");
+    const keepInvites = (known) => { const rows = [...teamInvites(), ...known]; if (saveInvites) saveInvites(rows); else memInvites.rows = rows; };
     // The invite a link names, if it is still good.
     const inviteOf = (ticket) => { const h = hashOf(String(ticket || "")); return invites().find((v) => sameHex(v.hash, h)) || null; };
     const tickets = new Map(); // ticket -> { role, expires, deviceId }
@@ -142,6 +147,9 @@ function createDevices({ load, save, loadInvites = null, saveInvites = null, now
             const v = inviteOf(ticket);
             return v ? { role: v.role, invite: true } : null;
         },
+        // An invite of the Equipe, still in its 24 h: it opens nothing, and the
+        // phone that has it is told apart from one with a wrong link.
+        wasTeam(ticket) { const h = hashOf(String(ticket || "")); return teamInvites().some((v) => sameHex(v.hash, h)); },
         // Conectar: the ticket is spent, the phone gets its key.
         redeem(ticket, { name = "", agent = "" } = {}) {
             const key = String(ticket || "");

@@ -54,8 +54,9 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   marks of that day are the December audit's mockup, numbered 2 to 37);
   "Estrofe", never "Verso", for a stanza (the editor's chip and every importer;
   a saved [Verso n] stays as it is; owner 2026-12-22, mark 29 = A); "Escala" is
-  who serves in a culto (mark 19), "Equipe" the phones' side ("Equipe de louvor"
-  stays Configurações › Culto's list). Heading hierarchy: the page title is the Panel's header; a
+  who serves in a culto (mark 19; "Equipe de louvor"
+  stays Configurações › Culto's list), and "a equipe" the team that asks and
+  writes from the GERAR (no phone of KERYX is called Equipe since 2026-12-30). Heading hierarchy: the page title is the Panel's header; a
   listhead is a smaller sub-title (its "· hint" never in caps, console.css)
   that NEVER repeats the page title, only where a section has 2+ groups;
   hints must not restate the row's own options.
@@ -1889,7 +1890,7 @@ the warnings stay). **Menus
   leaving the field; never in the PDF, never on a screen; with no service
   the first one makes the shared Setlist), **Avisos**, **Timers** (`QuickTools.jsx`; these three the
   defaults), **Pedidos** and **Chat** (off at first: the
-  Equipe's song requests and the chat with it, below), **Relógio**
+  team's song requests and the chat with it, below), **Relógio**
   (id `ferramentas`: Relógio, Cronômetro, Timer) and **Esteve no ar** (the "Voltar ao
   anterior" history); the Biblioteca's header "+" stays "add content".
   **Avisos live in the Ferramentas panel** (owner 2026-11-09, mockup "Avisos · um
@@ -2316,7 +2317,7 @@ the warnings stay). **Menus
   network screen; made again if its page dies, 5 times a minute, then once a
   minute with a bell note ("O som do KERYX parou") and the top bar's "O som parou ·
   Reiniciar o som" (owner 2026-12-22, mark 34 = A, as Tentar de novo on a GERAR
-  pedido's file and Atualizar on the Púlpito's and the Equipe's pages) until it
+  pedido's file and Atualizar on the Púlpito's page) until it
   stays up;
   stopped on will-quit and kept out of the close guard's windows) runs
   `src/pages/SoundEngine.jsx`, which plays what `soundPlan`
@@ -2833,7 +2834,7 @@ the warnings stay). **Menus
   countdown and then "+0:12" in red (`stageCue` in shared/live-state.mjs,
   tested), pulsing its first 3 s. Sent from Ferramentas › Avisos › Para o palco,
   Ferramentas › Mensagem ao palco… and the phone's Mais › Palco (remote
-  actions `stageCue`/`stageClear`, cap `stage`, T; never the Equipe). It
+  actions `stageCue`/`stageClear`, cap `stage`, T; never the Púlpito). It
   rides the live state the network screens read, so a Palco TV on the
   network shows it too. **The Palco's "Aguardando projeção"** shows only
   with the screen empty (`when: "blank"`, "Com a tela vazia"; `idle` is now
@@ -2850,8 +2851,8 @@ the warnings stay). **Menus
   it — neither for the Transmissão in OBS (`electron/oldBrowser.cjs`; owner
   2026-12-22, mark 12 = A). They load their pages
   from the built `dist/`, never from Vite, even under `desktop:dev`: a
-  phone showing an old /Remote means a stale `dist/` (the 23/10 Equipe
-  test), not a bug. `desktop:dev` now rebuilds it when a file under `src/`
+  phone showing an old /Remote means a stale `dist/` (the 23/10 test),
+  not a bug. `desktop:dev` now rebuilds it when a file under `src/`
   or `shared/` is newer than `dist/index.html` (`scripts/dist-stale.cjs`,
   tested; `KERYX_SKIP_BUILD=1` only warns); a hand-run `vite` or a
   Vite-only preview does not, so `npm run build` first.
@@ -2880,52 +2881,42 @@ the warnings stay). **Menus
   unknown, never retried). The live state reaches the phone over SSE,
   what only the console knows through `state` (built per request; the v1
   names stay, the smoke reads `items` and `serviceId`) and `library`.
-  Additive only: never rename or retype a field; a changed `app` reloads
+  Additive only: never rename or retype a field (one dated exception, the
+  Equipe's actions, in the file's `notes.versioning`); a changed `app` reloads
   the page; an unknown action is 400 and the phone says "Atualize o
   KERYX no computador". A new action is an entry in the JSON first.
-  **The Equipe** (Rodada Q, PR1; S6 = A, S8 = A): a third code beside the
-  screens' PIN and the controle remoto's (`network.team` in the electron
-  settings, the same shape as `network.remote`, off by default, never equal
-  to the remote's). Both codes sign in on the same page and the code decides
-  the role (its own cookie `keryx_team`; signing in with one clears the
-  other's). **KERYX no celular** (owner 2026-10-27, marks: that name, "A ·
-  uma tela", main switch + one per code): **Configurações › Conexões** has
-  ONE group for both (`PhonesBlock.jsx`, `rede.celular`; `phonesSummary`;
+  **The Equipe is gone** (the worship team's phones, Rodada Q; owner
+  2026-12-30: its pedidos and chat live in the GERAR). Its code, door, role
+  "team", page and actions (`chat.send`, `request.send`, `requests`,
+  `songText`) left; don't bring a second kind of code back. The TeamPane, the
+  TeamBalloon and `team.*` in the console are the OPERATOR's Pedidos e chat,
+  not the Equipe: they stay. What it left in settings.json (`network.team`,
+  devices and invites of role team) is ignored as it is read, and its phones
+  (`keryx_team`, `keryx_side=team`, `?role=team`, an invite of hers) are only
+  recognised, to be sent to the sign-in address (`formerTeam` in lan.cjs,
+  `wasTeam` in phoneDevices.cjs; docs/invariants.md); a known Controle or
+  Púlpito never is, its door closed or not.
+  **KERYX no celular** (owner 2026-10-27, marks: that name, "A ·
+  uma tela", a main switch): **Configurações › Conexões** has
+  its group (`PhonesBlock.jsx`, `rede.celular`; `phonesSummary`;
   owner 2026-12-08, mockup "Auditoria de layout 08/12", I4 = A: it was a
   group of Telas na rede, where nobody looking for "conectar o celular" went
   — Telas na rede is the screens alone now, and Ferramentas › Conexões ›
   KERYX no celular opens Conexões):
   the switch "Celulares" (`network.phones.enabled`, `setPhones`; never set =
-  on, so the doors decide as before; shown on only while a door is open; on
-  with none open opens both; off signs every phone out and keeps each
-  door's code, key and switch; opening a door turns it on), one address and
-  QR, then the Controle's and the Equipe's cards side by side, each with its
-  switch, code (Mostrar / Trocar) and Conectados. A door is open only under
+  on, so the door decides as before; shown on only while the Controle is
+  open; on opens it; off signs every phone out and keeps its
+  code, key and switch; opening the Controle turns it on), one address and
+  QR, then the Controle's card with its
+  switch, code (Mostrar / Trocar) and Conectados. The door is open only under
   the main switch (`doorOn` in lan.cjs). The phone's sign-in
-  (`codePage`, no script) shows Controle | Equipe — only the open doors,
-  nothing chosen at first unless `?role=` or the `keryx_side` cookie (the
-  side entered by last: a preference, never a permission) — then "Código do
-  controle" / "Código da equipe"; the form posts `role` and the server
-  checks the code against THAT side alone (the other's code there is a
-  wrong code and counts toward the same lockout); no `role` = either code,
-  as before. `team` runs only the actions marked `team: true` (with
-  `teamArgs`, the only values it may give, and `teamNeeds`, the args it
-  must also give: `library` only as the songs or, Rodada Q S15, the Mídia's
-  videos and audios — `tab: media` with `kind` video | audio, never without
-  a kind, never images, PDFs, avisos or the Escola) — `state` (the reduced `teamState`),
-  `library`, `bibleFind`, `songText`, `requests`, `chat.send`,
-  `request.send` — checked by `remoteCommand(body, role)` in lan.cjs (403
-  `forbidden`) and again by the runner (`remoteRoleAllows`); the Controle
-  never runs the `requests` cap and gets `plan` (`setlist.add`: a song,
+  (`codePage`, no script) is one form, "Código do controle" (the smoke posts
+  it with no `role`). A role (control, pulpit) goes by its name at every step
+  and one nobody knows runs nothing (`remoteCommand(body, role)` in lan.cjs, 403
+  `forbidden`, and again by the runner, `remoteRoleAllows`). `setlist.add`
+  (cap `plan`) takes a song,
   media or material through `addStageToSetlist(…, { silent })`, a passage
-  only with its verses through `addPassage`). The chat and song requests
-  are `ServiceMessage` rows of the culto (synced; `sender`, not `from`;
-  never the legacy ChatMessage; `side` team | operator — "" = team, rows of
-  before —, S12/S14), made quietly (the console's toast comes from the rows), a link only YouTube's rebuilt from its id
-  (`youtubeLink`), the same message within 30 s returning the row made, 3
-  in a row then one every 2 s per address (`gate.message`); an Equipe
-  phone's event stream hears ServiceMessage changes too. In the preview a
-  cookie `keryx_role=team` makes the /Remote tab the Equipe's.
+  only with its verses through `addPassage`.
   **The console's Pedidos and Chat tabs** (PR2; the owner's mockups, S6 = A,
   S8 = A, S12 = B, S14 = A; `PedidosTab.jsx`, `ChatTab.jsx`, pure rules in
   `src/lib/console/pedidos.js`, tested): the culto's rows
@@ -2934,19 +2925,23 @@ the warnings stay). **Menus
   both ways: the operator's bubbles on the right, neutral with a ring
   (owner 2026-11-30, quadro 5 = C: gold only for selecionado and "algo
   novo"; they were gold), the
-  Equipe's on the left, "who · hh:mm" over each (`chatHead`), the composer
+  team's on the left, "who · hh:mm" over each (`chatHead`), the composer
   fixed at the bottom (Enter sends). **What the operator writes goes through
   the store, never a network action**: Console.jsx's `writeMessage`
   (`ensureService`, then `ServiceMessage.create`) with the fields of
-  `operatorChat` (`side: "operator"`, sender "Operador"); the phones
-  read it with their next `requests`. A pedido is a
+  `operatorChat` (`side: "operator"`, sender "Operador"), then to the GERAR
+  (below). The rows are `ServiceMessage` (synced; `sender`, not `from`; never
+  the legacy ChatMessage; `side` team | operator — "" = team, rows of
+  before): the GERAR's, the operator's, and what the Equipe's phones wrote
+  until 2026-12-30 (history: their pedidos stay listed, their chat shows only
+  on a computer not connected to the GERAR, `inPlace` below). A pedido is a
   card "<singer> canta <song>" with its note, every text drawn as plain
-  text (it came from a phone). **Novo pedido is the (+) of the pane's
+  text (it came from outside). **Novo pedido is the (+) of the pane's
   header** (owner 2026-12-26; of 2026-11-10 it stays beside the eye of
   Ferramentas, only while Pedidos is checked there): it opens Pedidos with
   the form in its place; another tab closes it — Quem canta, O louvor
   typed or picked (`pickRows`, `PICK_TABS`: Letras · Vídeos · Áudios),
-  **Link do YouTube** (optional, as the phone's sheet: kept only as the URL
+  **Link do YouTube** (optional: kept only as the URL
   rebuilt from its id, `youtubeLink` in youtubeLinks.js; another link is an
   error; with only a link the louvor is YouTube's title, `youtubeTitle`,
   else "Vídeo do YouTube"), Observação, "Anotar pedido" · Cancelar,
@@ -2954,20 +2949,18 @@ the warnings stay). **Menus
   "Anotado por você". Beside it, **"Quem canta…"** on a Setlist row's right
   click (one row or every row marked; "Tirar quem canta" clears it;
   Rundown.jsx, `ServiceItem.requested_by`) sets who sings an item already in
-  the Setlist; the tag on the row and the Equipe's Setlist say it.
+  the Setlist; the tag on the row says it.
   **O louvor is a song, a video or an audio** (owner 2026-10-24, S15 = A,
-  "um campo só, com abas Letras · Vídeos · Áudios", on the phone's pedido
-  sheet and in the console's Novo pedido); images, PDFs, fonts and backgrounds never count
+  "um campo só, com abas Letras · Vídeos · Áudios", in the console's Novo pedido); images, PDFs, fonts and backgrounds never count
   (`pedidoMediaKind`). The row keeps `ServiceMessage.mediaId` beside
-  `songId` (never both; the runner drops one the Mídia does not have as a
-  video or an audio, keeping the typed name). Its card wears the file's glyph
+  `songId` (never both; one the Mídia does not have as a
+  video or an audio is dropped, the typed name kept). Its card wears the file's glyph
   (`mediaIcon`; a song the `music` one), a "vídeo" / "áudio" tag
   (`pedidoMediaTag`) and "arquivo não encontrado" / "baixando…"
   (`pedidoMediaWarn`); Pôr na prévia is `stageFromMedia` and Setlist the
   Biblioteca's own add (`addStageToSetlist(…, { extra })`, who sings
   kept). Its card says "Anotado por você"
-  with an "operador" badge and a ring (`pedidoBy`; neutral since 2026-11-30), the same actions,
-  and the Equipe sees it as "Anotado pelo operador". **A card is two lines**
+  with an "operador" badge and a ring (`pedidoBy`; neutral since 2026-11-30), the same actions. **A card is two lines**
   (owner 2026-10-28, C1 = A; a video wears its still or YouTube cover at
   the left, as tall as the two lines, never taller: `pedidoThumb`, owner
   2026-11-10): the glyph, "X canta Y", its badges and the
@@ -2982,8 +2975,7 @@ the warnings stay). **Menus
   and the note as its `notes`; the Setlist and the planner rows wear a
   neutral tag (gold until 2026-11-30, quadro 5 = C) with the `user` glyph, `SingerTag` in kx.jsx, **always whole**
   (owner 2026-10-28: it never compacts; the title gives way with its "…"); Planejar o culto edits it as "Quem canta" (the tag's tooltip too);
-  the culto's PDF prints "· pedido de <nome>" after the title; the Equipe's
-  Setlist shows it, `teamState` items' `singer`) —, else "não está na
+  the culto's PDF prints "· pedido de <nome>" after the title) —, else "não está na
   biblioteca" and
   Procurar a letra… (LyricsSearch opens with the song, `initial`);
   Atendido (`status` done, the card dims, the toast has Desfazer);
@@ -3028,7 +3020,7 @@ the warnings stay). **Menus
   pane, or Ferramentas, with that tab in front and no window over it; in the
   Setlist's window also only while that window has the focus or the pointer (a
   covered one reads as visible). Each tab's dot (`dot` on a TabRow tab, `.kx-tc-dot`
-  after the name, the brand's gold) is a row of the Equipe newer than the
+  after the name, the brand's gold) is a row of the team newer than the
   last one seen with that tab open (localStorage
   `keryx.console.pedidos.seen` / `keryx.console.chat.seen`).
   `remoteCommand` (lan.cjs) checks every command against it; a phone
@@ -3049,7 +3041,7 @@ the warnings stay). **Menus
   one line in Console.jsx): it reads the console's lists through a ref and
   what is on air from `keryx.live.real()` (never the training's copy), refuses in the order 423 →
   404 → 409 with the contract's codes, runs writes one at a time in each of
-  three lines (`LINE_OF`: the air, the Setlist, the messages; Tela
+  two lines (`LINE_OF`: the air, the Setlist; Tela
   preta, Logo, Limpar, Tirar, Encerrar, Tirar o aviso and Travar never
   wait: `EMERGENCY`) and says on the console what the phone did ("Celular:
   …"; only a send, the Setlist, an aviso rápido and Travar). Its pure
@@ -3063,12 +3055,12 @@ the warnings stay). **Menus
   page** (Rodada G6 PR3, the owner's picks of 17/10) is `src/pages/RemoteView.jsx` +
   `src/components/network/remote/` (styles `remote.css`; what it shows is
   `src/lib/network/remoteView.js`, tested): **the sections are a tab bar at
-  the bottom, the same for the Controle and the Equipe** (owner 2026-11-08,
+  the bottom** (owner 2026-11-08,
   mockup "KERYX no celular · mais simples", N1 = A — reverses the ☰ of the
   07/11 vistoria; `TabBar` in remote/parts.jsx, a rail in landscape), each
   section kept mounted once seen and hidden while another shows (`.rm-sect`:
-  the Biblioteca's search and the Bíblia's marks survive a tab switch), a section only when `state.caps` has its cap
-  (a v1 console: `isV1`), only the control pressed busy, S actions off
+  the Biblioteca's search and the Bíblia's marks survive a tab switch), a section only when `state.caps` has its cap,
+  only the control pressed busy, S actions off
   while locked or stale (25 s without a frame), T always on; new items are
   picked, then sent from **one send bar, the dock's first row** (owner
   2026-11-08, "mais simples" N3 = A: the Biblioteca, the Bíblia and the
@@ -3097,13 +3089,12 @@ the warnings stay). **Menus
   stands in); with no slides on air (a video, an audio: P2 = A) the
   Setlist fills the page around the item on air, a tap picks and the
   strip's gold side sends; with nothing on air, the strip and Abrir a
-  Biblioteca), Bíblia, Setlist, Mais — never a chat tab (that is
-  the Equipe's). **Tela preta, Logo, Limpar and Travar telas are the
+  Biblioteca), Bíblia, Setlist, Mais — never a chat tab. **Tela preta, Logo, Limpar and Travar telas are the
   header's Telas button** (N2 = A; `.rm-telas`, a bottom sheet,
   `TelasSheet.jsx`, lazy; two taps from any section). **Mais keeps only the
   rare** (N6 = A): Enviar (Aviso, Timer — the slides are No ar's), Na tela
   (the layers), Este celular (its name when paired, Travar toques, Manter a
-  tela ligada, Entrar como Equipe…), Sobre (the version, Atualizar,
+  tela ligada), Sobre (the version, Atualizar,
   Adicionar à tela inicial). Every target is at least 44 px (48 where the
   thumb works) and text at least 12 px (remote.css). **The controls
   are the dock at the bottom of every section while something is on air**
@@ -3159,40 +3150,14 @@ the warnings stay). **Menus
   is a lazy chunk (the outputs' budget: with the Biblioteca in it, CI
   measured /Remote at 400.0 kB). The smoke opens on "Biblioteca", reads
   the sections from the tab bar (`.rm-tabs .rm-tab`), then presses Tela
-  preta in the Telas sheet (`.rm-telas`, `.rm-screen`). **The Equipe's page** (Rodada Q PR4, the owner's mockup, S8 = A)
-  is the same `/Remote` signed in with the Equipe's code: `state.role`
-  "team" draws `remote/EquipeView.jsx` (a lazy chunk) instead (`roleOf`;
-  the role last seen kept in localStorage `keryx.remote.role`, so a reload
-  draws the right page at once; a phone that never had an answer waits
-  1.5 s for one, then draws the Controle). **Three tabs** (`TEAM_TABS`,
-  `tabsFor(state, "team")`; owner 2026-11-08, N8 = A): **Chat**, Biblioteca
-  (the old Músicas), Setlist — no Bíblia; on top a strip with no
-  buttons, "No ar · título · 3/9 · só leitura" (`teamStrip`; Atualizar only while
-  the computer does not answer), never the
-  dock. **The Chat is one conversation with the pedidos inside** (N8; was
-  the Pedidos | Chat switch of S12): `threadRows` merges the two kinds by
-  time, each pedido a card with its state, "♪ Pedir" (`.rm-pedir`) beside the
-  message field opens the pedido sheet, a pedido sent from the Biblioteca or
-  the Setlist brings the phone to the Chat; one gold dot on the Chat tab
-  (`hasUnseen` of both kinds against `keryx.remote.seen`). The console
-  keeps its Pedidos and Chat tabs apart. Each kind is still the culto's `requests` page of its kind
-  (asked at once, every 15 s, the chat every 5 s while it is open —
-  `requestsEvery` — and after a send; `messageRows`: this phone's own on
-  the right as "Você", the operator's on the left in gold as "Operador", a
-  pedido's "Pedido de X" / "Você pediu" / "Anotado pelo operador" and its
-  "✓ Atendido"), with the composer (`chatArgs`: a YouTube link alone goes as "Vídeo do
-  YouTube"); the "Pedido de louvor" sheet (Quem canta, O louvor typed or "Escolher da
-  biblioteca" — Letras · Vídeos · Áudios, S15 = A, `PICK_CHIPS`, a video or
-  an audio sent as `mediaId` —, the link, Observação; `pedidoArgs`, the
-  contract's limits; each pedido wears its glyph, `pedidoGlyph` from the
-  `requests` row's `media`);
-  the sender's name is asked once and kept (`keryx.remote.name`, ≤ 40).
-  **A message reaches the phone at once** (owner 2026-10-30): the Equipe's
-  page reads Pedidos and Chat again when the event stream brings a
-  ServiceMessage change (`useRequests`); the 5/15 s poll is the fallback.
+  preta in the Telas sheet (`.rm-telas`, `.rm-screen`). **Which page a phone draws**
+  is its role's (`pageRole` in remoteView.js: the console's answer; before
+  it, the role last seen, localStorage `keryx.remote.role`; a phone that
+  kept none draws the Controle after 1.5 s, one that kept a role nobody
+  knows — "team" — waits for the answer).
   **A phone can be paired by QR** (owner 2026-11-08, mockup "KERYX no
   celular · parear por QR", M1–M5 = A; as in Holyrics, no PWA and no APK —
-  a real PWA needs HTTPS on the LAN): each door card lists its **Aparelhos**
+  a real PWA needs HTTPS on the LAN): the Controle's card lists its **Aparelhos**
   (green dot while connected now, "visto há 2 dias", ⋯ / right click
   Renomear and Desconectar… via useConfirm), "Pelo código · n" for the phones
   that typed it, and **Conectar um aparelho…** (`PairDialog.jsx`: a QR of
@@ -3211,7 +3176,7 @@ the warnings stay). **Menus
   kept only as its hash in settings.json `network.invites` (20 at most) so
   it outlives a restart; the message names the side, the church Wi-Fi and
   until when (`inviteText` in src/lib/console/phoneDevices.js, tested). `whoOf` in lan.cjs: a code
-  cookie first (Entrar como Equipe… keeps the pairing underneath), then the
+  cookie first (the pairing stays underneath), then the
   paired phone, only while its door is open — the same role, the same limits.
   **Trocar o código keeps the paired phones** (M1; only who typed it leaves);
   Desconectar todos removes them too; the main switch or a door off keeps
@@ -3225,13 +3190,13 @@ the warnings stay). **Menus
   own — the Controle card's Conectar um aparelho… asks Controle | Púlpito
   (`PairDialog.jsx`), and the QR pairs a device of role `pulpit`
   (`phoneDevices.cjs` ROLES), listed in the Controle's Aparelhos as
-  "Púlpito · …" (`doorOf` in src/lib/console/phoneDevices.js) and gone with
+  "Púlpito · …" (`devicesOf` in src/lib/console/phoneDevices.js) and gone with
   its Desconectar todos. It lives under the Controle's door (`roleOn` in
   lan.cjs: the Controle off = the Púlpito out). Its role runs only the
   actions the contract marks `pulpit: true` — `state` (`pulpitState`: role
   and `pulpitCaps`, nothing of the Setlist, library or Bíblia) and `next` /
   `prev`, the slides of the item on air — checked by `roleAllows` in lan.cjs
-  and again by the runner (`remoteRoleAllows`; main hands the console the role as lan.cjs found it, `relayRole` — never narrowed to team | control, or the Púlpito drew the Controle's page); every other action is 403.
+  and again by the runner (`remoteRoleAllows`; main hands the console the role as lan.cjs found it, `relayRole` — never narrowed to the Controle, or the Púlpito drew the Controle's page); every other action is 403.
   Its page (`remote/PulpitView.jsx`, a lazy chunk; `roleOf` "pulpit") draws
   from the live state: the slide on air big, its place, "Próximo: …", the
   stage message on top (`stageCue`), Tela preta / Logo / Texto oculto said, Anterior |
@@ -3239,10 +3204,6 @@ the warnings stay). **Menus
   Manter a tela ligada (`pulpitView` in remoteView.js, tested). In the
   preview a cookie `keryx_role=pulpit` makes the /Remote tab the Púlpito's. An address that changes (another IP)
   means scanning again: the card says to reserve the PC's IP in the router.
-  **Each side has a way to the other** (C = A, `SWAP_TO` in remoteView.js):
-  Controle › Mais "Entrar como Equipe…", the Equipe's strip "Controle…",
-  both the sign-in page on that side, which asks for that side's code (a
-  phone paired by QR as that side goes straight back).
   **KERYX no celular warns when the firewall blocks** (F = A,
   `electron/firewall.cjs`, tested: the active networks' categories against
   this program's inbound rules, read with PowerShell, the path in the
@@ -3252,18 +3213,7 @@ the warnings stay). **Menus
   public and domain, only on that click; Windows asks for the password) and
   the manual steps (30/10: the Wi-Fi was Private and KERYX was allowed only
   on Public).
-  Músicas is Letras · Vídeos · Áudios (owner 2026-10-28, M6; `PICK_CHIPS`,
-  the Mídia's videos and audios with their still and length — `library`
-  with `kind`, which the team may already list); a song opens its
-  `songText` (`lyricParts`: Cifra when it has chords, A+), a video or an
-  audio its still, kind and length (`MediaView`), both with "Pedir este
-  louvor" (a file's pedido carries its `mediaId`).
-  The Setlist
-  is read only (`teamSetlistRows`: no ar, próximo, who sings a pedido's
-  item); a song item opens its
-  lyrics through `songId`, which `teamState` items carry. Every text from a
-  phone is drawn as plain text; no S or T projection action is wired for
-  the team role (lan.cjs answers 403 anyway, and its message is the toast).
+  Every text on the phone is drawn as plain text.
   `remoteCall` sends `v: 2` once and never again (504
   or a lost link = "Não sei se foi"). "Manter a tela ligada" loops
   `public/nosleep.mp4` (made by `scripts/nosleep-mp4.mjs`). Each screen says which
@@ -3296,8 +3246,8 @@ the warnings stay). **Menus
 - **The GERAR on this computer** (owner 2026-11-18, mockup "KERYX · GERAR
   na mesa", D1–D7 = A; the contract is the GERAR's C7, davidlm24/Gerar-planner
   PR #356; the brief is the GERAR's `docs/agent-tasks/keryx-lado-do-keryx.md`):
-  the church's GERAR (cultos, escalas) sends its pedidos and chat to the
-  Ferramentas panel. This computer is a DEVICE of the GERAR, never a person: an
+  the church's GERAR (cultos, escalas) sends its pedidos and chat to
+  Pedidos e chat, the only way the team's reach KERYX since 2026-12-30. This computer is a DEVICE of the GERAR, never a person: an
   administrator there makes a one-time code (it names the computer), typed in
   Configurações › **Conexões** (a section of its own, D1 = A;
   `settings/ConexoesSection.jsx`; since 2026-12-08, I4 = A, KERYX no celular
@@ -3306,10 +3256,15 @@ the warnings stay). **Menus
   Function `keryx-link` for a session; `electron/gerarLink.cjs` (tested
   against a fake GERAR) keeps only the refresh token, sealed (`sealWith`, as
   the Google token; no system protection = refused), the access token in
-  memory, and touches `touch_keryx_device` every 5 min (offline: a backoff).
+  memory, and with Receber on touches `touch_keryx_device` every 4 min (the
+  GERAR says "Mesa conectada" for 5 after a touch); with it off the heartbeat
+  only reads this computer's own `keryx_devices` row (`stillLinked`), so a
+  computer that receives nothing never passes for the desk, and turning it on
+  touches at once (offline: a backoff).
   **Only outgoing requests, nothing listens.** "Precisa de você" =
-  `invalid_grant` on the refresh OR 42501 from `touch_keryx_device` (an
-  administrator disconnected it there: the refresh may still work): kept in
+  `invalid_grant` on the refresh OR 42501 from `touch_keryx_device`, or its own
+  row there revoked or gone (an administrator disconnected it: the refresh may
+  still work): kept in
   settings.json `gerar.needs`, the bell once, a red dot on Ferramentas ›
   Conexões › GERAR (`dotKind: "danger"`, D4 = A), and NOTHING retried until a
   new code (no loop, across restarts too). Desconectar… only forgets here (the
@@ -3349,9 +3304,11 @@ the warnings stay). **Menus
   tested; the entries are `src/lib/console/gerarBack.js`, tested): on a
   request from the GERAR, Atendido = `completed` there, Desfazer =
   `in_review`, Excluir… = `cancelled` with "Excluído na mesa" (never for one
-  already closed there); the operator's chat message goes ALSO to the GERAR's
-  culto on the Chat's strip (owner 2026-12-22, below; none = the phones
-  only), its row keeps `gerar_event` and,
+  already closed there; its question says so only on a computer with a device
+  in the GERAR, for elsewhere nothing is queued: `removeQuestion`); the
+  operator's chat message goes to the GERAR's
+  culto on the Chat's strip (owner 2026-12-22, below; none = the field is
+  off), its row keeps `gerar_event` and,
   once sent, the GERAR's id as `external_id` ("enviada ao GERAR" under the
   bubble, "não foi ao GERAR" when refused, else "esperando para ir ao GERAR"; idempotent by its client id).
   The console pushes through `pushToGerar` (useGerar.js, the `keryx:gerar`
@@ -3359,7 +3316,7 @@ the warnings stay). **Menus
   keeps it, Desconectar drops it), goes in order when the connection is on
   (status: the version read just before, 40001 once more; unreachable,
   429, 401 or 40001 again = later; 42501 = precisa de você, unless a reply's
-  culto was deleted there (`cultoGone`); any other refusal drops that entry,
+  culto was deleted there (`cultoGone`, which asks `stillLinked`); any other refusal drops that entry,
   logged), and Andamento counts it. **The attached files** (wave 4,
   `electron/gerarFiles.cjs`, tested): every request this computer brought
   is queued in settings.json `gerar.files`; its `attachments` (owner_type
@@ -3377,13 +3334,16 @@ the warnings stay). **Menus
   **The Chat talks to ONE culto of the GERAR** (owner 2026-12-22, mockup
   "Mesa e KERYX", quadro 5; `electron/gerarCultos.cjs` reads them,
   `src/lib/console/gerarCulto.js` chooses, both tested; `useGerarChat`): a 44
-  px strip says which (today's, else the next near), "Trocar" only with
+  px strip says which (today's, else the next near; only a cancelled one is out;
+  one not published yet is in, as in the GERAR's Mesa, but is chosen by itself
+  only with none published near, `pickCulto`), "Trocar" only with
   another one near, kept by main until that culto is over. Only its messages
   show; one of another culto names it in the toast, whose Ver changes the
   strip, and lights a dot on Trocar. None near = the field off; not connected
   = read only with "Ligar ao GERAR…"; no internet = the text stays and the
-  button waits. While the modo Equipe exists, phones that wrote today keep
-  the field on, with a line saying where the message goes. The preview:
+  button waits. A row with no culto (the Equipe's phones, until 2026-12-30)
+  shows only where the GERAR is not connected, and never turns the field on
+  (`inPlace`). The preview:
   `keryx.preview.gerar.cultos` = dois | um | nenhum.
   **The KERYX library in the GERAR** (contract C8, owner 2026-11-18; the
   GERAR's `docs/agent-tasks/codex-keryx-biblioteca.md`; `electron/gerarLibrary.cjs`,
