@@ -23,6 +23,8 @@ export function usePhoneState(live) {
         if (r.signedOut) return signIn();
         if (r.off) return setGate("off");
         if (r.closed) return setGate("closed");
+        // Even `state` refused: a phone with no role, so no page (roleOf).
+        if (r.code === "forbidden") return setState({});
         if (!r.ok || !r.result) return;
         setGate(null);
         // A new KERYX on the computer: this page may be old.
