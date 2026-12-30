@@ -183,15 +183,21 @@ test("a culto that is over takes the facts and never a notice; one that moves ah
     assert.ok(cultoPatch(row(), want({ title: "Ceia" }), LUX, later - 31 * 60000).gerar_change, "not over yet");
 });
 
-test("two changes of one visit to the GERAR are told together; put back, whoever read the first is told", () => {
+test("changes are told together until the culto is over: a computer that was off for a week hears of every one", () => {
     let r = row();
     const step = (event, at) => { const patch = cultoPatch(r, want(event), LUX, at); r = after(r, patch); return patch.gerar_change; };
     step({ date: "2026-12-27T10:30:00Z" }, NOW);
     assert.deepEqual(step({ date: "2026-12-27T10:30:00Z", location: "Salão" }, NOW + 900000), { what: ["startTime", "location"], from: { startTime: "10:00", location: "Templo" }, to: { startTime: "11:30", location: "Salão" }, when: "2026-12-20T12:15:00.000Z" });
     const back = step({ location: "Salão" }, NOW + 1800000);
     assert.deepEqual([back.what, back.from.startTime, back.to.startTime], [["startTime", "location"], "11:30", "10:00"]);
-    // The next day's change is another one.
-    assert.deepEqual(step({ location: "Salão", title: "Ceia" }, NOW + 2 * 86400000).what, ["title"]);
+    // Days later: the others are still there, and "seen" is by column and value, never by `when`.
+    assert.deepEqual(step({ location: "Salão", title: "Ceia" }, NOW + 5 * 86400000), { what: ["title", "startTime", "location"], from: { title: "Culto de domingo", startTime: "11:30", location: "Templo" }, to: { title: "Ceia", startTime: "10:00", location: "Salão" }, when: "2026-12-25T12:00:00.000Z" });
+    // Cancelled on Tuesday, renamed on Thursday.
+    r = row();
+    step({ status: "cancelled" }, NOW);
+    assert.deepEqual(step({ status: "cancelled", title: "Ceia" }, NOW + 2 * 86400000).what, ["cancelled", "title"]);
+    // Over, and then moved ahead: what was told of the one that happened stays behind.
+    assert.deepEqual(step({ status: "cancelled", title: "Ceia", date: "2027-01-10T09:00:00Z" }, Date.parse("2026-12-28T12:00:00Z")).what, ["date"]);
     // Cancelled and back in planning the same day: as it is now, from what it was.
     r = row();
     step({ status: "cancelled" }, NOW);

@@ -125,17 +125,16 @@ export const cultoState = (status) => STATES[status] || "other";
 // ---- A culto already used here, brought up to date (electron/gerarAgenda.cjs) ----
 const COLUMNS = ["title", "date", "startTime", "location"];
 const OFF = new Set(["unpublished", "cancelled", "archived", "gone"]);
-// How long a change waits for the next to be told together: in one visit to the
-// GERAR the hour is saved first and the place after, and the second one alone
-// would take the first off the notice.
-const TOGETHER_MS = 24 * HOUR;
 
 const over = (facts, tz, now) => { const w = cultoWindow(facts, tz); return Boolean(w) && w.to <= now; };
 
 // What the GERAR changed, `was` to `is` (the facts of `gerar`), on top of what
-// it had changed today: { what, from, to, when }, or null. `what` = the columns,
+// it had changed before: { what, from, to, when }, or null. `what` = the columns,
 // and the state it is in now when that changed ("published" = back on). Never
 // for a culto that is over, nor for a column only somebody here had changed.
+// Every change stays until the culto is over: one computer hears of it on
+// Tuesday, and the one that opens only on Sunday finds Thursday's written over
+// it. What a computer has seen it knows by column and value, never by `when`.
 function changeOf(was, is, before, tz, now) {
     if (over(was, tz, now) && over(is, tz, now)) return null;
     const old = { status: was.status, ...cultoColumns(was, tz) };
@@ -145,7 +144,7 @@ function changeOf(was, is, before, tz, now) {
         && (k !== "status" || OFF.has(cultoState(next.status)) || (cultoState(next.status) === "published" && OFF.has(cultoState(v))));
     const keys = ["status", ...COLUMNS];
     if (!keys.some((k) => differs(k, old[k]))) return null;
-    const first = now - Date.parse(before?.when || "") < TOGETHER_MS ? before.from || {} : {};
+    const first = over(was, tz, now) ? {} : before?.from || {};
     const change = { what: [], from: {}, to: {}, when: new Date(now).toISOString() };
     for (const k of keys) {
         // Changed twice and back as it was: `old`, so whoever read the first is told.

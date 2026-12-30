@@ -150,7 +150,7 @@
     },
     "gerar_change": {
       "type": "object",
-      "description": "Culto que vem do GERAR: o que mudou la depois do primeiro uso, para o aviso ({ what, from, to, when: ISO }; cultoPatch em shared/cultoTime.mjs). what = title, date, startTime, location e, quando a situacao mudou, a de agora: cancelled, unpublished, archived, gone (nao existe mais no GERAR) ou published (voltou); from e to = { coluna ou status: valor }. O visto e de cada computador, nunca daqui: guarde what e to, nao when (dois computadores escrevem a mesma mudanca)"
+      "description": "Culto que vem do GERAR: o que mudou la depois do primeiro uso, para o aviso ({ what, from, to, when: ISO }; cultoPatch em shared/cultoTime.mjs). what = title, date, startTime, location e, quando a situacao mudou, a de agora: cancelled, unpublished, archived, gone (nao existe mais no GERAR) ou published (voltou); from e to = { coluna ou status: valor }. O visto e de cada computador, nunca daqui: guarde cada coluna com o valor de to, nao o what inteiro nem when (as mudancas se juntam ate o culto acabar, e dois computadores escrevem a mesma)"
     }
   },
   "required": [
