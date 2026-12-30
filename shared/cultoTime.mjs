@@ -30,6 +30,26 @@ export const instantOf = (day, time, tz) => {
 // "9:05", "19:00:00" -> "09:05", "19:00"; null when it is no hour.
 export const hhmm = (v) => { const m = /^\s*(\d{1,2}):(\d{2})/.exec(String(v || "")); return m ? `${m[1].padStart(2, "0")}:${m[2]}` : null; };
 
+// When a culto is near: { from, end, to } (ms), or null (no date): from the
+// midnight of the day before to 3 h after its end. `date` is the instant it
+// starts; `start_time` only says its hour is known, `end_time` is the one
+// source of its end (missing = it ends as it starts; before the start = the day
+// after); with no hour known it ends with its day. The same rule as the GERAR's
+// Mesa (gerarCulto.js); past `to`, a culto is over everywhere here.
+const HOURS_AFTER = 3;
+export function cultoWindow(culto, tz) {
+    const start = Date.parse(culto?.date || "");
+    if (!Number.isFinite(start)) return null;
+    const day = dayOf(start, tz);
+    let end = start;
+    if (!hhmm(culto.start_time)) end = instantOf(nextDay(day, 1), "00:00", tz);
+    else if (hhmm(culto.end_time)) {
+        end = instantOf(day, hhmm(culto.end_time), tz);
+        if (end < start) end = instantOf(nextDay(day, 1), hhmm(culto.end_time), tz);
+    }
+    return { from: instantOf(nextDay(day, -1), "00:00", tz), end, to: end + HOURS_AFTER * HOUR };
+}
+
 // ---- A culto of the GERAR ----
 // One event = one Service row on every computer: its id comes from the event's.
 export const GERAR_CULTO = "gerar-"; // as in electron/db/syncScope.cjs
@@ -70,3 +90,64 @@ export function cultoFromEvent(event, tz, from) {
         },
     };
 }
+
+// What a status of the GERAR means here: "published" · "unpublished" (draft or
+// planning, where a reactivated culto goes back to) · "cancelled" · "archived"
+// · "finished" · "gone" (KERYX's own: the GERAR has it no more) · "other" (a
+// status newer than this KERYX: listed, never offered).
+const STATES = { published: "published", draft: "unpublished", planning: "unpublished", cancelled: "cancelled", archived: "archived", finished: "finished", done: "finished", gone: "gone" };
+export const cultoState = (status) => STATES[status] || "other";
+
+// ---- A culto already used here, brought up to date (electron/gerarAgenda.cjs) ----
+const COLUMNS = ["title", "date", "startTime", "location"];
+const OFF = new Set(["unpublished", "cancelled", "archived", "gone"]);
+// How long a change waits for the next to be told together: in one visit to the
+// GERAR the hour is saved first and the place after, and the second one alone
+// would take the first off the notice.
+const TOGETHER_MS = 24 * HOUR;
+
+const over = (facts, tz, now) => { const w = cultoWindow(facts, tz); return Boolean(w) && w.to <= now; };
+
+// What the GERAR changed, `was` to `is` (the facts of `gerar`), on top of what
+// it had changed today: { what, from, to, when }, or null. `what` = the columns,
+// and the state it is in now when that changed ("published" = back on). Never
+// for a culto that is over, nor for a column only somebody here had changed.
+function changeOf(was, is, before, tz, now) {
+    if (over(was, tz, now) && over(is, tz, now)) return null;
+    const old = { status: was.status, ...cultoColumns(was, tz) };
+    const next = { status: is.status, ...cultoColumns(is, tz) };
+    const word = (k, v) => (k === "status" ? cultoState(v) : v);
+    const differs = (k, v) => v !== undefined && word(k, v) !== word(k, next[k])
+        && (k !== "status" || OFF.has(cultoState(next.status)) || (cultoState(next.status) === "published" && OFF.has(cultoState(v))));
+    const keys = ["status", ...COLUMNS];
+    if (!keys.some((k) => differs(k, old[k]))) return null;
+    const first = now - Date.parse(before?.when || "") < TOGETHER_MS ? before.from || {} : {};
+    const change = { what: [], from: {}, to: {}, when: new Date(now).toISOString() };
+    for (const k of keys) {
+        // Changed twice and back as it was: `old`, so whoever read the first is told.
+        const from = [first[k], old[k]].find((v) => differs(k, v));
+        if (from === undefined) continue;
+        change.what.push(k === "status" ? cultoState(next.status) : k);
+        change.from[k] = from;
+        change.to[k] = next[k];
+    }
+    return change;
+}
+
+// The row of a used culto against what the GERAR says now (`want`:
+// cultoFromEvent) -> the columns to write, or null when nothing differs. Always
+// against the ROW, never against the reading before: a backup restored, a
+// KERYX 0.2.40 and two readings that crossed all leave an old hour in it.
+export function cultoPatch(row, want, tz, now) {
+    const was = row.gerar || {};
+    const patch = Object.fromEntries(COLUMNS.filter((c) => (row[c] ?? "") !== want[c]).map((c) => [c, want[c]]));
+    if (Object.entries(want.gerar).some(([k, v]) => (was[k] ?? null) !== v)) {
+        patch.gerar = want.gerar;
+        const change = changeOf(was, want.gerar, row.gerar_change, tz, now);
+        if (change) patch.gerar_change = change;
+    }
+    return Object.keys(patch).length ? patch : null;
+}
+
+// The GERAR has it no more: the row keeps everything else as it was.
+export const cultoGone = (row, tz, now) => cultoPatch(row, { ...Object.fromEntries(COLUMNS.map((c) => [c, row[c] ?? ""])), gerar: { ...row.gerar, status: "gone" } }, tz, now);

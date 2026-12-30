@@ -8,31 +8,14 @@
 // Pure, tested.
 import { gerarPage } from "./gerarView.js";
 import { gerarEvent } from "./gerarImport.js";
-import { HOUR, dayOf, nextDay, instantOf, hhmm } from "../../../shared/cultoTime.mjs";
+import { HOUR, dayOf, nextDay, hhmm, cultoWindow } from "../../../shared/cultoTime.mjs";
 
-const HOURS_AFTER = 3;
+export { cultoWindow };
 // The team does not see these in the GERAR.
 const HIDDEN = new Set(["draft", "planning", "cancelled"]);
 // "Some phone wrote in this culto": the church keeps one Setlist for months,
 // so a phone's message counts for the day.
 const PHONES_MS = 24 * HOUR;
-
-// When a culto is near: { from, to } (ms), or null (no date). `date` is the
-// instant it starts; `start_time` only says its hour is known, `end_time` is
-// the one source of its end (missing = it ends as it starts; before the start
-// = the day after); with no hour known it ends with its day.
-export function cultoWindow(culto, tz) {
-    const start = Date.parse(culto?.date || "");
-    if (!Number.isFinite(start)) return null;
-    const day = dayOf(start, tz);
-    let end = start;
-    if (!hhmm(culto.start_time)) end = instantOf(nextDay(day, 1), "00:00", tz);
-    else if (hhmm(culto.end_time)) {
-        end = instantOf(day, hhmm(culto.end_time), tz);
-        if (end < start) end = instantOf(nextDay(day, 1), hhmm(culto.end_time), tz);
-    }
-    return { from: instantOf(nextDay(day, -1), "00:00", tz), to: end + HOURS_AFTER * HOUR };
-}
 
 // The cultos near now, the earliest first.
 export function cultosNear(list, now, tz) {

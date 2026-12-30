@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
-import { dayOf, timeOf, nextDay, instantOf, hhmm, cultoColumns, cultoFromEvent, gerarCultoId, isGerarCulto, GERAR_CULTO } from "./cultoTime.mjs";
+import { dayOf, timeOf, nextDay, instantOf, hhmm, cultoColumns, cultoFromEvent, gerarCultoId, isGerarCulto, GERAR_CULTO, cultoWindow, cultoState, cultoPatch, cultoGone } from "./cultoTime.mjs";
 
 const require = createRequire(import.meta.url);
 const EVENT = { id: "5e0c4c1a-1111-4222-8333-444455556666", title: "Culto de domingo", date: "2026-12-27T09:00:00+00:00", start_time: "10:00", end_time: "11:30:00", location: "Templo", status: "published", series_id: null, created_at: "2026-10-01T12:00:00.123456+00:00" };
@@ -89,4 +89,99 @@ test("hhmm: an hour with or without seconds, else null", () => {
     assert.deepEqual(["9:05", "19:00:00", " 07:30", "", null, "sete"].map(hhmm), ["09:05", "19:00", "07:30", null, null, null]);
     assert.equal(timeOf(Date.parse("2026-12-27T23:00:00Z"), "Europe/Luxembourg"), "00:00");
     assert.equal(dayOf(Date.parse("2026-12-27T23:00:00Z"), "Europe/Luxembourg"), "2026-12-28");
+});
+
+// ---- A culto already used here, brought up to date ----
+const LUX = "Europe/Luxembourg";
+const GERAR = "https://igreja.example";
+const NOW = Date.parse("2026-12-20T12:00:00Z"); // a week before
+const want = (event = {}) => cultoFromEvent({ ...EVENT, ...event }, LUX, GERAR);
+// The row as its first use made it, and what somebody did to it since.
+const row = (event = {}, more = {}) => ({ id: gerarCultoId(EVENT.id), ...want(event), gerar_change: null, theme_id: "natal", notes: "Santa ceia", ...more });
+const after = (r, patch) => ({ ...r, ...patch });
+
+test("over is 3 h after the end, for a culto past midnight too", () => {
+    const w = cultoWindow({ date: "2026-12-31T21:00:00Z", start_time: "22:00", end_time: "00:30" }, LUX);
+    assert.deepEqual([w.from, w.end, w.to].map((ms) => new Date(ms).toISOString()), ["2026-12-29T23:00:00.000Z", "2026-12-31T23:30:00.000Z", "2027-01-01T02:30:00.000Z"]);
+});
+
+test("every status of the GERAR has a state here; one it does not know is never 'published'", () => {
+    assert.deepEqual(["draft", "planning", "published", "finished", "done", "archived", "cancelled", "gone", "adiado", "", undefined].map(cultoState),
+        ["unpublished", "unpublished", "published", "finished", "finished", "archived", "cancelled", "gone", "other", "other", "other"]);
+});
+
+test("nothing differs: nothing to write, or two linked computers write to each other for ever", () => {
+    assert.equal(cultoPatch(row(), want(), LUX, NOW), null);
+    // Its place empty, as a 0.2.40 may keep it; a fact a newer KERYX adds.
+    assert.equal(cultoPatch(row({ location: "" }, { location: null }), want({ location: null }), LUX, NOW), null);
+    const r = row();
+    assert.equal(cultoPatch({ ...r, gerar: { ...r.gerar, theme: "Natal" } }, want(), LUX, NOW), null);
+});
+
+test("a new hour: only what differs is written, and what changed is said", () => {
+    const patch = cultoPatch(row(), want({ date: "2026-12-27T10:30:00Z" }), LUX, NOW);
+    assert.deepEqual(Object.keys(patch).sort(), ["gerar", "gerar_change", "startTime"]);
+    assert.equal(patch.startTime, "11:30");
+    assert.deepEqual(patch.gerar_change, { what: ["startTime"], from: { startTime: "10:00" }, to: { startTime: "11:30" }, when: "2026-12-20T12:00:00.000Z" });
+    // Written, it finds nothing more, here nor on the other linked computer.
+    assert.equal(cultoPatch(after(row(), patch), want({ date: "2026-12-27T10:30:00Z" }), LUX, NOW + 900000), null);
+});
+
+test("day, name, place, the hour not known any more", () => {
+    const patch = cultoPatch(row(), want({ date: "2026-12-28T09:00:00Z", title: "Ceia", location: "Salão", start_time: null }), LUX, NOW);
+    assert.deepEqual(patch.gerar_change.what, ["title", "date", "startTime", "location"]);
+    assert.deepEqual(patch.gerar_change.to, { title: "Ceia", date: "2026-12-28", startTime: "", location: "Salão" });
+    // What nobody is told of still goes to the row.
+    const quiet = cultoPatch(row(), want({ end_time: "12:15", series_id: "s1" }), LUX, NOW);
+    assert.deepEqual(Object.keys(quiet), ["gerar"]);
+});
+
+test("cancelled, back to planning, archived, gone, back on", () => {
+    const step = (from, to) => cultoPatch(row({ status: from }), want({ status: to }), LUX, NOW).gerar_change;
+    for (const [from, to, what] of [["published", "cancelled", "cancelled"], ["cancelled", "planning", "unpublished"], ["published", "draft", "unpublished"], ["published", "archived", "archived"], ["planning", "published", "published"], ["cancelled", "published", "published"]]) {
+        assert.deepEqual(step(from, to), { what: [what], from: { status: from }, to: { status: to }, when: "2026-12-20T12:00:00.000Z" }, `${from} -> ${to}`);
+    }
+    // No news in these: the facts move, nobody is told.
+    for (const [from, to] of [["draft", "planning"], ["published", "finished"], ["finished", "published"], ["cancelled", "finished"]]) assert.equal(step(from, to), undefined, `${from} -> ${to}`);
+
+    const gone = cultoGone(row(), LUX, NOW);
+    assert.deepEqual([Object.keys(gone), gone.gerar.status, gone.gerar_change.what, gone.gerar_change.from], [["gerar", "gerar_change"], "gone", ["gone"], { status: "published" }]);
+    assert.equal(cultoGone(after(row(), gone), LUX, NOW), null, "said once");
+    const back = cultoPatch(after(row(), gone), want(), LUX, NOW + 3 * 86400000);
+    assert.deepEqual([back.gerar.status, back.gerar_change.what], ["published", ["published"]]);
+});
+
+test("a wrong hour in the row alone is put right, and the GERAR is not said to have changed", () => {
+    // A 0.2.40 renamed it and moved it; the GERAR never did.
+    const patch = cultoPatch(row({}, { title: "Ceia", startTime: "19:00" }), want(), LUX, NOW);
+    assert.deepEqual(patch, { title: "Culto de domingo", startTime: "10:00" });
+    // A backup restored: the row and its facts are both the old ones.
+    const old = cultoPatch(row({ date: "2026-12-27T08:00:00Z" }), want(), LUX, NOW);
+    assert.deepEqual([old.startTime, old.gerar_change.what], ["10:00", ["startTime"]]);
+    // Gone, and its columns not touched.
+    assert.deepEqual(Object.keys(cultoGone(row({}, { title: "Ceia" }), LUX, NOW)), ["gerar", "gerar_change"]);
+});
+
+test("a culto that is over takes the facts and never a notice; one that moves ahead again does", () => {
+    const later = Date.parse("2026-12-27T14:00:00Z"); // 11:30 + 3 h is 14:30 there, 13:30 UTC
+    assert.deepEqual(Object.keys(cultoPatch(row(), want({ title: "Ceia", status: "archived" }), LUX, later)).sort(), ["gerar", "title"]);
+    assert.deepEqual(Object.keys(cultoGone(row(), LUX, later)), ["gerar"]);
+    assert.deepEqual(cultoPatch(row(), want({ date: "2027-01-03T09:00:00Z" }), LUX, later).gerar_change.what, ["date"]);
+    assert.ok(cultoPatch(row(), want({ title: "Ceia" }), LUX, later - 31 * 60000).gerar_change, "not over yet");
+});
+
+test("two changes of one visit to the GERAR are told together; put back, whoever read the first is told", () => {
+    let r = row();
+    const step = (event, at) => { const patch = cultoPatch(r, want(event), LUX, at); r = after(r, patch); return patch.gerar_change; };
+    step({ date: "2026-12-27T10:30:00Z" }, NOW);
+    assert.deepEqual(step({ date: "2026-12-27T10:30:00Z", location: "Salão" }, NOW + 900000), { what: ["startTime", "location"], from: { startTime: "10:00", location: "Templo" }, to: { startTime: "11:30", location: "Salão" }, when: "2026-12-20T12:15:00.000Z" });
+    const back = step({ location: "Salão" }, NOW + 1800000);
+    assert.deepEqual([back.what, back.from.startTime, back.to.startTime], [["startTime", "location"], "11:30", "10:00"]);
+    // The next day's change is another one.
+    assert.deepEqual(step({ location: "Salão", title: "Ceia" }, NOW + 2 * 86400000).what, ["title"]);
+    // Cancelled and back in planning the same day: as it is now, from what it was.
+    r = row();
+    step({ status: "cancelled" }, NOW);
+    assert.deepEqual(step({ status: "planning" }, NOW + 900000), { what: ["unpublished"], from: { status: "published" }, to: { status: "planning" }, when: "2026-12-20T12:15:00.000Z" });
+    assert.deepEqual(step({ status: "published" }, NOW + 1800000).what, ["published"]);
 });
