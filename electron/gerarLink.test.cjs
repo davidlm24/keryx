@@ -67,6 +67,7 @@ function fakeGerar(answers) {
         if (!a) throw new Error(`unexpected ${kind}`);
         if (a === "network") throw new TypeError("fetch failed");
         if (a.wait) await a.wait;
+        if (a.fails) throw new TypeError("fetch failed");
         return { status: a.status, json: async () => a.body, ...(a.date ? { headers: new Headers({ date: a.date() }) } : {}) };
     };
     return { calls, fetchImpl };
@@ -742,6 +743,57 @@ test("Receber turned on where the GERAR asks for a new code asks nothing", async
     t.link.ops.setReceive({ on: true });
     await turn();
     assert.deepEqual(t.gerar.calls, []);
+});
+
+// Another call hears the refusal first (the library, a reply, the pedidos), with
+// the touch still on its way: a late failure read "Sem contato" for the day, a
+// late good answer "on", both with the saved needs that asks nothing again.
+test("precisa de você holds whatever a heartbeat still on its way answers", async () => {
+    const seen = "2026-11-18T19:00:00Z";
+    const answers = { "no network": { fails: true }, "server error": { status: 500, body: null }, "a good answer": { status: 200, body: seen }, "refused too": { status: 403, body: { code: "42501" } } };
+    for (const [name, answer] of Object.entries(answers)) {
+        const g = gate();
+        const late = { wait: g.wait }; // what it answers is only known once the gate opens
+        const says = { link: [LINKED()], touch_keryx_device: [late], upsert_keryx_library: [{ status: 403, body: { code: "42501" } }] };
+        const t = make(says);
+        await t.link.ops.link({ code: "K7M-4QX" });
+        t.link.ops.setReceive({ on: false });
+        const gone = t.gone.length;
+        t.link.ops.setReceive({ on: true });
+        await turn();
+        await assert.rejects(t.link.rpc("upsert_keryx_library"), (err) => err.pg === "42501");
+        t.link.refused("revoked");
+        assert.equal(t.link.status().state, "needs");
+        Object.assign(late, answer);
+        g.open();
+        await turn();
+        const s = t.link.status();
+        assert.deepEqual([s.state, s.needs?.reason, s.error], ["needs", "revoked", null], name);
+        assert.deepEqual([t.timers.next(), t.bell.length, t.gone.length - gone], [undefined, 1, 0], `${name}: nothing asked again, and the bell stays`);
+        // A new code is the way back, as always.
+        says.touch_keryx_device = [{ status: 200, body: seen }];
+        await t.link.ops.link({ code: "K7M-4QX" });
+        await t.timers.fire();
+        assert.deepEqual([t.link.status().state, t.link.status().needs], ["on", null], name);
+    }
+});
+
+test("a heartbeat from before precisa de você, failing while a new code is traded, does not say there is no contact", async () => {
+    const [touch, code] = [gate(), gate()];
+    const says = { link: [LINKED()], touch_keryx_device: [{ wait: touch.wait, fails: true }] };
+    const t = make(says);
+    await t.link.ops.link({ code: "K7M-4QX" });
+    t.link.resume();
+    await turn();
+    t.link.refused("revoked");
+    says.link = [{ status: 401, wait: code.wait, body: null }];
+    const trading = t.link.ops.link({ code: "K7M-4QX" });
+    touch.open();
+    await turn();
+    assert.deepEqual([t.link.status().state, t.link.status().error, t.timers.next()], ["connecting", null, undefined]);
+    code.open();
+    await assert.rejects(trading, (err) => err.code === "invalid");
+    assert.equal(t.link.status().state, "needs");
 });
 
 test("stillLinked: its own row, not revoked; Desconectar meanwhile is no answer", async () => {

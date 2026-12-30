@@ -338,13 +338,16 @@ function createGerarLink({ settings, protect, config, fetchImpl = globalThis.fet
     }
 
     // The sign of life, and THE test of revocation: a touch where the pedidos
-    // arrive (the desk), only a question where Receber is off.
+    // arrive (the desk), only a question where Receber is off. One still on its
+    // way when another call hears the refusal changes nothing, whatever it
+    // answers: only a new code leaves precisa de você.
     async function touch() {
         const mine = gen;
+        const late = () => mine !== gen || Boolean(read().needs);
         try {
             const desk = read().receive !== false;
             const seen = desk ? await rpc("touch_keryx_device", {}) : await stillLinked();
-            if (mine !== gen) return false;
+            if (late()) return false;
             if (seen === false) { needs("revoked"); return false; }
             tries = 0;
             write({ lastSeen: typeof seen === "string" ? seen : new Date(now()).toISOString() });
@@ -353,8 +356,7 @@ function createGerarLink({ settings, protect, config, fetchImpl = globalThis.fet
             schedule(TOUCH_MS);
             return true;
         } catch (err) {
-            if (mine !== gen) return false;
-            if (err.code === "needs") return false;
+            if (late() || err.code === "needs") return false;
             if (err.pg === "42501") { needs("revoked"); return false; }
             if (err.code === "offline" || err.status >= 500) { unreachable(err); return false; }
             log(`[gerar] touch: ${err.status} ${err.pg || ""} ${err.message}`);
