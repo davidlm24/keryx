@@ -50,8 +50,13 @@ test("today's wins over the tail of last night's; past midnight, with none today
     assert.equal(pickCulto([sabado], at("2026-12-19T23:30:00Z"), TZ).culto.id, "s");
 });
 
-test("a draft, one being planned or a cancelled one is never chosen; none near is none", () => {
-    for (const status of ["draft", "planning", "cancelled"]) assert.equal(pickCulto([{ ...manha, status }], at("2026-12-20T08:00:00Z"), TZ).culto, null, status);
+// As the GERAR's Mesa (cultosNaJanela): who is on the team of a culto not
+// published yet writes in it there, and the desk has to see it.
+test("only a cancelled one is never chosen: a draft or one being planned is, as in the GERAR's Mesa; none near is none", () => {
+    const now = at("2026-12-20T08:00:00Z");
+    for (const status of ["draft", "planning", "published", "finished", null]) assert.equal(pickCulto([{ ...manha, status }], now, TZ).culto?.id, "m", String(status));
+    assert.deepEqual(pickCulto([{ ...manha, status: "cancelled" }, noite], now, TZ).near.map((e) => e.id), ["n"]);
+    assert.equal(pickCulto([{ ...manha, status: "cancelled" }], now, TZ).culto, null);
     assert.equal(pickCulto(both, at("2026-12-15T08:00:00Z"), TZ).culto, null);
     assert.equal(pickCulto(undefined, at("2026-12-15T08:00:00Z"), TZ).culto, null);
 });
@@ -81,7 +86,7 @@ const rows = [from("1", manha, "2026-12-20T07:00:00Z"), from("2", noite, "2026-1
 
 test("connected: the strip's culto, its messages alone, and where the message goes", () => {
     const v = chatView({ status: status(), rows, now: NOW });
-    assert.deepEqual([v.link, v.culto.id, v.when, v.canSend, v.line, v.mixed], ["culto", "m", "hoje, 10:00", true, null, false]);
+    assert.deepEqual([v.link, v.culto.id, v.when, v.canSend, v.line], ["culto", "m", "hoje, 10:00", true, null]);
     assert.deepEqual(v.rows.map((r) => r.id), ["1"]);
     assert.equal(v.target.id, "m");
     assert.equal(v.near.length, 2);
@@ -114,46 +119,38 @@ test("no internet: the text stays, the button waits; a start that has not tried 
     assert.deepEqual([starting.line, starting.canSend], [null, true]);
 });
 
-// Until 2026-12-30 the worship team's phones wrote here over the Wi-Fi, with
-// no culto of the GERAR. What they wrote is still read; nobody is there to
-// answer, so it opens no field and no button.
-test("an old message of the Equipe's phones is still read, and never opens the field", () => {
-    const withPhone = [...rows, phone("p")];
-    const on = chatView({ status: status(), rows: withPhone, now: NOW });
-    assert.deepEqual([on.rows.map((r) => r.id), on.mixed, on.line], [["1", "p"], true, null]);
-    const cases = [
-        [{ status: status({}, { list: [] }) }, "none", "Nenhum culto perto. O chat manda para o culto de hoje ou para o próximo do GERAR. Quando houver um, você escreve aqui."],
-        [{ status: undefined }, "off", "Este computador não está ligado ao GERAR."],
-    ];
-    for (const [args, link, words] of cases) {
-        const v = chatView({ rows: withPhone, now: NOW, ...args });
-        assert.deepEqual([v.link, v.line, v.canWrite, v.canSend, v.target], [link, { words, tone: "quiet" }, false, false, null], link);
-        assert.ok(v.rows.some((r) => r.id === "p"));
-    }
-    const cut = chatView({ rows: withPhone, now: NOW, status: status(), online: false });
-    assert.deepEqual([cut.canWrite, cut.canSend, cut.line.words], [true, false, "Sem internet. O texto fica guardado aqui até a conexão voltar."]);
+test("a message of a culto not published yet is in the conversation, and the answer goes to it", () => {
+    const draft = { ...manha, status: "draft" };
+    const v = chatView({ status: status({}, { list: [draft, noite] }), rows, now: NOW });
+    assert.deepEqual([v.culto.id, v.rows.map((r) => r.id), v.canSend, v.target.id], ["m", ["1"], true, "m"]);
+    const chosen = chatView({ status: status({}, { list: [draft, noite], chosen: "n" }), rows, now: NOW });
+    assert.equal(messagePlace(rows[0], chosen), "other", "Ver opens it");
 });
 
-// The shared Setlist lives for months: what the phones wrote in November came
-// before the first message of every culto of the GERAR after it.
-test("a message with no culto leaves the conversation a day after it was written, but where there is no culto to talk to", () => {
-    const reply = { id: "o", kind: "chat", source: "", side: "operator", sender: "Operador", sentAt: "2026-11-01T10:00:00Z" };
-    const old = [phone("p1", "2026-11-01T09:59:00Z"), reply, phone("p2", iso(NOW - 24 * 3600000)), phone("p3", "")];
-    const today = phone("p4", iso(NOW - 24 * 3600000 + 1000));
-    const all = [...old, today, ...rows];
-    const on = chatView({ status: status(), rows: all, now: NOW });
-    assert.deepEqual(on.rows.map((r) => r.id), ["p4", "1"]);
-    assert.deepEqual(old.map((r) => messagePlace(r, on)), ["away", "away", "away", "away"], "no Ver, no dot");
-    assert.equal(messagePlace(today, on), "here");
-    assert.equal(chatUnread(old, on, { base: "", by: {} }).any, false);
-    assert.equal(placeWords(old[0], on, NOW), "");
-    // Once it is gone, the GERAR's wear no badge.
-    assert.equal(chatView({ status: status(), rows: [...old, ...rows], now: NOW }).mixed, false);
+// What the Equipe's phones wrote here over the Wi-Fi (until 2026-12-30), and
+// the operator's answers to it, are of no culto of the GERAR. Nobody is there
+// to read an answer, and the shared Setlist lives for months.
+test("a message with no culto shows only on a computer not connected to the GERAR, and never opens the field", () => {
+    const old = [phone("p1", "2026-11-01T09:59:00Z"), { id: "o", kind: "chat", source: "", side: "operator", sender: "Operador", sentAt: "2026-11-01T10:00:00Z" }, phone("p2")];
+    const all = [...old, ...rows];
+    const linked = [status(), status({ state: "offline" }), status({ state: "offline", error: "unreachable" }), status({}, { list: [] }), status({ cultos: null })];
+    for (const st of linked) {
+        const v = chatView({ status: st, rows: all, now: NOW });
+        assert.ok(!v.rows.some((r) => old.includes(r)), `${st.state} ${v.link}`);
+        assert.deepEqual(old.map((r) => messagePlace(r, v)), ["away", "away", "away"], "no Ver, no dot");
+        assert.equal(chatUnread(old, v, { base: "", by: {} }).any, false);
+        assert.equal(placeWords(old[0], v, NOW), "");
+        assert.equal(v.canWrite, v.link === "culto");
+    }
     const none = chatView({ status: status({}, { list: [] }), rows: old, now: NOW });
-    assert.deepEqual([none.rows, none.line], [[], null], "the empty state says there is no culto");
-    // Not connected, everything stays to be read.
-    assert.equal(chatView({ status: undefined, rows: all, now: NOW }).rows.length, all.length);
-    assert.equal(chatView({ status: null, rows: all, now: NOW }).rows.length, all.length);
+    assert.deepEqual([none.rows, none.line, none.canWrite, none.canSend, none.target], [[], null, false, false, null], "the empty state says there is no culto");
+    // Not asked yet: said of neither side, so nothing blinks on a desk.
+    assert.deepEqual(chatView({ status: null, rows: all, now: NOW }).rows.map((r) => r.id), ["1", "2"]);
+    for (const st of [undefined, status({ state: "off", device: null }), status({ state: "needs" })]) {
+        const v = chatView({ status: st, rows: all, now: NOW });
+        assert.deepEqual([v.rows.length, v.canWrite, v.canSend, v.target, v.line], [all.length, false, false, null, { words: "Este computador não está ligado ao GERAR.", tone: "quiet" }]);
+        assert.equal(messagePlace(old[0], v), "here");
+    }
 });
 
 test("a message of another culto: its name in the toast; Ver only when it can be opened", () => {
@@ -161,7 +158,6 @@ test("a message of another culto: its name in the toast; Ver only when it can be
     assert.deepEqual(rows.map((r) => messagePlace(r, v)), ["here", "other"]);
     assert.equal(placeWords(rows[1], v, NOW), " · Culto de Celebração");
     assert.equal(placeWords(rows[0], v, NOW), "");
-    assert.equal(messagePlace(phone("p"), v), "here");
     const natal = { id: "x", title: "Culto de Natal", date: "2026-12-24T20:00:00Z" };
     assert.equal(messagePlace(from("9", natal, ""), v), "away");
     assert.equal(placeWords(from("9", natal, ""), v, NOW), " · Culto de Natal, 24/12 · aparece no Chat na véspera");

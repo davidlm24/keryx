@@ -30,11 +30,11 @@ function setup({ events = () => [culto("a"), culto("b")], zone = () => [{ church
     return { cultos: createGerarCultos({ link, settings, log: (m) => said.push(m), now: () => NOW, timers }), data, asked, said, state, ticks };
 }
 
-test("two days back to two ahead, never a draft, one being planned or a cancelled one; with the church's time zone", async () => {
-    const t = setup({ events: () => [culto("a", { notes: "x" }), culto("d", { status: "draft" })] });
+test("two days back to two ahead, never a cancelled one, a draft too (as the GERAR's Mesa); with the church's time zone", async () => {
+    const t = setup({ events: () => [culto("a", { notes: "x" }), culto("d", { status: "draft" }), culto("p", { status: "planning" }), culto("c", { status: "cancelled" })] });
     await t.cultos.read();
-    assert.match(t.asked[0], /^GET events\?select=id,title,date,start_time,end_time,status&status=not\.in\.\(draft,planning,cancelled\)&date=gte\.2026-12-18T09%3A00%3A00\.000Z&date=lte\.2026-12-22T09%3A00%3A00\.000Z&/);
-    assert.deepEqual(t.data.gerar.cultos, { list: [culto("a")], tz: "America/Sao_Paulo" });
+    assert.match(t.asked[0], /^GET events\?select=id,title,date,start_time,end_time,status&status=neq\.cancelled&date=gte\.2026-12-18T09%3A00%3A00\.000Z&date=lte\.2026-12-22T09%3A00%3A00\.000Z&/);
+    assert.deepEqual(t.data.gerar.cultos, { list: [culto("a"), culto("d", { status: "draft" }), culto("p", { status: "planning" })], tz: "America/Sao_Paulo" });
     assert.equal(t.state.changed, 1);
 });
 
@@ -79,12 +79,13 @@ test("Desconectar while it reads: nothing is kept of the one before", async () =
     assert.deepEqual(t.data.gerar, {});
 });
 
-test("Trocar keeps one of the list; null gives the choice back", async () => {
-    const t = setup();
+test("Trocar keeps one of the list, not published yet too; null gives the choice back", async () => {
+    const t = setup({ events: () => [culto("a"), culto("b", { status: "draft" }), culto("c", { status: "cancelled" })] });
     await t.cultos.read();
     t.cultos.choose("b");
     assert.equal(t.data.gerar.culto, "b");
     t.cultos.choose("unknown");
+    t.cultos.choose("c");
     assert.equal(t.data.gerar.culto, "b");
     await t.cultos.read();
     assert.equal(t.data.gerar.culto, "b", "a read keeps it");

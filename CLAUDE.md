@@ -2933,8 +2933,8 @@ the warnings stay). **Menus
   (below). The rows are `ServiceMessage` (synced; `sender`, not `from`; never
   the legacy ChatMessage; `side` team | operator — "" = team, rows of
   before): the GERAR's, the operator's, and what the Equipe's phones wrote
-  until 2026-12-30 (history: their pedidos stay listed, their chat leaves the
-  conversation after a day, `inPlace` below). A pedido is a
+  until 2026-12-30 (history: their pedidos stay listed, their chat shows only
+  on a computer not connected to the GERAR, `inPlace` below). A pedido is a
   card "<singer> canta <song>" with its note, every text drawn as plain
   text (it came from outside). **Novo pedido is the (+) of the pane's
   header** (owner 2026-12-26; of 2026-11-10 it stays beside the eye of
@@ -3329,14 +3329,15 @@ the warnings stay). **Menus
   **The Chat talks to ONE culto of the GERAR** (owner 2026-12-22, mockup
   "Mesa e KERYX", quadro 5; `electron/gerarCultos.cjs` reads them,
   `src/lib/console/gerarCulto.js` chooses, both tested; `useGerarChat`): a 44
-  px strip says which (today's, else the next near), "Trocar" only with
+  px strip says which (today's, else the next near; only a cancelled one is out,
+  a culto not published yet is in, as in the GERAR's Mesa), "Trocar" only with
   another one near, kept by main until that culto is over. Only its messages
   show; one of another culto names it in the toast, whose Ver changes the
   strip, and lights a dot on Trocar. None near = the field off; not connected
   = read only with "Ligar ao GERAR…"; no internet = the text stays and the
   button waits. A row with no culto (the Equipe's phones, until 2026-12-30)
-  shows for a day, then only where the GERAR is not connected, and never turns
-  the field on (`inPlace`). The preview:
+  shows only where the GERAR is not connected, and never turns the field on
+  (`inPlace`). The preview:
   `keryx.preview.gerar.cultos` = dois | um | nenhum.
   **The KERYX library in the GERAR** (contract C8, owner 2026-11-18; the
   GERAR's `docs/agent-tasks/codex-keryx-biblioteca.md`; `electron/gerarLibrary.cjs`,

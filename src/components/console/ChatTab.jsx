@@ -1,7 +1,7 @@
 import React, { useRef, useState } from "react";
 import Icon from "./Icon";
 import { Btn, Empty } from "./kx";
-import { chatHead, isOperator, operatorChat, PEDIDO_MAX, isGerar } from "@/lib/console/pedidos";
+import { chatHead, isOperator, operatorChat, PEDIDO_MAX } from "@/lib/console/pedidos";
 import { keryx } from "@/api/keryxClient";
 import { replyBack, replyLine, REFUSED } from "@/lib/console/gerarBack";
 import { UNLINKED, NONE_NEAR, NONE_HELP } from "@/lib/console/gerarCulto";
@@ -25,7 +25,7 @@ import { usePinnedList, useMessageTools, TrashBtn, YouTubeCard } from "./Pedidos
 // side "operator" made through the store (onWrite), then queued for the
 // strip's culto (gerarOutbox.cjs); with no culto the field is off.
 // What the Equipe's phones wrote over the Wi-Fi (until 2026-12-30) has no
-// culto: it shows for a day, and a message from the GERAR then wears its badge.
+// culto: only a computer not connected to the GERAR still shows it.
 // After Enviar, by the mouse too, the cursor is back in the field; while the
 // field is empty ← → PageUp PageDown move the slide on air (emptyFieldStep).
 // `novos`: the cultos Trocar has something new in (usePedidos.js). `ask`: how
@@ -78,7 +78,7 @@ export default function ChatTab({ c, data, messages, onPrepare, onWrite, novos =
                             return (
                                 <div key={r.id} className={`ped-msg ${op ? "is-op" : ""}`}>
                                     <span className="ped-row">
-                                        <span className="ped-h">{chatHead(r)}{view.mixed && isGerar(r) && <span className="ped-badge is-kind" title="Veio do GERAR">GERAR</span>}</span>
+                                        <span className="ped-h">{chatHead(r)}</span>
                                         <span className="ped-x"><TrashBtn r={r} onRemove={tools.remove} /></span>
                                     </span>
                                     {r.text && !(r.link && r.text === "Vídeo do YouTube") && <span className="ped-t">{r.text}</span>}
