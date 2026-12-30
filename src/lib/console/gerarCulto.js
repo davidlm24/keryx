@@ -8,31 +8,14 @@
 // Pure, tested.
 import { gerarPage } from "./gerarView.js";
 import { gerarEvent } from "./gerarImport.js";
+import { HOUR, dayOf, nextDay, instantOf, hhmm } from "../../../shared/cultoTime.mjs";
 
-const HOUR = 3600000;
 const HOURS_AFTER = 3;
 // The team does not see these in the GERAR.
 const HIDDEN = new Set(["draft", "planning", "cancelled"]);
 // "Some phone wrote in this culto": the church keeps one Setlist for months,
 // so a phone's message counts for the day.
 const PHONES_MS = 24 * HOUR;
-
-// ---- The church's wall clock ----
-const parts = (at, tz, options) => Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: tz, ...options }).formatToParts(at).map((p) => [p.type, p.value]));
-const dayOf = (at, tz) => { const p = parts(at, tz, { year: "numeric", month: "2-digit", day: "2-digit" }); return `${p.year}-${p.month}-${p.day}`; };
-const nextDay = (day, n) => dayOf(Date.parse(`${day}T00:00:00Z`) + n * 24 * HOUR, "UTC");
-const offsetOf = (at, tz) => {
-    const p = parts(at, tz, { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" });
-    return Date.parse(`${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}:${p.second}Z`) - Math.floor(at / 1000) * 1000;
-};
-// "2026-12-24", "20:00" there -> the instant (ms). Twice: the night the
-// clocks change, the first guess may be on the other side.
-const instantOf = (day, time, tz) => {
-    const wall = Date.parse(`${day}T${time}:00Z`);
-    const guess = wall - offsetOf(wall, tz);
-    return wall - offsetOf(guess, tz);
-};
-const hhmm = (v) => { const m = /^\s*(\d{1,2}):(\d{2})/.exec(String(v || "")); return m ? `${m[1].padStart(2, "0")}:${m[2]}` : null; };
 
 // When a culto is near: { from, to } (ms), or null (no date). `date` is the
 // instant it starts; `start_time` only says its hour is known, `end_time` is
