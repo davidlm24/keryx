@@ -3067,8 +3067,8 @@ the warnings stay). **Menus
   mockup "KERYX no celular · mais simples", N1 = A — reverses the ☰ of the
   07/11 vistoria; `TabBar` in remote/parts.jsx, a rail in landscape), each
   section kept mounted once seen and hidden while another shows (`.rm-sect`:
-  the Biblioteca's search and the Bíblia's marks survive a tab switch), a section only when `state.caps` has its cap
-  (a v1 console: `isV1`), only the control pressed busy, S actions off
+  the Biblioteca's search and the Bíblia's marks survive a tab switch), a section only when `state.caps` has its cap,
+  only the control pressed busy, S actions off
   while locked or stale (25 s without a frame), T always on; new items are
   picked, then sent from **one send bar, the dock's first row** (owner
   2026-11-08, "mais simples" N3 = A: the Biblioteca, the Bíblia and the

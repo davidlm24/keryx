@@ -5,7 +5,7 @@ import { ACTIVITY_KINDS, emptyState, applyOp } from "../../../shared/live-state.
 import { revealAction } from "../console/school.js";
 import {
     pulpitView,
-    capsOf, isV1, canRun, kindOf, allowed, airHeader, bannerOf, slideInfo, slideRows, playerInfo, volumeStep,
+    capsOf, canRun, kindOf, allowed, airHeader, bannerOf, slideInfo, slideRows, playerInfo, volumeStep,
     followInfo, timerInfo, setlistRows, dragTarget, dragShift, setlistStrip, SWAP_TO,
     MEDIA_CHIPS, libraryArgs, emptyList, joinPage, mediaRow, sendMediaArgs,
     fieldRef, fieldBook, tapVerse, clearBibleSelection, refLabel, bibleArgs, BIBLE_SECTIONS, bibleVersions,
@@ -16,12 +16,9 @@ import {
 const T = 1_000_000;
 const song = (extra = {}) => applyOp(emptyState(T), "content.show", { kind: "lyrics", title: "Tu és digno", slides: [{ text: "Tu és digno\nde toda honra" }, { text: "Santo, santo" }, { text: "Aleluia" }], index: 0, ...extra }, T);
 
-test("caps gate the sections; a version 1 console runs what the old page did", () => {
+test("caps gate the sections; an answer that names none opens none", () => {
     assert.equal(capsOf(null).size, 0);
-    const v1 = capsOf({ items: [] });
-    assert.ok(v1.has("live") && v1.has("setlist") && !v1.has("library") && !v1.has("lock") && !v1.has("player"));
-    assert.equal(isV1({ items: [] }), true);
-    assert.equal(isV1({ caps: [] }), false);
+    assert.equal(capsOf({ items: [] }).size, 0);
     const v2 = capsOf({ caps: ["live", "lock"] });
     assert.ok(canRun(v2, "lock"));
     assert.ok(canRun(v2, "state"));
@@ -171,7 +168,7 @@ test("Apresentar's strip: Item anterior and Próximo item in Setlist order", () 
     const old = setlistStrip({ items, backItemId: "c" });
     assert.equal(old.prev.id, "c");
     assert.equal(old.prevWord, "Voltar");
-    assert.equal(setlistStrip({ items }).hasPrev, false, "a v1 console has neither");
+    assert.equal(setlistStrip({ items }).hasPrev, false, "a state that names neither");
 });
 
 test("Mídia: each chip's library page, a search, pages of 30", () => {

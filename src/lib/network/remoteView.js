@@ -24,15 +24,8 @@ export const STATE_EVERY_MS = 20000;
 // The Desfazer after Encerrar tudo, as on the console.
 export const UNDO_MS = 8000;
 
-// The sections this console runs. A version 1 console sends no caps: it
-// runs only what the old page did (slides, Tela preta/Logo, the Setlist, a
-// verse; tocar/pausar is its `play`, see isV1).
-const V1_CAPS = ["live", "setlist", "bible"];
-export const isV1 = (state) => Boolean(state) && !Array.isArray(state.caps);
-export function capsOf(state) {
-    if (!state) return new Set();
-    return new Set(Array.isArray(state.caps) ? state.caps : V1_CAPS);
-}
+// The sections this console runs for this phone: what its answer says.
+export const capsOf = (state) => new Set(Array.isArray(state?.caps) ? state.caps : []);
 // An action the console runs (its cap there; `state` always).
 export const canRun = (caps, action) => {
     const cap = PROTOCOL.actions[action]?.cap;
