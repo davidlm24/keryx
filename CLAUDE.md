@@ -2894,7 +2894,8 @@ the warnings stay). **Menus
   devices and invites of role team) is ignored as it is read, and its phones
   (`keryx_team`, `keryx_side=team`, `?role=team`, an invite of hers) are only
   recognised, to be sent to the sign-in address (`formerTeam` in lan.cjs,
-  `wasTeam` in phoneDevices.cjs; docs/invariants.md).
+  `wasTeam` in phoneDevices.cjs; docs/invariants.md); a known Controle or
+  Púlpito never is, its door closed or not.
   **KERYX no celular** (owner 2026-10-27, marks: that name, "A ·
   uma tela", a main switch): **Configurações › Conexões** has
   its group (`PhonesBlock.jsx`, `rede.celular`; `phonesSummary`;
@@ -3331,7 +3332,8 @@ the warnings stay). **Menus
   strip, and lights a dot on Trocar. None near = the field off; not connected
   = read only with "Ligar ao GERAR…"; no internet = the text stays and the
   button waits. A row with no culto (the Equipe's phones, until 2026-12-30)
-  still shows in every conversation and never turns the field on. The preview:
+  shows for a day, then only where the GERAR is not connected, and never turns
+  the field on. The preview:
   `keryx.preview.gerar.cultos` = dois | um | nenhum.
   **The KERYX library in the GERAR** (contract C8, owner 2026-11-18; the
   GERAR's `docs/agent-tasks/codex-keryx-biblioteca.md`; `electron/gerarLibrary.cjs`,
