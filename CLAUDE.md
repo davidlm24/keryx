@@ -3256,10 +3256,15 @@ the warnings stay). **Menus
   Function `keryx-link` for a session; `electron/gerarLink.cjs` (tested
   against a fake GERAR) keeps only the refresh token, sealed (`sealWith`, as
   the Google token; no system protection = refused), the access token in
-  memory, and touches `touch_keryx_device` every 5 min (offline: a backoff).
+  memory, and with Receber on touches `touch_keryx_device` every 4 min (the
+  GERAR says "Mesa conectada" for 5 after a touch); with it off the heartbeat
+  only reads this computer's own `keryx_devices` row (`stillLinked`), so a
+  computer that receives nothing never passes for the desk, and turning it on
+  touches at once (offline: a backoff).
   **Only outgoing requests, nothing listens.** "Precisa de você" =
-  `invalid_grant` on the refresh OR 42501 from `touch_keryx_device` (an
-  administrator disconnected it there: the refresh may still work): kept in
+  `invalid_grant` on the refresh OR 42501 from `touch_keryx_device`, or its own
+  row there revoked or gone (an administrator disconnected it: the refresh may
+  still work): kept in
   settings.json `gerar.needs`, the bell once, a red dot on Ferramentas ›
   Conexões › GERAR (`dotKind: "danger"`, D4 = A), and NOTHING retried until a
   new code (no loop, across restarts too). Desconectar… only forgets here (the
@@ -3311,7 +3316,7 @@ the warnings stay). **Menus
   keeps it, Desconectar drops it), goes in order when the connection is on
   (status: the version read just before, 40001 once more; unreachable,
   429, 401 or 40001 again = later; 42501 = precisa de você, unless a reply's
-  culto was deleted there (`cultoGone`); any other refusal drops that entry,
+  culto was deleted there (`cultoGone`, which asks `stillLinked`); any other refusal drops that entry,
   logged), and Andamento counts it. **The attached files** (wave 4,
   `electron/gerarFiles.cjs`, tested): every request this computer brought
   is queued in settings.json `gerar.files`; its `attachments` (owner_type

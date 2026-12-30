@@ -11,6 +11,8 @@ const path = require("node:path");
 const { createSettings } = require("./settings.cjs");
 const { createGerarLink, normalizeCode, tokenExpiry, refusedRefresh, TOUCH_MS, RETRY_MS } = require("./gerarLink.cjs");
 const { gerarConfig, publicKeyKind } = require("./gerarConfig.cjs");
+const { createGerarOutbox } = require("./gerarOutbox.cjs");
+const { createGerarCultos } = require("./gerarCultos.cjs");
 const { sealWith } = require("./syncControl.cjs");
 
 const CONFIG = { configured: true, url: "https://gerar.example", anonKey: "anon-de-teste-publica-0123456789", linkUrl: "https://gerar.example/functions/v1/keryx-link" };
@@ -616,4 +618,152 @@ test("a Storage call: as the device, the bytes as they are; its refusal in its w
     assert.equal(seen.at(-1).body, "{\"prefix\":\"\"}");
     answers = ["network"];
     await assert.rejects(link.storage("DELETE", "object/keryx-covers", { json: { prefixes: ["a"] } }), (e) => e.code === "offline");
+});
+
+// ---- Who the GERAR takes for the desk (2026-12-30) ----
+// A GERAR that keeps this computer's row: touch_keryx_device moves
+// last_seen_at ("Mesa conectada" for 5 minutes there), a read moves nothing,
+// and to a revoked device every table answers 200 with nothing in it.
+function deskGerar({ clock, row = { id: "dev-1", revoked_at: null, last_seen_at: null } }) {
+    const g = { row, down: false, odd: null, calls: [], events: [{ id: "ev-1", title: "Culto", date: "2026-12-30T18:00:00Z", start_time: "19:00:00", end_time: null, status: "published" }], sent: [] };
+    const out = () => !g.row || Boolean(g.row.revoked_at);
+    const no = { status: 403, body: { code: "42501", message: "Dispositivo KERYX não autorizado" } };
+    g.fetchImpl = async (url, init = {}) => {
+        const path = url.replace(CONFIG.url, "");
+        g.calls.push(`${init.method} ${path.split("?")[0]}`);
+        if (g.down) throw new TypeError("fetch failed");
+        const answer = () => {
+            if (path === "/functions/v1/keryx-link") return LINKED();
+            if (path.startsWith("/auth/")) return { status: 200, body: { access_token: jwt(2e9), refresh_token: "r2" } };
+            if (path.endsWith("/rpc/touch_keryx_device")) { if (out()) return no; g.row.last_seen_at = new Date(clock()).toISOString(); return { status: 200, body: g.row.last_seen_at }; }
+            if (path === "/rest/v1/keryx_devices?select=id,revoked_at") return g.odd || { status: 200, body: g.row ? [{ id: g.row.id, revoked_at: g.row.revoked_at }] : [] };
+            if (path.startsWith("/rest/v1/events?")) return { status: 200, body: out() ? [] : g.events };
+            if (path.startsWith("/rest/v1/app_settings?")) return { status: 200, body: [{ church_timezone: "Europe/Luxembourg" }] };
+            if (path.endsWith("/rpc/send_event_live_message")) { if (out() || !g.events.some((e) => e.id === JSON.parse(init.body)._event_id)) return no; g.sent.push(JSON.parse(init.body)._text); return { status: 200, body: { id: "gm-1" } }; }
+            throw new Error(`unexpected ${path}`);
+        };
+        const a = answer();
+        return { status: a.status, json: async () => a.body };
+    };
+    return g;
+}
+
+// This computer as main.cjs wires it: the link, the queue and the cultos.
+function computer({ receive = true, outbox = [], state = {} } = {}) {
+    let at = Date.parse("2026-12-30T17:00:00Z");
+    const clock = () => at;
+    const settings = memorySettings();
+    const protect = protection();
+    settings.keep("gerar", { device: { id: "dev-1", name: "PC da secretaria" }, refresh: protect.seal("r1"), receive, linkedAt: "2026-12-01T10:00:00Z", outbox, ...state });
+    const gerar = deskGerar({ clock });
+    const timers = manualTimers();
+    const bell = [];
+    let queue = null;
+    let cultos = null;
+    let wasOn = false;
+    const link = createGerarLink({
+        settings, protect, config: CONFIG, fetchImpl: gerar.fetchImpl, timers, notify: (n) => bell.push(n), dismiss: () => {}, log: () => {}, now: clock,
+        onStatus: (s) => { cultos?.follow(); if (queue && s.state === "on" && !wasOn) queue.flush(); wasOn = s.state === "on"; },
+    });
+    queue = createGerarOutbox({ link, settings, log: () => {}, timers: { setTimeout: () => 1, clearTimeout: () => {} } });
+    cultos = createGerarCultos({ link, settings, log: () => {}, now: clock, timers: { setInterval: () => 1, clearInterval: () => {} } });
+    link.setPending(() => queue.pending());
+    return { link, queue, cultos, gerar, settings, timers, bell, tick: (ms) => { at += ms; }, touches: () => gerar.calls.filter((c) => c.endsWith("touch_keryx_device")).length };
+}
+
+test("Receber off, KERYX opened again: on, the reply that waited goes, the cultos are read, a disconnection is noticed, and it never looks like the desk", async () => {
+    const t = computer({ receive: false, outbox: [{ type: "chat", eventId: "ev-1", clientMessageId: "c-1", text: "Já subo", rowId: "", id: "q1" }] });
+    assert.equal(t.link.status().state, "offline");
+    await t.link.start();
+    await turn();
+    const s = t.link.status();
+    assert.deepEqual([s.state, s.receive, s.pending, s.lastSeen], ["on", false, 0, "2026-12-30T17:00:00.000Z"]);
+    assert.deepEqual(t.gerar.sent, ["Já subo"]);
+    assert.deepEqual(s.cultos.list.map((e) => e.id), ["ev-1"]);
+    assert.equal(t.timers.next().ms, TOUCH_MS, "the heartbeat goes on");
+    await t.timers.fire();
+    await t.link.resume();
+    await t.link.ops.check();
+    await turn();
+    assert.equal(t.gerar.row.last_seen_at, null, "the GERAR never says Mesa conectada for it");
+    assert.equal(t.touches(), 0);
+    // An administrator disconnects it there: the next beat finds out.
+    t.gerar.row.revoked_at = "2026-12-30T17:10:00Z";
+    await t.timers.fire();
+    assert.deepEqual([t.link.status().state, t.link.status().needs.reason, t.bell.length], ["needs", "revoked", 1]);
+    assert.equal(t.timers.next(), undefined, "and nothing is asked again");
+});
+
+test("the row gone from the GERAR is precisa de você too; no contact, or an answer that is no list, never is", async () => {
+    const gone = computer({ receive: false });
+    gone.gerar.row = null;
+    await gone.link.start();
+    assert.equal(gone.link.status().needs.reason, "revoked");
+    for (const odd of [{ status: 200, body: null }, { status: 200, body: { message: "Entre no Wi-Fi" } }, { status: 500, body: null }, "down"]) {
+        const t = computer({ receive: false });
+        if (odd === "down") t.gerar.down = true;
+        else t.gerar.odd = odd;
+        await t.link.start();
+        assert.deepEqual([t.link.status().state, t.link.status().error, t.bell.length], ["offline", "unreachable", 0]);
+        assert.equal(t.timers.next().ms, RETRY_MS[0]);
+        await assert.rejects(t.link.stillLinked(), (err) => err.code === "offline" || err.status === 500);
+        t.gerar.down = false;
+        t.gerar.odd = null;
+        await t.timers.fire();
+        assert.equal(t.link.status().state, "on");
+    }
+});
+
+test("Receber turned on is the desk at once; off again, the next beat only asks; the desk renews inside the GERAR's 5 minutes", async () => {
+    const t = computer({ receive: false });
+    await t.link.start();
+    t.link.ops.setReceive({ on: true });
+    await turn();
+    assert.equal(t.touches(), 1, "not at the next beat");
+    assert.equal(t.gerar.row.last_seen_at, "2026-12-30T17:00:00.000Z");
+    assert.equal([...t.timers.pending.values()].filter((p) => p.ms !== 20000).length, 1, "one heartbeat");
+    assert.equal(TOUCH_MS, 4 * 60 * 1000, "never the whole 5 minutes, or Mesa conectada blinks");
+    t.tick(TOUCH_MS);
+    await t.timers.fire();
+    assert.equal(t.touches(), 2);
+    t.link.ops.setReceive({ on: false });
+    t.tick(TOUCH_MS);
+    await t.timers.fire();
+    assert.deepEqual([t.touches(), t.link.status().state, t.gerar.row.last_seen_at], [2, "on", "2026-12-30T17:04:00.000Z"]);
+    // The disk refused it: this computer is the desk all the same (EXT-002).
+    t.settings.refuses = true;
+    assert.throws(() => t.link.ops.setReceive({ on: true }), /EPERM/);
+    await turn();
+    assert.equal(t.touches(), 3);
+});
+
+test("Receber turned on where the GERAR asks for a new code asks nothing", async () => {
+    const t = computer({ receive: false, state: { needs: { reason: "revoked" }, noticed: true } });
+    t.link.ops.setReceive({ on: true });
+    await turn();
+    assert.deepEqual(t.gerar.calls, []);
+});
+
+test("stillLinked: its own row, not revoked; Desconectar meanwhile is no answer", async () => {
+    const t = computer();
+    await t.link.start();
+    const touched = t.touches();
+    assert.equal(await t.link.stillLinked(), true);
+    t.gerar.row.id = "dev-2";
+    assert.equal(await t.link.stillLinked(), false, "another computer's row says nothing of this one");
+    t.gerar.row = { id: "dev-1", revoked_at: "2026-12-30T17:01:00Z" };
+    assert.equal(await t.link.stillLinked(), false);
+    assert.equal(t.touches(), touched);
+    const asking = t.link.stillLinked();
+    t.link.ops.forget();
+    await assert.rejects(asking, (err) => err.code === "offline" || err.code === "needs");
+    assert.deepEqual([t.link.status().state, t.settings.data.gerar], ["off", undefined]);
+    await assert.rejects(t.link.stillLinked(), (err) => err.code === "needs");
+});
+
+test("a reply to a culto deleted in the GERAR is dropped, and asking whether this computer is still in is no touch", async () => {
+    const t = computer({ receive: false, outbox: [{ type: "chat", eventId: "ev-gone", clientMessageId: "c-1", text: "Já subo", rowId: "", id: "q1" }] });
+    await t.link.start();
+    await turn();
+    assert.deepEqual([t.link.status().state, t.link.status().pending, t.gerar.sent, t.touches(), t.bell.length], ["on", 0, [], 0, 0]);
 });

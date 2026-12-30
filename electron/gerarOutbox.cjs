@@ -127,13 +127,13 @@ function createGerarOutbox({ link, settings, store = null, log = console.warn, t
     }
 
     // A reply to a culto deleted in the GERAR is refused as if this computer
-    // were out (42501); the touch, the test of that, tells the two apart. Taken
-    // for the computer, it asked for a new code that changed nothing: the reply,
-    // still first in the queue, was refused again right after.
+    // were out (42501); its own row there tells the two apart (never a touch: a
+    // computer with Receber off would pass for the desk). Taken for the computer,
+    // it asked for a new code that changed nothing: the reply, still first in the
+    // queue, was refused again right after.
     async function cultoGone(entry, err) {
         if (entry.type !== "chat" || err.pg !== "42501") return false;
-        await link.rpc("touch_keryx_device", {});
-        return true;
+        return link.stillLinked();
     }
 
     // In order, one at a time; stops at the first unreachable one.

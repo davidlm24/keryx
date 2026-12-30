@@ -7,7 +7,7 @@ const { createGerarOutbox } = require("./gerarOutbox.cjs");
 
 const pgError = (pg, status = 409) => Object.assign(new Error(`pg ${pg}`), { pg, status });
 
-function setup({ requests = {}, statusRpc = () => null, chatRpc = () => ({ id: "gm-1" }), touchRpc = () => "2026-11-18T19:00:00Z", on = true, disk = {} } = {}) {
+function setup({ requests = {}, statusRpc = () => null, chatRpc = () => ({ id: "gm-1" }), linked = async () => true, on = true, disk = {} } = {}) {
     const data = { gerar: { device: { id: "dev-1" } } };
     // As settings.cjs: refused by the disk, a value is kept in memory all the
     // same; `set` says it, `keep` never does. disk.reads: what the file held,
@@ -34,10 +34,11 @@ function setup({ requests = {}, statusRpc = () => null, chatRpc = () => ({ id: "
         },
         async rpc(name, args) {
             calls.push(`RPC ${name}`);
-            const out = name === "set_event_live_request_status" ? statusRpc(args) : name === "touch_keryx_device" ? touchRpc() : chatRpc(args);
+            const out = name === "set_event_live_request_status" ? statusRpc(args) : chatRpc(args);
             if (out instanceof Error) throw out;
             return out;
         },
+        async stillLinked() { calls.push("stillLinked"); return linked(); },
     };
     const store = { call: (entity, op, args) => updates.push([entity, op, ...args]) };
     let scheduled = 0;
@@ -207,12 +208,13 @@ test("a reply to a culto deleted in the GERAR (42501, but this computer is still
     await t.outbox.flush();
     assert.equal(t.state.refused, null, "never precisa de você for that");
     assert.equal(t.outbox.pending(), 0);
+    assert.deepEqual(t.calls, ["RPC send_event_live_message", "stillLinked", "RPC send_event_live_message"], "asked, never touched: with Receber off it is not the desk");
     assert.deepEqual(t.updates, [saysNo("row-1"), ["ServiceMessage", "update", "row-2", { external_id: "gm-9" }]]);
 });
 
 test("a reply refused because this computer is out: precisa de você, kept; the GERAR unreachable just then: later", async () => {
-    for (const [touchRpc, refused, scheduled] of [[() => pgError("42501", 403), "revoked", 0], [() => Object.assign(new Error("O GERAR não respondeu."), { status: 503, code: "offline" }), null, 1]]) {
-        const t = setup({ chatRpc: () => pgError("42501", 403), touchRpc });
+    for (const [linked, refused, scheduled] of [[async () => false, "revoked", 0], [async () => { throw Object.assign(new Error("O GERAR não respondeu."), { status: 503, code: "offline" }); }, null, 1]]) {
+        const t = setup({ chatRpc: () => pgError("42501", 403), linked });
         t.outbox.add({ type: "chat", eventId: "ev-1", clientMessageId: "c-1", text: "um", rowId: "row-1" });
         await t.outbox.flush();
         assert.equal(t.state.refused, refused);
