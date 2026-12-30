@@ -11,6 +11,9 @@
 // Kept in settings.json "gerar" (this computer's, never synced): cultos = {
 // list, tz }, so a KERYX opened without internet still says which culto it
 // is, and culto = the id chosen with Trocar (over by itself once its time is).
+//
+// Every read also brings what a used culto's row needs (FACTS) and hands it to
+// the agenda (gerarAgenda.cjs, `onRead`): an hour changed minutes before.
 
 const KEY = "gerar";
 const READ_MS = 5 * 60 * 1000;
@@ -20,8 +23,12 @@ const HIDDEN = ["draft", "planning", "cancelled"];
 // The GERAR's own default (app_settings.church_timezone).
 const TZ = "Europe/Luxembourg";
 const COLS = ["id", "title", "date", "start_time", "end_time", "status"];
+const FACTS = ["location", "series_id", "created_at"];
 
-function createGerarCultos({ link, settings, log = console.warn, now = () => Date.now(), timers = { setInterval, clearInterval } }) {
+// The latest row, as the agenda and the GERAR's own functions read it.
+const ZONE = "app_settings?select=church_timezone&order=updated_at.desc.nullslast&limit=1";
+
+function createGerarCultos({ link, settings, onRead = null, log = console.warn, now = () => Date.now(), timers = { setInterval, clearInterval } }) {
     let every = null;
     let reading = null;
 
@@ -38,9 +45,9 @@ function createGerarCultos({ link, settings, log = console.warn, now = () => Dat
         const device = cfg().device && cfg().device.id;
         const at = now() + ((link.skew && link.skew()) || 0);
         const day = (ms) => encodeURIComponent(new Date(ms).toISOString());
-        const rows = await link.rest("GET", `events?select=${COLS.join(",")}&status=not.in.(${HIDDEN.join(",")})&date=gte.${day(at - 2 * DAY_MS)}&date=lte.${day(at + 2 * DAY_MS)}&order=date.asc&limit=${LIMIT}`);
+        const rows = await link.rest("GET", `events?select=${[...COLS, ...FACTS].join(",")}&status=not.in.(${HIDDEN.join(",")})&date=gte.${day(at - 2 * DAY_MS)}&date=lte.${day(at + 2 * DAY_MS)}&order=date.asc&limit=${LIMIT}`);
         if (!Array.isArray(rows)) return;
-        const zone = await link.rest("GET", "app_settings?select=church_timezone&limit=1").catch((err) => {
+        const zone = await link.rest("GET", ZONE).catch((err) => {
             if (err.code === "offline" || err.code === "needs") throw err;
             log(`[gerar] fuso da igreja: ${err.status || ""} ${err.pg || ""} ${err.message}`);
             return null;
@@ -53,6 +60,7 @@ function createGerarCultos({ link, settings, log = console.warn, now = () => Dat
         const cultos = { list, tz };
         if (JSON.stringify(c.cultos) !== JSON.stringify(cultos)) settings.keep(KEY, { ...c, cultos });
         if (link.changed) link.changed();
+        if (onRead) onRead({ rows, tz: (Array.isArray(zone) && zone[0] && zone[0].church_timezone) || "" });
     }
 
     // One read at a time. A refusal is only said: the touch is the test of
@@ -96,4 +104,4 @@ function createGerarCultos({ link, settings, log = console.warn, now = () => Dat
     };
 }
 
-module.exports = { createGerarCultos, READ_MS };
+module.exports = { createGerarCultos, READ_MS, ZONE };
