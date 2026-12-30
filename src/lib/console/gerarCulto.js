@@ -8,7 +8,7 @@
 // Pure, tested.
 import { gerarPage } from "./gerarView.js";
 import { gerarEvent } from "./gerarImport.js";
-import { HOUR, dayOf, nextDay, hhmm, cultoWindow } from "../../../shared/cultoTime.mjs";
+import { HOUR, dayOf, nextDay, hhmm, formatIn, cultoWindow } from "../../../shared/cultoTime.mjs";
 
 export { cultoWindow };
 // The team does not see these in the GERAR.
@@ -34,7 +34,7 @@ export function pickCulto(list, now, tz, chosen = null) {
     return { culto, near };
 }
 
-const piece = (at, tz, options) => new Intl.DateTimeFormat("pt-BR", { timeZone: tz, ...options }).format(at).replace(".", "");
+const piece = (at, tz, options) => formatIn("pt-BR", tz, options).format(at).replace(".", "");
 // "Sáb, 21 de nov"; `year` adds "de 2027".
 export function dayWords(at, tz, year = false) {
     const week = piece(at, tz, { weekday: "short" });

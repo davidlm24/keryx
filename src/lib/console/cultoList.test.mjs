@@ -119,6 +119,66 @@ test("a culto made here is offered as well, one with no hour after the others, a
     assert.equal(cultoOffer(list(now, { services: [hand("e", "2027-01-03", "19:00"), used(noite)], activeId: "e" }), now), null, "the active one is as near");
 });
 
+test("with one active that has begun, what began before it or with it is never offered: the same culto made by hand", () => {
+    const mao = hand("h", "2027-01-03", "10:00", { title: "Culto de domingo" });
+    const offer = (hour, extra = {}) => cultoOffer(list(at("2027-01-03", hour), { events: [manha, noite], services: [mao], activeId: "h", ...extra }), at("2027-01-03", hour))?.key ?? null;
+    for (const hour of ["09:30", "09:59", "10:00", "10:01", "10:30", "11:59", "12:59"]) assert.equal(offer(hour), null, hour);
+    // Over here, since a culto made by hand has no end, and the GERAR's twin not yet.
+    assert.equal(offer("13:30"), "gerar-n");
+    assert.equal(offer("13:30", { events: [manha] }), null);
+    assert.equal(offer("18:30"), "gerar-n");
+    // A later one of today that is nearer still is.
+    assert.equal(offer("10:50", { events: [manha, event("j", "2027-01-03", "11:00")] }), "gerar-j");
+    // "Feito" on the one made by hand: its twin was done with it.
+    const feito = { services: [{ ...mao, status: "COMPLETED" }], activeId: "" };
+    assert.equal(offer("11:45", { ...feito, events: [manha] }), null);
+    assert.equal(offer("11:45", feito), "gerar-n");
+    // The evening's activated on the eve: the morning's is nearer, and has its turn.
+    const cedo = { services: [used(noite)], activeId: "gerar-n" };
+    assert.deepEqual(["09:30", "10:30", "18:30"].map((h) => offer(h, cedo)), ["gerar-m", "gerar-m", null]);
+    // Active with no hour: what is still to begin, never what is running.
+    const semHora = { services: [{ ...mao, startTime: "" }] };
+    assert.deepEqual(["09:30", "10:30", "18:30"].map((h) => offer(h, semHora)), ["gerar-m", "gerar-n", "gerar-n"]);
+});
+
+test("a culto at midnight is offered, and among today's, while everybody gets ready for it", () => {
+    const virada = event("v", "2027-01-01", "00:00", { title: "Culto da virada", end_time: "01:30" });
+    const seen = (day, hour, extra = {}) => { const l = list(at(day, hour), { events: [virada, event("w", "2027-01-01", "19:00")], ...extra }); return [keys(l.today), keys(l.next), cultoOffer(l, at(day, hour))?.key ?? null]; };
+    assert.deepEqual(seen("2026-12-31", "20:59"), [[], ["gerar-v", "gerar-w"], null]);
+    assert.deepEqual(seen("2026-12-31", "21:00"), [["gerar-v"], ["gerar-w"], "gerar-v"]);
+    assert.deepEqual(seen("2026-12-31", "23:30"), [["gerar-v"], ["gerar-w"], "gerar-v"]);
+    assert.deepEqual(seen("2027-01-01", "00:01"), [["gerar-v", "gerar-w"], [], "gerar-v"]);
+    const noite31 = event("e", "2026-12-31", "18:00", { end_time: "19:30" });
+    assert.equal(seen("2026-12-31", "23:30", { events: [noite31, virada], services: [used(noite31)], activeId: "gerar-e" })[2], "gerar-v", "the evening's is over");
+    // Tomorrow's with no hour known is tomorrow's.
+    assert.deepEqual(seen("2026-12-31", "23:30", { events: [event("x", "2027-01-01", null, { date: "2026-12-31T23:10:00Z" })], services: [hand("y", "2027-01-01", "")] })[0], []);
+});
+
+test("one row with a day or an hour nobody can read never takes the others with it", () => {
+    // "26" typed as the year is what Chromium's date field keeps as 0026.
+    const bad = [["ano", "0026-12-27", "19:00"], ["ano2", "0027-01-03", ""], ["mes", "2026-13-45", "19:00"], ["zero", "0000-00-00", ""], ["longe", "9999-12-31", ""], ["cinco", "20277-01-03", "10:00"], ["hora", "2027-01-03", "25:00"], ["minuto", "2027-01-03", "10:75"]];
+    const l = list(at("2027-01-03", "18:30"), { events: [noite], services: bad.map(([id, date, startTime]) => hand(id, date, startTime)) });
+    assert.equal(l.all.length, bad.length + 1);
+    assert.equal(l.today.length + l.next.length + l.past.length, l.all.length);
+    assert.equal(cultoOffer(l, at("2027-01-03", "18:30")).key, "gerar-n");
+    const of = Object.fromEntries(l.all.map((e) => [e.key, e]));
+    assert.deepEqual([of.ano.day, of.ano.over, of.ano.label], ["0026-12-27", true, "Ensaio · Dom, 27 de dez de 26 · 19:00"], "the year says what is wrong");
+    assert.deepEqual(["mes", "zero", "cinco"].map((k) => [of[k].day, of[k].time, of[k].at]), Array(3).fill(["", "", null]));
+    assert.deepEqual(["hora", "minuto"].map((k) => [of[k].day, of[k].time]), Array(2).fill(["2027-01-03", ""]), "the day is known, the hour is not");
+});
+
+test("a list of years is made without a new formatter for each date", () => {
+    const now = at("2027-01-03", "09:00");
+    const services = Array.from({ length: 300 }, (_, i) => hand(`s${i}`, new Date(now - i * 3 * 86400000).toISOString().slice(0, 10), "19:00"));
+    const make = () => cultoList({ services, agenda: { list: [manha, noite], tz: TZ }, now });
+    const first = make();
+    const { DateTimeFormat } = Intl;
+    let made = 0;
+    Intl.DateTimeFormat = function (...args) { made += 1; return new DateTimeFormat(...args); };
+    try { assert.deepEqual(make(), first); } finally { Intl.DateTimeFormat = DateTimeFormat; }
+    assert.equal(made, 0);
+});
+
 test("a menu never loses today's nor the active one behind the cultos ahead", () => {
     const weeks = Array.from({ length: 14 }, (_, i) => event(`w${i}`, new Date(at("2027-01-10", "12:00") + i * 7 * 86400000).toISOString().slice(0, 10), "10:00"));
     const ontem = event("o", "2026-12-20", "20:00");

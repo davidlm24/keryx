@@ -10,15 +10,34 @@
 
 export const HOUR = 3600000;
 
-const parts = (at, tz, options) => Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: tz, ...options }).formatToParts(at).map((p) => [p.type, p.value]));
+// One formatter of each kind: making one is the slow part, and a list of the
+// church's cultos asks for thousands of dates while the console waits. A zone
+// nobody knows throws (RangeError) every time.
+const formats = new Map();
+export function formatIn(locale, tz, options) {
+    const key = `${locale} ${tz} ${JSON.stringify(options)}`;
+    if (!formats.has(key)) formats.set(key, new Intl.DateTimeFormat(locale, { timeZone: tz, ...options }));
+    return formats.get(key);
+}
+
+const DAY = { year: "numeric", month: "2-digit", day: "2-digit" };
 const CLOCK = { hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" };
+const WALL = { ...DAY, ...CLOCK };
+const parts = (at, tz, options) => Object.fromEntries(formatIn("en-CA", tz, options).formatToParts(at).map((p) => [p.type, p.value]));
+// A date field keeps "26" typed as the year as 0026, and Intl says 26.
+const dayText = (p) => `${p.year.padStart(4, "0")}-${p.month}-${p.day}`;
+
+// A date nobody can read (2026-13-45, an imported row) is never an error here,
+// or one row takes the whole list with it: no instant (NaN), no day, no hour ("").
+//
 // An instant (ms) -> its day there, "2026-12-24", and its hour, "20:00".
-export const dayOf = (at, tz) => { const p = parts(at, tz, { year: "numeric", month: "2-digit", day: "2-digit" }); return `${p.year}-${p.month}-${p.day}`; };
-export const timeOf = (at, tz) => { const p = parts(at, tz, CLOCK); return `${p.hour}:${p.minute}`; };
+export const dayOf = (at, tz) => (Number.isFinite(at) ? dayText(parts(at, tz, DAY)) : "");
+export const timeOf = (at, tz) => { if (!Number.isFinite(at)) return ""; const p = parts(at, tz, CLOCK); return `${p.hour}:${p.minute}`; };
 export const nextDay = (day, n) => dayOf(Date.parse(`${day}T00:00:00Z`) + n * 24 * HOUR, "UTC");
 const offsetOf = (at, tz) => {
-    const p = parts(at, tz, { year: "numeric", month: "2-digit", day: "2-digit", ...CLOCK });
-    return Date.parse(`${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}:${p.second}Z`) - Math.floor(at / 1000) * 1000;
+    if (!Number.isFinite(at)) return NaN;
+    const p = parts(at, tz, WALL);
+    return Date.parse(`${dayText(p)}T${p.hour}:${p.minute}:${p.second}Z`) - Math.floor(at / 1000) * 1000;
 };
 // "2026-12-24", "20:00" there -> the instant (ms). Twice: the night the
 // clocks change, the first guess may be on the other side.
@@ -27,8 +46,13 @@ export const instantOf = (day, time, tz) => {
     const guess = wall - offsetOf(wall, tz);
     return wall - offsetOf(guess, tz);
 };
-// "9:05", "19:00:00" -> "09:05", "19:00"; null when it is no hour.
-export const hhmm = (v) => { const m = /^\s*(\d{1,2}):(\d{2})/.exec(String(v || "")); return m ? `${m[1].padStart(2, "0")}:${m[2]}` : null; };
+// "9:05", "19:00:00" -> "09:05", "19:00"; null when it is no hour ("25:00").
+// "24:00" is one: the midnight a day ends with.
+export const hhmm = (v) => {
+    const m = /^\s*(\d{1,2}):(\d{2})/.exec(String(v || ""));
+    const text = m ? `${m[1].padStart(2, "0")}:${m[2]}` : "";
+    return m && (text === "24:00" || (Number(m[1]) < 24 && Number(m[2]) < 60)) ? text : null;
+};
 
 // When a culto is near: { from, end, to } (ms), or null (no date): from the
 // midnight of the day before to 3 h after its end. `date` is the instant it

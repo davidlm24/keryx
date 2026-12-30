@@ -87,6 +87,7 @@ test("a culto of the GERAR is known by its id, the same words here and in the st
 
 test("hhmm: an hour with or without seconds, else null", () => {
     assert.deepEqual(["9:05", "19:00:00", " 07:30", "", null, "sete"].map(hhmm), ["09:05", "19:00", "07:30", null, null, null]);
+    assert.deepEqual(["23:59", "24:00", "24:01", "25:00", "10:75"].map(hhmm), ["23:59", "24:00", null, null, null]);
     assert.equal(timeOf(Date.parse("2026-12-27T23:00:00Z"), "Europe/Luxembourg"), "00:00");
     assert.equal(dayOf(Date.parse("2026-12-27T23:00:00Z"), "Europe/Luxembourg"), "2026-12-28");
 });
@@ -99,6 +100,18 @@ const want = (event = {}) => cultoFromEvent({ ...EVENT, ...event }, LUX, GERAR);
 // The row as its first use made it, and what somebody did to it since.
 const row = (event = {}, more = {}) => ({ id: gerarCultoId(EVENT.id), ...want(event), gerar_change: null, theme_id: "natal", notes: "Santa ceia", ...more });
 const after = (r, patch) => ({ ...r, ...patch });
+
+test("a day nobody can read is no day, never an error; a year of two digits keeps its zeros", () => {
+    assert.deepEqual([nextDay("0026-12-31", 1), nextDay("2026-13-45", 1), dayOf(NaN, LUX), timeOf(NaN, LUX)], ["0027-01-01", "", "", ""]);
+    assert.ok(Number.isNaN(instantOf("2026-13-45", "19:00", LUX)));
+    assert.ok(Number.isNaN(instantOf("9999-12-31", "24:00", "Pacific/Auckland")), "the last day a date holds");
+    const wall = instantOf("0026-12-27", "19:00", LUX);
+    assert.deepEqual([dayOf(wall, LUX), timeOf(wall, LUX)], ["0026-12-27", "19:00"]);
+    // An end that is no hour is an end not known.
+    assert.equal(cultoWindow({ date: "2026-12-27T09:00:00Z", start_time: "10:00", end_time: "25:00" }, LUX).end, Date.parse("2026-12-27T09:00:00Z"));
+    // A zone nobody knows is still refused (gerarAgenda.cjs asks it that way).
+    assert.throws(() => dayOf(0, "Lua/Base"), RangeError);
+});
 
 test("over is 3 h after the end, for a culto past midnight too", () => {
     const w = cultoWindow({ date: "2026-12-31T21:00:00Z", start_time: "22:00", end_time: "00:30" }, LUX);

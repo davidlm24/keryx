@@ -15,13 +15,18 @@ const NO_NAME = "Culto sem nome";
 const YEAR_MS = 180 * 24 * HOUR;
 // Not going to happen, or already closed in the GERAR.
 const CLOSED = new Set(["cancelled", "archived", "finished", "gone"]);
+// One that begins after midnight is today's from here: people get ready for the
+// culto da virada on the 31st.
+const SOON_MS = 3 * HOUR;
 
 // What the clock reads of a row, in the shape of an event: its own columns are
 // the truth (the main process keeps a GERAR one in step), its end the GERAR's.
+// A day nobody can read is no day, an hour none is no hour.
 function factsOf(row, tz) {
     const day = /^\d{4}-\d{2}-\d{2}/.exec(String(row.date || ""))?.[0];
     const start = hhmm(row.startTime) || hhmm(row.time);
-    return { date: day ? new Date(instantOf(day, start || "00:00", tz)).toISOString() : null, start_time: start, end_time: row.gerar?.end_time || null };
+    const at = day ? instantOf(day, start || "00:00", tz) : NaN;
+    return { date: Number.isFinite(at) ? new Date(at).toISOString() : null, start_time: start, end_time: row.gerar?.end_time || null };
 }
 
 function entry(row, event, { activeId, now, tz }) {
@@ -58,8 +63,9 @@ const byTime = (a, b) => a.day.localeCompare(b.day) || (a.time || "99:99").local
 // `services`: the Service rows; `agenda`: { list, tz } or null; `activeId`: the
 // church's active culto; `now`: ms, on the GERAR's clock when there is one. ->
 //   all     every culto once, by day and hour
-//   today   of the church's day, and one that began before it and is not over
-//           (a vigília is not "yesterday's" at midnight)
+//   today   of the church's day; one that began before it and is not over (a
+//           vigília is not "yesterday's" at midnight); one of tomorrow that
+//           begins within 3 hours
 //   next    after today, the nearest first; with no day, last
 //   past    the others, the latest first
 //   active  the active one, wherever it is, or null
@@ -73,11 +79,11 @@ export function cultoList({ services, agenda = null, activeId = "", now, tz = ag
         ...[...events].filter(([key]) => !used.has(key)).map(([, e]) => entry(null, e, ctx)),
     ].sort(byTime);
     const day = dayOf(now, tz);
-    const today = all.filter((e) => e.day === day || (e.day && e.day < day && !e.over));
+    const isToday = (e) => Boolean(e.day) && (e.day === day || (e.day < day ? !e.over : Boolean(e.time) && e.at - now <= SOON_MS));
     return {
-        today,
+        today: all.filter(isToday),
         active: all.find((e) => e.active) || null,
-        next: [...all.filter((e) => e.day > day), ...all.filter((e) => !e.day)],
+        next: [...all.filter((e) => e.day > day && !isToday(e)), ...all.filter((e) => !e.day)],
         past: all.filter((e) => e.day && e.day < day && e.over).reverse(),
         all,
     };
@@ -87,10 +93,19 @@ export function cultoList({ services, agenda = null, activeId = "", now, tz = ag
 // "Feito" here, nor closed or over in the GERAR —, unless it is the active one
 // already. So the evening's is offered with the morning's still active. One
 // not published yet is never offered; active, it counts as any other.
+//
+// Behind what the church is at, nothing is offered: what began before the active
+// one, or with it, once that has begun, and what began with one already done.
+// Most often it is the same culto made by hand, which has no end here: its twin
+// of the GERAR would ask to take its place all through the service.
 export function cultoOffer(list, now) {
     const away = (e) => (!e.time ? Infinity : now < e.at ? e.at - now : Math.max(0, now - e.end));
+    const active = list.today.find((e) => e.active && !e.done && !CLOSED.has(e.state));
+    // Active with no hour known: it may have begun already.
+    const since = !active || (active.time && active.at > now) ? -Infinity : active.time ? active.at : now;
+    const behind = (e) => Boolean(e.time) && (e.at <= since || list.today.some((d) => d.done && d.time && d.at === e.at));
     const near = list.today
-        .filter((e) => !e.over && !e.done && !CLOSED.has(e.state) && (e.active || ["published", "own"].includes(e.state)))
+        .filter((e) => !e.over && !e.done && !CLOSED.has(e.state) && (e.active || (["published", "own"].includes(e.state) && !behind(e))))
         .map((e) => ({ e, away: away(e) }))
         .sort((a, b) => (a.away === b.away ? 0 : a.away - b.away) || b.e.active - a.e.active || Boolean(b.e.serviceId) - Boolean(a.e.serviceId) || byTime(a.e, b.e));
     return near.length && !near[0].e.active ? near[0].e : null;
