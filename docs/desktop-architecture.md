@@ -1575,9 +1575,12 @@ syncs whenever Drive does. Conflict rule: last edit wins per row
          A culto that comes from the GERAR has the GERAR's columns that way too
          (title, date, startTime, location, `gerar`, `gerar_change`), and no other
          culto does (`ownDates`). It is one row per event, `gerar-<event id>`,
-         made by its first use (`fromGerar`) at the event's own date with those
-         columns at the reading's; deleted (a 0.2.40), it keeps all its columns in
-         `_read`, to come back whole or, on the next use, clean.
+         made by its first use (`fromGerar`) at the event's own date, with those
+         columns at the reading's and the empty ones at nobody's (`[at, ""]`):
+         each apart from the row's, so an edit of another column leaves it there.
+         Deleted (a 0.2.40), it keeps all its columns in `_read`: whole again in
+         the same `applyRemote` while it is active or has a setlist here, else
+         clean on its next use.
       2. **What the sender does not mention** (an older KERYX): the row moves
          on, that column stays at the version it had, and an earlier change
          that arrives later still fills it. What this version does not know is

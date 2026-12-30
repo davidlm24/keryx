@@ -265,9 +265,10 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   computer in `LOCAL_USER_FIELDS`; `npm test` checks the entity. Only
   writes through the store's operations reach the sync outbox (`_outbox`;
   `importRows` and `applyRemote` record nothing, so remote changes never
-  echo back; the one exception: a row edited after a delete by a KERYX that
-  does not know one of its own-date columns goes once more, as it is here,
-  `applyOne` in db/store.cjs).
+  echo back; the exceptions, for a delete made by an older KERYX: a row edited
+  after it that lost its own-date columns goes once more, as it is here, and a
+  culto of the GERAR in use here is whole again, `applyOne` and `applyRemote`
+  in db/store.cjs).
 - **Sincronização entre computadores** (owner 2026-10-16; "Google Drive
   direto" 2026-10-26/27, PRs 1–4; docs/desktop-architecture.md §8b): the
   church's Google account, entered inside KERYX on every computer, as in
