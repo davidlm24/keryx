@@ -169,6 +169,7 @@ test("the database is read-only from the network", async (t) => {
         ["User", "update", ["local", { logo_url: "x" }]],
         ["ProjectionDevice", "update", [device.id, { is_online: true }]],
         ["ProjectionDevice", "delete", [device.id]],
+        ["Service", "fromGerar", [{ title: "Culto", date: "2026-12-27", gerar: { id: "e1" } }, "2026-12-20T00:00:00Z"]],
         ["VideoSync", "create", [{ video_url: "x" }]],
         ["VideoSync", "update", ["x", { status: "played" }]],
     ]) {
@@ -176,6 +177,7 @@ test("the database is read-only from the network", async (t) => {
         assert.equal(res.status, 403, `${entity}.${op}`);
     }
     assert.equal(f.store.call("Song", "get", [song.id]).title, "A");
+    assert.deepEqual(f.store.call("Service", "list", []), []);
 
     const missing = await (await f.db({ entity: "ServiceItem", op: "get", args: ["nope"] })).json();
     assert.equal(missing.error.status, 404);

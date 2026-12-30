@@ -143,6 +143,14 @@
       ],
       "default": "DRAFT",
       "description": "Status do culto"
+    },
+    "gerar": {
+      "type": "object",
+      "description": "Culto que vem do GERAR: os fatos do evento como o GERAR os diz ({ from, id, title, date, start_time, end_time, location, status, series_id, created_at }; cultoFromEvent em shared/cultoTime.mjs), sempre na mesma ordem e nunca com a hora da leitura. A linha e gerar-<id do evento>; title, date, startTime e location saem daqui. Vazio = culto feito no KERYX"
+    },
+    "gerar_change": {
+      "type": "object",
+      "description": "Culto que vem do GERAR: o que mudou la depois do primeiro uso, para o aviso ({ what: [coluna ou status], from: { coluna: valor }, to: { coluna: valor }, when: ISO }). O visto e de cada computador, nunca daqui"
     }
   },
   "required": [

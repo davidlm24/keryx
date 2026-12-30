@@ -13,7 +13,7 @@
 
 const crypto = require("node:crypto");
 const { DatabaseSync } = require("node:sqlite");
-const { isSynced, syncRow, SYNC_ENTITIES, LOCAL_USER_FIELDS, OWN_DATE_FIELDS, READ_FROM } = require("./syncScope.cjs");
+const { isSynced, syncRow, SYNC_ENTITIES, LOCAL_USER_FIELDS, OWN_DATE_FIELDS, READ_FROM, GERAR_CULTO, isGerarCulto, ownDates } = require("./syncScope.cjs");
 const { NEVER, newer, versionOf, advance, fileOf, cellsOf, joinRead, readAfter, lineVersions, sentVersions, mergeRow } = require("./fieldVersions.cjs");
 const { dbProblem } = require("./dbErrors.cjs");
 const { mediaNameOf, relocated } = require("./relocate.cjs");
@@ -44,6 +44,8 @@ const READ = "_read";
 // kept one by one (`fields.<name>`; up to 0.2.38 together, `fields`).
 const PARKED = "_parked";
 const PARKED_LIMIT = 50000;
+// When a culto of the GERAR is born if the event does not say: any day, the same everywhere.
+const GERAR_BORN = "2000-01-01T00:00:00.000Z";
 
 const SYSTEM_FIELDS = new Set(["id", "created_date", "updated_date", "created_by", "created_by_id"]);
 const SQL_TYPES = { text: "TEXT", real: "REAL", integer: "INTEGER", boolean: "INTEGER", json: "TEXT" };
@@ -362,24 +364,31 @@ function storeOver(db, { schema, log }) {
         setRead(entity, id, v.read);
     }
 
-    // The columns a whole write leaves as they were unless it says them.
-    const apartOf = (entity) => [...(OWN_DATE_FIELDS[entity] || []), ...(strangers[entity] || [])];
+    // The columns a whole write leaves as they were unless it says them: `own`,
+    // the row's with a date of their own (ownDates), and a newer KERYX's.
+    const apartOf = (entity, own = []) => [...own, ...(strangers[entity] || [])];
+
+    // The columns a row keeps once deleted, for an edit later than the delete:
+    // its own, and all of a culto of the GERAR, which may come back whole
+    // (bringBackCulto).
+    const keptOf = (entity, def, own) => entity === "Service" && own.length
+        ? Object.keys(def.columns).filter((f) => f !== "id" && f !== "updated_date")
+        : own.filter((f) => def.columns[f]);
 
     // The versions after a local write of `data` at `at` over `was` (none: a
-    // new row). Only columns with a date of their own: the row stays at its own.
+    // new row). Only columns with a date of their own (`own`): the row stays at its own.
     // `swapped`: the row as it was, when the write gives it another file: what
     // was read from the old one stays with it, and what the row holds now is
     // said of the new one.
-    function written(entity, def, data, at, was, swapped = null) {
+    function written(entity, def, data, at, was, own = [], swapped = null) {
         const me = { at, pc: pcId };
         const said = Object.keys(data).filter((f) => def.columns[f] && data[f] !== undefined && !SYSTEM_FIELDS.has(f));
         if (!was) return advance({ row: NEVER, fields: {} }, me, Object.keys(def.columns), apartOf(entity));
-        const own = OWN_DATE_FIELDS[entity] || [];
         if (swapped) {
             const file = READ_FROM[entity];
-            return { ...advance(was, me, [...said, ...own], apartOf(entity)), read: readAfter(swapped, was, own, file, fileOf(data, file)) };
+            return { ...advance(was, me, [...said, ...own], apartOf(entity, own)), read: readAfter(swapped, was, own, file, fileOf(data, file)) };
         }
-        if (!said.length || !said.every((f) => own.includes(f))) return advance(was, me, said, apartOf(entity));
+        if (!said.length || !said.every((f) => own.includes(f))) return advance(was, me, said, apartOf(entity, own));
         return { row: was.row, fields: { ...was.fields, ...Object.fromEntries(said.map((f) => [f, me])) }, read: was.read };
     }
 
@@ -463,8 +472,9 @@ function storeOver(db, { schema, log }) {
         const was = versionsHere(entity, String(id), here);
         const at = afterAll(was);
         const file = READ_FROM[entity];
-        const before = file && data[file] !== undefined ? getRow(def, id) : null;
-        const versions = written(entity, def, data, at, was, before && fileOf(before, file) !== fileOf(data, file) ? before : null);
+        const swaps = file && data[file] !== undefined;
+        const before = swaps || entity === "Service" ? getRow(def, id) : null;
+        const versions = written(entity, def, data, at, was, ownDates(entity, id, before), swaps && fileOf(before, file) !== fileOf(data, file) ? before : null);
         const row = update(entity, def, id, data, versions.row.at === at ? at : null);
         record(entity, def, "upsert", row, at, data, versions);
         return row;
@@ -479,8 +489,22 @@ function storeOver(db, { schema, log }) {
         if (!isSynced(entity)) return;
         prepare(`INSERT OR REPLACE INTO ${quote(TOMBSTONES)} (entity, id, deleted_at) VALUES (?, ?, ?)`)
             .run(entity, id, at);
-        record(entity, def, "delete", old, at, null, { row: { at, pc: pcId }, fields: {}, read: readAfter(old, was, OWN_DATE_FIELDS[entity] || [], READ_FROM[entity]) });
+        record(entity, def, "delete", old, at, null, { row: { at, pc: pcId }, fields: {}, read: readAfter(old, was, keptOf(entity, def, ownDates(entity, id, old)), READ_FROM[entity]) });
     }
+
+    // A culto of the GERAR made here, or made again after a delete, inside a
+    // transaction: `incoming` at the versions `sent`, over what the deleted row
+    // kept, column by column, the newer of each.
+    function bearCulto(def, id, incoming, sent) {
+        const columns = Object.keys(def.columns).filter((f) => f !== "id" && f !== "updated_date");
+        const { taken, versions } = mergeRow({ columns: [...columns, ...(strangers.Service || [])], old: null, mine: versionsHere("Service", id, null), incoming, sent, apart: columns });
+        const row = insert("Service", def, { ...taken, id, updated_date: versions.row.at }, { keepSystem: true });
+        record("Service", def, "upsert", row, latest(versions), row, versions);
+        return row;
+    }
+    // Just after a delete, never now: whatever was chosen on another computer
+    // since then is later than the row that comes back.
+    const justAfter = (at) => new Date(Date.parse(at) + 1).toISOString();
 
     // -- Reads ----------------------------------------------------------------
 
@@ -641,6 +665,35 @@ function storeOver(db, { schema, log }) {
             emit([event(entity, "create", row)]);
             return row;
         },
+        // The first use of a culto of the GERAR (owner 2026-12-30): `culto` is
+        // what cultoFromEvent (shared/cultoTime.mjs) answers, `readAt` when the
+        // GERAR said it. One row per event on every computer: "gerar-<event id>".
+        // One that is here is returned as it is. A new one is born at the
+        // event's own date, never now: two computers that use it before they
+        // hear of each other make the same row, and what was chosen on the first
+        // wins over the second's empty columns. Only the GERAR's columns are as
+        // new as the reading. One deleted (a KERYX 0.2.40) comes back clean.
+        fromGerar(entity, def, [culto, readAt]) {
+            const { gerar, title, date, startTime, location } = isPlainObject(culto) ? culto : {};
+            if (entity !== "Service" || !isPlainObject(gerar) || typeof gerar.id !== "string" || !/^[A-Za-z0-9_-]+$/.test(gerar.id) || !/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new StoreError("Culto do GERAR inválido.", 400);
+            const id = `${GERAR_CULTO}${gerar.id}`;
+            const here = getRow(def, id);
+            if (here) return here;
+            const row = transaction(() => {
+                const born = toIso(gerar.created_at) || GERAR_BORN;
+                const gone = versionsHere(entity, id, null).row;
+                const stamp = (at) => ({ at, pc: pcId });
+                const at = stamp(gone && gone.at >= born ? justAfter(gone.at) : born);
+                const said = { title: title || "", date, startTime: startTime || "", location: location || "", gerar };
+                const now = new Date().toISOString();
+                const read = toIso(readAt) || born;
+                const fields = Object.fromEntries(Object.keys(said).map((f) => [f, stamp(read < now ? read : now)]));
+                const blank = Object.fromEntries(Object.entries(def.columns).map(([f, col]) => [f, col.default ?? null]));
+                return bearCulto(def, id, { ...blank, ...said, created_date: born }, { row: at, fields: { ...fields, gerar_change: stamp(born) }, read: {} });
+            });
+            emit([event(entity, "create", row)]);
+            return row;
+        },
         bulkCreate(entity, def, [rows]) {
             if (!Array.isArray(rows)) throw new StoreError("bulkCreate precisa de uma lista.", 400);
             const created = transaction(() => rows.map((data) => {
@@ -750,6 +803,20 @@ function storeOver(db, { schema, log }) {
         return fn(entity, def, args);
     }
 
+    // A culto of the GERAR that a KERYX 0.2.40 deleted while it is the church's
+    // active one or still has a setlist (syncControl.cjs): whole again, each
+    // column at the version it had, so what another computer knows better, or
+    // chose since, still wins. null = it is here, or nothing is known of it.
+    function bringBackCulto(id) {
+        const def = entityDef("Service");
+        if (!isGerarCulto(id) || getRow(def, id)) return null;
+        const { row: gone, read } = versionsHere("Service", String(id), null);
+        if (!gone || !read[""]?.title || !read[""].date) return null;
+        const row = transaction(() => bearCulto(def, String(id), {}, { row: { at: justAfter(gone.at), pc: pcId }, fields: {}, read: {} }));
+        emit([event("Service", "create", row)]);
+        return row;
+    }
+
     // Import keeps ids and timestamps so cross-references survive; re-running
     // replaces rows with the same id. Emits no events and records nothing.
     function importRows(entity, rows) {
@@ -801,12 +868,12 @@ function storeOver(db, { schema, log }) {
         return Object.fromEntries(rows.filter((r) => r.value !== null).map((r) => [r.value, r.n]));
     }
 
-    // Deletes of synced entities after `since` (ISO; none = all), oldest first.
-    function tombstones(since) {
+    // Deletes of synced entities (or of one) after `since` (ISO; none = all), oldest first.
+    function tombstones(since, entity = null) {
         const after = toIso(since);
-        const sql = `SELECT entity, id, deleted_at FROM ${quote(TOMBSTONES)}`
-            + (after ? " WHERE deleted_at > ?" : "") + " ORDER BY deleted_at, entity, id";
-        return prepare(sql).all(...(after ? [after] : [])).map((r) => ({ ...r }));
+        const where = [after && "deleted_at > ?", entity && "entity = ?"].filter(Boolean).join(" AND ");
+        const sql = `SELECT entity, id, deleted_at FROM ${quote(TOMBSTONES)}${where ? ` WHERE ${where}` : ""} ORDER BY deleted_at, entity, id`;
+        return prepare(sql).all(...[after, entity].filter(Boolean)).map((r) => ({ ...r }));
     }
 
     // Forgets the marks older than `before` (every computer has seen them).
@@ -1040,7 +1107,8 @@ function storeOver(db, { schema, log }) {
         const id = String(change.id);
         const old = getRow(def, id);
         const mine = versionsHere(entity, id, old);
-        const apart = (OWN_DATE_FIELDS[entity] || []).filter((f) => def.columns[f]);
+        const dated = ownDates(entity, id, old || change.row);
+        const apart = keptOf(entity, def, dated);
         const file = READ_FROM[entity];
         sent.read = knownRead(def, apart, sent.read);
 
@@ -1055,7 +1123,7 @@ function storeOver(db, { schema, log }) {
         // older KERYX that does not know a column of OWN_DATE_FIELDS did not keep
         // what it was at: the edit's line may hold an older one, so the row goes
         // again as it is here, at its own versions (no edit, and nothing answers it).
-        if (gone && old && apart.some((f) => !Object.values(sent.read).some((cells) => f in cells))) {
+        if (gone && old && dated.some((f) => def.columns[f] && !Object.values(sent.read).some((cells) => f in cells))) {
             record(entity, def, "upsert", old, afterAll(mine), old, mine);
         }
         // What the delete says was read from the row's files still counts.
@@ -1239,6 +1307,7 @@ function storeOver(db, { schema, log }) {
         swapRows,
         countBy,
         tombstones,
+        bringBackCulto,
         pruneTombstones,
         outbox,
         pruneOutbox,
