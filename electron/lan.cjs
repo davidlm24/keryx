@@ -468,13 +468,21 @@ function createLanServer({ distDir, mediaDir, bundledDir, store, live = null, ge
     // The controle remoto's own sign-in: on, with a code, and the cookie
     // that code made (a new code or Desconectar todos signs every phone out).
     const remoteOn = () => doorOn(getConfig());
-    const isRemote = (req) => remoteOn() && safeEqual(parseCookies(req.headers.cookie)[REMOTE_COOKIE] || "", remoteToken(getConfig().remote));
+    const hasCode = (req) => {
+        const { remote } = getConfig();
+        return Boolean(remote?.code && remote.secret) && safeEqual(parseCookies(req.headers.cookie)[REMOTE_COOKIE] || "", remoteToken(remote));
+    };
+    const isRemote = (req) => remoteOn() && hasCode(req);
     // The Púlpito has no door of its own: it lives under the Controle's.
     const roleOn = (role) => (role === "control" || role === "pulpit") && remoteOn();
-    // The phone paired by QR this request comes from, its door open, or null.
-    const pairedOf = (req) => {
+    // The phone paired by QR this request comes from, or null; pairedOf: only
+    // with its door open.
+    const deviceOf = (req) => {
         const value = devices ? parseCookies(req.headers.cookie)[DEVICE_COOKIE] : "";
-        const device = value ? devices.check(value) : null;
+        return value ? devices.check(value) : null;
+    };
+    const pairedOf = (req) => {
+        const device = deviceOf(req);
         return device && roleOn(device.role) ? device : null;
     };
     // The phone's role: the Controle's code wins, else the phone paired by QR
@@ -485,13 +493,15 @@ function createLanServer({ distDir, mediaDir, bundledDir, store, live = null, ge
         return { role: device ? device.role : null, device };
     };
     const roleOf = (req) => whoOf(req).role;
-    // A phone that was the Equipe's, by the cookies it kept. Asked only of one
-    // with no role: a Controle or a Púlpito that still carries them is what
-    // it is. It opens nothing.
-    const formerTeam = (req) => {
+    // A phone that was the Equipe's, by the cookies it kept. A Controle or a
+    // Púlpito that still carries them is what it is, its door open or not. It
+    // opens nothing.
+    const keptTeam = (req) => {
         const cookies = parseCookies(req.headers.cookie);
         return Boolean(cookies[TEAM_COOKIE]) || cookies[SIDE_COOKIE] === "team";
     };
+    const isOurs = (req) => hasCode(req) || Boolean(deviceOf(req));
+    const formerTeam = (req) => keptTeam(req) && !isOurs(req);
     // Signed in only as a phone (no PIN cookie while the screens have a
     // PIN): it reads only what its page uses — the live state, the media,
     // the church's profile (User), and its own event stream.
@@ -525,7 +535,7 @@ function createLanServer({ distDir, mediaDir, bundledDir, store, live = null, ge
             // still a code.
             if (role && (asked === role || asked === "team")) return res.writeHead(303, { Location: REMOTE_PATH }).end();
             // Remembered, so what this phone asks next knows it too.
-            const known = asked === "team" ? { "Set-Cookie": phoneCookie(SIDE_COOKIE, "team") } : {};
+            const known = asked === "team" && !isOurs(req) ? { "Set-Cookie": phoneCookie(SIDE_COOKIE, "team") } : {};
             return remoteOn() ? html(res, 200, codePage(), known) : html(res, 404, notFoundPage, known);
         }
         if (req.method !== "POST") return res.writeHead(405).end();
@@ -691,14 +701,17 @@ function createLanServer({ distDir, mediaDir, bundledDir, store, live = null, ge
     // on again goes back by itself), unless the page was just picked on the
     // device (&picked=1, from its start page), which becomes the one kept.
     function handleEvents(req, res, url) {
-        if (clients.size >= MAX_CLIENTS) return json(res, 503, { error: { message: "Telas demais ligadas." } });
-        res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store", Connection: "keep-alive" });
-        res.write("retry: 3000\n\n");
         const asked = url ? String(url.searchParams.get("screen") || "").replace(/\/+$/, "") : "";
         const who = whoOf(req);
         const { role } = who;
-        const screen = SCREEN_PATHS.has(asked) || (asked === REMOTE_PATH && role) ? asked : "";
-        const phone = screen === REMOTE_PATH;
+        const phone = asked === REMOTE_PATH;
+        // The phones' page with no role is signed out: with no PIN it was let in
+        // as a screen, "Tela na rede" in the console and then "com problema".
+        if (phone && !role) return json(res, 401, { error: { message: "Código do controle remoto necessário.", status: 401 } });
+        if (clients.size >= MAX_CLIENTS) return json(res, 503, { error: { message: "Telas demais ligadas." } });
+        res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store", Connection: "keep-alive" });
+        res.write("retry: 3000\n\n");
+        const screen = phone || SCREEN_PATHS.has(asked) ? asked : "";
         const askedId = url ? String(url.searchParams.get("id") || "") : "";
         const screenId = !phone && screens && screens.validId(askedId) ? askedId : null;
         const win = String((screenId && url.searchParams.get("win")) || "");
@@ -760,7 +773,7 @@ function createLanServer({ distDir, mediaDir, bundledDir, store, live = null, ge
         }
     }
 
-    function serveIndex(req, res, route) {
+    function serveIndex(req, res, route, headers = {}) {
         let body;
         try {
             body = fs.readFileSync(path.join(dist, "index.html"), "utf8");
@@ -770,7 +783,7 @@ function createLanServer({ distDir, mediaDir, bundledDir, store, live = null, ge
         // Tells the app to talk to this server instead of picking the cloud
         // backend, and a browser too old for it to say so (oldBrowser.cjs).
         body = body.replace("<head>", () => `<head><script>${headScript(route)}</script>${route === REMOTE_PATH ? REMOTE_META : ""}`);
-        return html(res, 200, body, { "Cache-Control": "no-cache" });
+        return html(res, 200, body, { "Cache-Control": "no-cache", ...headers });
     }
 
     function serveFile(req, res, file, headers) {
@@ -810,7 +823,9 @@ function createLanServer({ distDir, mediaDir, bundledDir, store, live = null, ge
         if (routeNow === REMOTE_PATH && req.method === "GET") {
             if (!remoteOn() && !formerTeam(req)) return html(res, 404, notFoundPage);
             if (!roleOf(req)) return res.writeHead(303, { Location: CODE_PATH }).end();
-            return serveIndex(req, res, REMOTE_PATH);
+            // In, with what it kept of the Equipe: forgotten, or it would be
+            // taken for hers the day it is disconnected.
+            return serveIndex(req, res, REMOTE_PATH, keptTeam(req) ? { "Set-Cookie": [phoneCookie(TEAM_COOKIE, ""), phoneCookie(SIDE_COOKIE, "control")] } : {});
         }
 
         // A signed-in phone also reads what the screens read (the live

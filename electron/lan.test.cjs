@@ -882,6 +882,25 @@ test("equipe: an invite of hers, still in its 24 h, goes to the sign-in address;
     assert.equal((await page(f.base, "/lan/pair?t=nope")).status, 410);
 });
 
+// With no PIN any device hears the screens' stream, so a page left open came
+// back as "Tela na rede" in the console, then as "1 com problema".
+test("the phones' page has no stream without a role: signed out it is no screen of the console's", async (t) => {
+    const f = await started(WAS_TEAM, { pairing: true, onRemote: async () => ({ ok: true }) });
+    t.after(() => f.lan.stop());
+    const phone = await remoteSignedIn(f);
+    const stream = (cookie) => listen(t, `${f.base}/api/events?screen=%2FRemote&id=abcdefgh12345678&win=zzzzzzzz12345678`, cookie ? { headers: { cookie } } : {});
+    for (const cookie of [teamCookie(f.cfg), "keryx_side=team", "keryx_remote=velho", ""]) {
+        assert.equal((await stream(cookie)).status, 401, cookie.slice(0, 15));
+        assert.deepEqual(f.lan.clients(), [], cookie.slice(0, 15));
+    }
+    // The Controle's own, once its door closes.
+    f.cfg.phones = { enabled: false };
+    assert.equal((await stream(phone)).status, 401);
+    f.cfg.phones = { enabled: true };
+    assert.equal((await stream(phone)).status, 200);
+    assert.deepEqual(f.lan.clients().map((c) => [c.screen, c.role]), [["/Remote", "control"]]);
+});
+
 test("equipe: a valid Controle or Púlpito wins over everything that phone kept of the Equipe", async (t) => {
     const f = await started(WAS_TEAM, { pairing: true, onRemote: async (action, _args, ctx) => ({ ok: true, data: action === "state" ? { role: ctx.role } : undefined }) });
     t.after(() => f.lan.stop());
@@ -890,11 +909,45 @@ test("equipe: a valid Controle or Púlpito wins over everything that phone kept 
     for (const [role, cookie] of [["control", await remoteSignedIn(f)], ["control", (await paired(f, "control")).cookie], ["pulpit", (await paired(f, "pulpit")).cookie]]) {
         const all = `${was}; ${cookie}`;
         assert.equal(await roleOf(all), role);
-        assert.equal((await page(f.base, "/Remote", { cookie: all })).status, 200);
+        // Its page forgets the Equipe for good; one with nothing of hers is left alone.
+        const home = await page(f.base, "/Remote", { cookie: all });
+        assert.equal(home.status, 200);
+        assert.match(home.headers.get("set-cookie"), /^keryx_team=; Path=\/; Max-Age=0; .*keryx_side=control; Path=\/; Max-Age=31536000; /, role);
+        assert.equal((await page(f.base, "/Remote", { cookie: `keryx_side=control; ${cookie}` })).headers.get("set-cookie"), null, role);
         // An old "Equipe…" link: back to its own page, no code asked.
         const back = await page(f.base, "/lan/remote-code?role=team", { cookie: all });
         assert.deepEqual([back.status, back.headers.get("location")], [303, "/Remote"], role);
         assert.equal(back.headers.get("set-cookie"), null, "and it is not marked as the Equipe's");
+    }
+});
+
+test("equipe: a phone of the Controle or the Púlpito is not hers while its door is closed either", async (t) => {
+    const f = await started(WAS_TEAM, { pairing: true, onRemote: async () => ({ ok: true }) });
+    t.after(() => f.lan.stop());
+    const was = `${teamCookie(f.cfg)}; keryx_side=team`;
+    const mine = [await remoteSignedIn(f), (await paired(f, "control")).cookie, (await paired(f, "pulpit")).cookie];
+    for (const closed of [{ phones: { enabled: false } }, { remote: { ...f.cfg.remote, enabled: false } }]) {
+        const open = { phones: f.cfg.phones, remote: f.cfg.remote };
+        Object.assign(f.cfg, closed);
+        for (const cookie of mine) {
+            const all = `${was}; ${cookie}`;
+            // As any phone of the Controle's: it is off, and it waits.
+            assert.equal((await send(f, { v: 2, action: "state" }, { cookie: all })).status, 404);
+            assert.equal((await page(f.base, "/Remote", { cookie: all })).status, 404);
+            const asked = await page(f.base, "/lan/remote-code?role=team", { cookie });
+            assert.deepEqual([asked.status, asked.headers.get("set-cookie")], [404, null], "an old link does not make it hers");
+        }
+        Object.assign(f.cfg, open);
+        for (const cookie of mine) assert.equal((await send(f, { v: 2, action: "state" }, { cookie: `${was}; ${cookie}` })).status, 200, "back on: nothing to type");
+    }
+    // Disconnected by the operator, what is left is only the Equipe's.
+    f.devices.removeRole("pulpit");
+    f.cfg.phones = { enabled: false };
+    assert.equal((await send(f, { v: 2, action: "state" }, { cookie: `${was}; ${mine[2]}` })).status, 401);
+    // A Controle never opened here has no code nor key.
+    for (const remote of [undefined, { enabled: false }]) {
+        f.cfg.remote = remote;
+        assert.equal((await send(f, { v: 2, action: "state" }, { cookie: `${was}; ${mine[0]}` })).status, 401);
     }
 });
 
@@ -1220,11 +1273,16 @@ test("screens by their own id: the console sends one to a page, and it goes back
     assert.doesNotMatch(await framesUntil(picked, (s) => s.includes("event: nav"), 300), /event: nav/);
     assert.equal(screens.get(ID).page, "/Projection");
     c.abort();
-    // A phone never takes an id.
+    // A phone never takes an id, signed in or not.
+    const PHONE = "celulardodavi1";
+    f.cfg.remote = REMOTE.remote;
+    const cookie = await remoteSignedIn({ base });
     const d = new AbortController();
-    await listen(t, `${base}/api/events?screen=%2FRemote&id=${ID}`, { signal: d.signal });
-    await new Promise((r) => setTimeout(r, 100));
+    assert.equal((await listen(t, `${base}/api/events?screen=%2FRemote&id=${PHONE}`, { signal: d.signal, headers: { cookie } })).status, 200);
+    assert.ok(await until(() => lan.clients().some((cl) => cl.screen === "/Remote")));
     assert.ok(!lan.clients().some((cl) => cl.screen === "/Remote" && cl.screenId));
+    assert.equal((await fetch(`${base}/api/events?screen=%2FRemote&id=${PHONE}`)).status, 401);
+    assert.equal(box.saved[PHONE], undefined);
     d.abort();
     assert.ok(await until(() => lan.clients().length === 0));
 });

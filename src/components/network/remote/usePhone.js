@@ -11,8 +11,9 @@ const WAKE_MS = 300;
 
 // What only the console knows (the Setlist, the next item, the timers, the
 // Bíblia's edition…): `state`, asked on mount, when the phone comes back on
-// screen or online, when what is on air changes, and every 20 s while it is
-// on screen — never pushed (shared/remoteProtocol.json, notes.split).
+// screen or online, when the link drops, when what is on air changes, and
+// every 20 s while it is on screen — never pushed (shared/remoteProtocol.json,
+// notes.split).
 // gate: "off" (the remote was turned off) | "closed" (no console) | null.
 export function usePhoneState(live) {
     const [state, setState] = useState(null);
@@ -56,7 +57,11 @@ export function usePhoneState(live) {
         document.addEventListener("visibilitychange", wake);
         window.addEventListener("pageshow", wake);
         window.addEventListener("online", wake);
+        // The link just dropped. A phone signed out by the computer (a new code,
+        // the door closed) is refused its stream, which never opens to say so.
+        const unlink = keryx.connection.subscribe((c) => { if (c.phase === "reconnecting" && c.attempt === 1) wake(); });
         return () => {
+            unlink();
             clearTimeout(timer.current);
             clearInterval(id);
             document.removeEventListener("visibilitychange", wake);
