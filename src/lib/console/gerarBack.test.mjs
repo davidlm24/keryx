@@ -1,7 +1,8 @@
 // node --test src/lib/console/gerarBack.test.mjs   (npm test)
 import test from "node:test";
 import assert from "node:assert/strict";
-import { statusBack, removeBack, replyBack, replyLine, pushWords, fileAgainSay, REMOVED_NOTE, REFUSED } from "./gerarBack.js";
+import { createRequire } from "node:module";
+import { statusBack, removeBack, removeQuestion, replyBack, replyLine, pushWords, fileAgainSay, REMOVED_NOTE, REFUSED } from "./gerarBack.js";
 
 const ped = { id: "row-1", kind: "pedido", source: "gerar", external_id: "req-1", gerar_status: "in_review" };
 
@@ -18,6 +19,43 @@ test("Excluir… cancels it in the GERAR with a note; never one already closed o
     assert.equal(removeBack({ ...ped, gerar_status: "declined" }), null);
     assert.equal(removeBack({ ...ped, gerar_status: "completed" }), null);
     assert.equal(removeBack({ ...ped, source: "" }), null);
+});
+
+const { createGerarOutbox } = createRequire(import.meta.url)("../../../electron/gerarOutbox.cjs");
+const from = { ...ped, sender: "Ana" };
+const PC = { id: "dev-1", name: "PC do som" };
+
+test("Excluir… promises the GERAR's cancellation only where the queue takes it: a computer connected to it, precisa de você too", () => {
+    const states = {
+        conectado: [{ state: "on", device: PC }, true],
+        "sem contato": [{ state: "offline", device: PC }, true],
+        "precisa de você": [{ state: "needs", device: PC }, true],
+        "nunca conectado, ou desconectado aqui": [{ state: "off", device: null }, false],
+        "not asked yet, or no desktop": [null, false],
+    };
+    for (const [name, [status, goes]] of Object.entries(states)) {
+        const data = { gerar: { device: status?.device || null } };
+        const queue = createGerarOutbox({
+            link: { status: () => ({ configured: true, state: "offline", device: data.gerar.device }) },
+            settings: { get: (k, d) => data[k] ?? d, set: (k, v) => { data[k] = v; }, keep: (k, v) => { data[k] = v; } },
+            store: { call() {} }, log: () => {}, timers: { setTimeout: () => 1, clearTimeout: () => {} },
+        });
+        assert.equal(queue.add(removeBack(from)).queued, goes, `${name}: the queue`);
+        assert.deepEqual(removeQuestion(from, status), {
+            title: "Excluir o pedido?",
+            text: goes ? "O pedido de Ana sai desta lista e é cancelado no GERAR." : "O pedido de Ana sai desta lista.",
+        }, `${name}: the question`);
+    }
+});
+
+test("Excluir… of what does not go back says nothing of the GERAR, connected or not", () => {
+    for (const status of [{ state: "on", device: PC }, null]) {
+        assert.equal(removeQuestion({ ...from, gerar_status: "completed" }, status).text, "O pedido de Ana sai desta lista.");
+        assert.equal(removeQuestion({ ...from, gerar_status: "cancelled", sender: "" }, status).text, "O pedido de alguém da equipe sai desta lista.");
+        assert.equal(removeQuestion({ kind: "pedido", side: "operator" }, status).text, "O pedido que você anotou sai desta lista.");
+        assert.deepEqual(removeQuestion({ ...from, kind: "chat" }, status), { title: "Excluir a mensagem?", text: "A mensagem de Ana sai desta lista." });
+        assert.equal(removeQuestion({ kind: "chat", side: "operator" }, status).text, "A sua mensagem sai desta lista.");
+    }
 });
 
 test("the reply's queue entry, and its line under the bubble", () => {

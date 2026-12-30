@@ -1,7 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { keryx } from "@/api/keryxClient";
-import { pushToGerar, retryGerarFile } from "@/hooks/useGerar";
-import { statusBack, removeBack } from "@/lib/console/gerarBack";
+import { pushToGerar, retryGerarFile, useGerar } from "@/hooks/useGerar";
+import { statusBack, removeBack, removeQuestion } from "@/lib/console/gerarBack";
 import Icon from "./Icon";
 import { Btn, IconBtn, Empty, Seg } from "./kx";
 import { useConfirm } from "./ConfirmDialog";
@@ -297,14 +297,9 @@ const pinTo = (el, at) => {
 // Excluir… (asks first) and Adicionar à Mídia, for both tabs.
 export function useMessageTools(c, data) {
     const confirm = useConfirm();
+    const { status: gerar } = useGerar();
     const remove = async (r) => {
-        const what = isPedido(r) ? "o pedido" : "a mensagem";
-        const whose = r.side === "operator"
-            ? (isPedido(r) ? "O pedido que você anotou" : "A sua mensagem")
-            : `${isPedido(r) ? "O pedido" : "A mensagem"} de ${r.sender || "alguém da equipe"}`;
-        // From the GERAR: cancelled there, "Excluído na mesa" (wave 3).
-        const back = removeBack(r);
-        if (!(await confirm({ title: `Excluir ${what}?`, text: `${whose} sai desta lista${back ? " e é cancelado no GERAR" : ""}.` }))) return;
+        if (!(await confirm(removeQuestion(r, gerar)))) return;
         try {
             // A GERAR row two computers both brought goes with its copy (oneGerarCopy shows one).
             const copies = r.source === "gerar" && r.external_id
@@ -312,7 +307,8 @@ export function useMessageTools(c, data) {
                 : [];
             const ids = new Set([r.id, ...(Array.isArray(copies) ? copies.map((x) => x.id) : [])]);
             for (const id of ids) await keryx.entities.ServiceMessage.delete(id);
-            pushToGerar(back, c.say);
+            // From the GERAR: cancelled there, "Excluído na mesa" (wave 3).
+            pushToGerar(removeBack(r), c.say);
         } catch (err) { c.say(err?.message || "Não foi possível excluir."); }
     };
     const saveLink = async (r) => {
