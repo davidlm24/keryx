@@ -57,8 +57,8 @@ export const stripLine = (line) => String(line ?? "").replace(INLINE_RE, (all, t
 
 // A note for the musicians (owner 2026-11-26): "// suave" alone on a line,
 // or after the line ("Rompe cadeias // 2x"), Holyrics' comment mark. Like a
-// chord it rides only in the chorded twin, so the Palco (and the Pastor, the
-// Equipe's Cifra) draw it in italics where it was written and the projector
+// chord it rides only in the chorded twin, so the Palco (and the Pastor)
+// draw it in italics where it was written and the projector
 // never shows it. "://" (a link) is not one.
 const NOTE_MARK_RE = /(^|[^:])\/\/(.*)$/;
 // Printed lyrics write "cante duas vezes" as //Santo é o Senhor// (or

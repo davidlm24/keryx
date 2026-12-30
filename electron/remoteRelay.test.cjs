@@ -91,10 +91,8 @@ test("everything else is told at once to try again, and changes nothing", async 
 
 test("only the Controle has the exception", async () => {
     const { relay, live } = await fixture();
-    for (const role of ["team", "pulpit"]) {
-        for (const action of ["end", "black", "clear"]) assert.equal((await atOnce(relay.command(action, {}, { role }))).message, RESTARTING, role);
-        assert.throws(() => remoteCommand({ v: 2, action: "end" }, role), (e) => e.status === 403, "and lan.cjs refuses it before");
-    }
+    for (const action of ["end", "black", "clear"]) assert.equal((await atOnce(relay.command(action, {}, { role: "pulpit" }))).message, RESTARTING, action);
+    assert.throws(() => remoteCommand({ v: 2, action: "end" }, "pulpit"), (e) => e.status === 403, "and lan.cjs refuses it before");
     assert.ok(live.get().content);
 });
 
@@ -103,7 +101,7 @@ test("a role nobody knows, or none, is refused at once: neither the console nor 
         const { relay, live, sent } = await fixture();
         relay.listening(up);
         const { rev } = live.get();
-        for (const meta of [undefined, {}, { role: "" }, { role: null }, { role: "admin" }, { role: "toString" }]) {
+        for (const meta of [undefined, {}, { role: "" }, { role: null }, { role: "admin" }, { role: "team" }, { role: "toString" }]) {
             for (const action of ["end", "black", "next", "state"]) {
                 assert.deepEqual(await atOnce(relay.command(action, {}, meta)), { ok: false, message: PROTOCOL.messages.forbidden, status: 403, code: "forbidden" }, `${JSON.stringify(meta)} ${action}`);
             }

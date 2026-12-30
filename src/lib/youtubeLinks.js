@@ -12,8 +12,9 @@ export function videoLink(text) {
     return id ? `https://www.youtube.com/watch?v=${id}` : null;
 }
 
-// A link from the phone or the console's Novo pedido: only YouTube (youtube.com, youtu.be), kept as the
-// one URL rebuilt from its id, never what was typed. -> the URL | null.
+// The link of a pedido (the GERAR's, the console's Novo pedido): only YouTube
+// (youtube.com, youtu.be), kept as the one URL rebuilt from its id, never
+// what was typed. -> the URL | null.
 const YOUTUBE_HOSTS = new Set(["youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be"]);
 export function youtubeLink(value) {
     let url;

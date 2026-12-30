@@ -40,8 +40,8 @@
 //                              checked as electron/lan.cjs checks it, run by
 //                              the console tab listening on. The preview has
 //                              no codes: no cookie = the Controle, a cookie
-//                              keryx_role=team the Equipe's phone, pulpit the
-//                              Púlpito's, any other value refused (403)
+//                              keryx_role=pulpit the Púlpito's phone, any
+//                              other value refused (403)
 //   GET  /__keryx/remote-events  Server-Sent Events: "remote" commands, to the
 //                              console tab that connected last
 //   POST /__keryx/remote-result  { id, ok, message, status, code, data }: its answer

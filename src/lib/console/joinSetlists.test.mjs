@@ -54,7 +54,7 @@ test("an item added to the list that goes, before that computer knew, reaches th
     assert.deepEqual(a.shows(), ["do A", "do B"]);
     later();
     // B, not told yet: a song above its own, which moves down and is edited,
-    // and a message of the Equipe.
+    // and a message of the team.
     b.call("ServiceItem", "bulkUpdate", [{ id: doB.id, order: 1 }]);
     b.song(rb.id, "do B, logo depois", 0);
     b.call("ServiceItem", "update", doB.id, { requested_by: "Ana" });

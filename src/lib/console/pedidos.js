@@ -1,10 +1,11 @@
-// The Pedidos and Chat tabs (Rodada Q, PR2; S12 = B, S14 = A): the Equipe's
-// chat and song requests of the culto (ServiceMessage rows, made by the
-// controle remoto's runner or synced from another computer) and the
+// The Pedidos and Chat tabs (Rodada Q, PR2; S12 = B, S14 = A): the team's
+// chat and song requests of the culto (ServiceMessage rows, brought from the
+// GERAR or synced from another computer; the ones of before 2026-12-30 may be
+// from the Equipe's phones) and the
 // operator's own (side "operator": a reply in the Chat, a pedido noted with
 // Novo pedido, written by the console through the store). Pure: the tabs,
 // the console's toast and the tabs' unread dots read it. Every text here
-// came from a phone or a field: the tabs render it as plain text, never as
+// came from the GERAR or a field: the tabs render it as plain text, never as
 // HTML.
 import { fold } from "../bibleSearch.js";
 import { mediaIcon, mmss } from "./libraryRows.js";
@@ -28,7 +29,7 @@ export const messagesInOrder = (rows = []) => oneGerarCopy(rows.slice().sort((a,
 
 export const isPedido = (r) => r?.kind === "pedido";
 export const isDone = (r) => r?.status === "done";
-// Written on the console ("" or team = a phone of the Equipe, rows of before too).
+// Written on the console ("" or team = the team: the GERAR, or a phone of before).
 export const isOperator = (r) => r?.side === "operator";
 export const OPERATOR = "Operador";
 
@@ -86,7 +87,7 @@ export function freshMessages(rows = [], told = new Set(), now = Date.now()) {
     return messagesInOrder(rows).filter((r) => r?.id && !isOperator(r) && !told.has(r.id) && Math.abs(now - ms(r)) <= FRESH_MS);
 }
 
-// A tab's dot and the balloon's number: the rows of the Equipe sent after the
+// A tab's dot and the balloon's number: the rows of the team sent after the
 // last one the operator saw (`seen`, an ISO time; none = everything is new).
 export const unreadCount = (rows = [], seen = "") => rows.filter((r) => !isOperator(r) && at(r) > String(seen || "")).length;
 
@@ -204,7 +205,7 @@ export function operatorChat(text, sentAt = new Date().toISOString()) {
 // when that song is in the library; mediaId (S15) only when that video or
 // audio is in the Mídia, and never beside a songId. `media`: the console's
 // Mídia rows. -> { fields } | { error, message }
-// A YouTube link (owner 2026-11-10, as the phone's sheet): kept only as the
+// A YouTube link (owner 2026-11-10): kept only as the
 // URL rebuilt from its id (youtubeLink); a link that is not YouTube's is an
 // error. With a link the louvor may be left empty: its name is `linkTitle`
 // (YouTube's title, which the form asks for), else "Vídeo do YouTube".
@@ -238,7 +239,7 @@ export function pedidoItem(r) {
 // which addStageToSetlist lays on the ServiceItem it makes.
 export const withPedido = (stage, r) => (stage ? { ...stage, extra: pedidoItem(r) } : null);
 // A pedido's YouTube link as the stage wants it: the url and the title the
-// card says (the phone's name, or the one the console took from YouTube).
+// card says (the name it came with, or the one the console took from YouTube).
 // -> { url, title } | null (no link).
 export function pedidoYouTube(r) {
     if (!r?.link) return null;

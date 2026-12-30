@@ -102,12 +102,12 @@ test("a screen that misses a poll is still online: it drops only 10 s later", ()
 
 test("a phone on /Remote is never a screen: no row, no count, no banner when it sleeps", () => {
     const phone = { ip: "::ffff:192.168.0.31", screen: "/Remote", role: "control", label: "Controle remoto", agent: "Android Mobile", since: "a" };
-    const team = { ...phone, ip: "::ffff:192.168.0.32", role: "team" };
+    const pulpit = { ...phone, ip: "::ffff:192.168.0.32", role: "pulpit" };
     assert.equal(isPhone(phone), true);
     assert.equal(isPhone(tv), false);
-    assert.deepEqual(screenClients([tv, phone, team]), [tv]);
+    assert.deepEqual(screenClients([tv, phone, pulpit]), [tv]);
     assert.deepEqual(screenClients(null), []);
-    let seen = remember({}, { outputs: [proj(true)], clients: [tv, phone, team] }, at(19, 0));
+    let seen = remember({}, { outputs: [proj(true)], clients: [tv, phone, pulpit] }, at(19, 0));
     assert.deepEqual(Object.keys(seen).sort(), [localId("/Projection"), netId(tv)].sort());
     let h = outputHealth({ outputs: [proj(true)], seen });
     assert.equal(h.status.compact, "2 telas", "the projector and the TV, not the phones");

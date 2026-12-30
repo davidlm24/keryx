@@ -6,7 +6,7 @@ import { revealAction } from "../console/school.js";
 import {
     pulpitView,
     capsOf, canRun, kindOf, allowed, airHeader, bannerOf, slideInfo, slideRows, playerInfo, volumeStep,
-    followInfo, timerInfo, setlistRows, dragTarget, dragShift, setlistStrip, SWAP_TO,
+    followInfo, timerInfo, setlistRows, dragTarget, dragShift, setlistStrip,
     MEDIA_CHIPS, libraryArgs, emptyList, joinPage, mediaRow, sendMediaArgs,
     fieldRef, fieldBook, tapVerse, clearBibleSelection, refLabel, bibleArgs, BIBLE_SECTIONS, bibleVersions,
     coverOf, nowBarInfo, addToSetlistArgs, biblePlanArgs,
@@ -338,7 +338,7 @@ test("a picture, a video, a timer or an aviso over the slides: the phone says so
     assert.equal(coverOf(applyOp(emptyState(T), "tool.show", { mode: "clock" }, T)), "");
 });
 
-test("the text hidden in Camadas: the phone, the Púlpito and the Equipe say it, never the slide as on air (297)", () => {
+test("the text hidden in Camadas: the phone and the Púlpito say it, never the slide as on air (297)", () => {
     const hidden = applyOp(song(), "layers.hide", { layer: "content" }, T + 1);
     const h = airHeader(hidden, { now: T + 102_000 });
     assert.deepEqual([h.tone, h.title, h.pos, h.since], ["amber", "Texto oculto", "", ""], "as Tela preta");
@@ -348,7 +348,6 @@ test("the text hidden in Camadas: the phone, the Púlpito and the Equipe say it,
     assert.equal(coverOf(hidden), "Texto oculto");
     const p = pulpitView(hidden);
     assert.deepEqual([p.tone, p.covered, p.text, p.arrows], ["covered", "Texto oculto nas telas", "Tu és digno\nde toda honra", true]);
-    assert.equal(teamStrip(hidden).text, "No ar · Texto oculto");
     // A clip or a timer over it is what the church sees.
     assert.equal(coverOf(applyOp(hidden, "tool.show", { mode: "timer", durationMs: 300000 }, T + 2)), "Timer");
     assert.equal(airHeader(applyOp(hidden, "video.show", { kind: "video", url: "http://x/v.mp4", title: "Clipe" }, T + 2)).title, "Clipe");
@@ -438,220 +437,44 @@ test("+ Setlist: songs, files and materials go; avisos never; a passage only wit
     assert.deepEqual(biblePlanArgs({ book: "João", chapter: 3, verseStart: 16, verseEnd: 17 }, "NVI"), { book: "João", chapter: 3, verseStart: 16, verseEnd: 17, version: "NVI" });
 });
 
-// ---- The Equipe (Rodada Q PR4) ----
-import {
-    roleOf, pageRole, tabsFor, teamStrip, cleanName, youtubeId, youtubeUrl, youtubeCover, pedidoArgs, chatArgs, PEDIDO_LIMITS,
-    messageRows, PICK_CHIPS, pedidoGlyph, teamSetlistRows, lyricParts, hasChords, songSub, hasUnseen, newestAt, requestsEvery, REQUESTS_CHAT_MS, REQUESTS_EVERY_MS, threadRows,
-} from "./remoteView.js";
+// ---- Which page the phone is ----
+import { roleOf, pageRole, tabsFor } from "./remoteView.js";
 import PROTOCOL from "../../../shared/remoteProtocol.json" with { type: "json" };
 
-test("the role picks the environment and its tabs", () => {
+test("the role picks the page and its tabs", () => {
     assert.equal(roleOf(null), null);
-    for (const role of ["control", "team", "pulpit"]) assert.equal(roleOf({ role, caps: [] }), role);
-    // A role this page does not know, or none, is no page at all: never the Controle's.
-    for (const odd of [{}, { caps: ["live"] }, { role: "" }, { role: null }, { role: "admin" }, { role: "toString" }]) {
+    for (const role of ["control", "pulpit"]) assert.equal(roleOf({ role, caps: [] }), role);
+    // A role this page does not know, or none, is no page at all: never the
+    // Controle's. "team" is one of them since the phones of the Equipe left.
+    for (const odd of [{}, { caps: ["live"] }, { role: "" }, { role: null }, { role: "admin" }, { role: "team" }, { role: "toString" }]) {
         assert.equal(roleOf(odd), null, JSON.stringify(odd));
         assert.deepEqual(tabsFor({ caps: PROTOCOL.caps, ...odd }), []);
-        assert.deepEqual(tabsFor({ caps: PROTOCOL.caps, ...odd }, "team"), [], "whatever the page was before");
+        assert.deepEqual(tabsFor({ caps: PROTOCOL.caps, ...odd }, "control"), [], "whatever the page was before");
     }
-    const team = tabsFor({ role: "team", caps: PROTOCOL.teamCaps });
-    assert.deepEqual(team.map(([k]) => k), ["chat", "songs", "setlist"], "N8: Chat (with the pedidos), Biblioteca, Setlist; no Bíblia");
-    assert.deepEqual(team.map(([, label]) => label), ["Chat", "Biblioteca", "Setlist"]);
-    const control = tabsFor({ role: "control", caps: PROTOCOL.caps.filter((c) => c !== "requests") });
+    const control = tabsFor({ role: "control", caps: PROTOCOL.caps });
     assert.deepEqual(control.map(([k]) => k), ["library", "present", "bible", "setlist", "more"], "the Biblioteca first (owner 2026-10-28, M1)");
     assert.equal(control[1][1], "No ar", "Apresentar is No ar (N1)");
-    // A team never gets a projection tab, whatever caps say.
-    assert.ok(!tabsFor({ role: "team", caps: PROTOCOL.caps }).some(([k]) => ["present", "library", "more"].includes(k)));
     // Before the console answers: the tabs of the page drawn, by its name, and no name is no tabs.
-    assert.deepEqual(tabsFor(null, "team").map(([k]) => k), ["chat", "songs", "setlist"]);
     assert.deepEqual(tabsFor(null, "control").map(([k]) => k), ["library", "present", "bible", "setlist", "more"]);
-    for (const none of [undefined, null, "", "admin", "pulpit"]) assert.deepEqual(tabsFor(null, none), [], String(none));
-    // A console without requests: no Chat tab.
-    assert.ok(!tabsFor({ role: "team", caps: ["library", "bible"] }).some(([k]) => k === "chat"));
+    for (const none of [undefined, null, "", "admin", "team", "pulpit"]) assert.deepEqual(tabsFor(null, none), [], String(none));
+    // A console without the Bíblia: no tab of it.
+    assert.ok(!tabsFor({ role: "control", caps: ["library", "live"] }).some(([k]) => k === "bible"));
 });
 
 test("the page a phone draws: the console's answer alone, else the role kept, else the Controle after a moment", () => {
-    const roles = ["control", "team", "pulpit"];
+    const roles = ["control", "pulpit"];
     for (const role of roles) {
         assert.equal(pageRole({ role }, { kept: "control", waited: true }), role);
         assert.equal(pageRole(null, { kept: role }), role, "a reload draws it at once");
     }
     // The answer has no role, or one nobody knows: whatever was kept, no page.
     for (const odd of [{}, { role: "admin" }]) for (const kept of [null, ...roles]) assert.equal(pageRole(odd, { kept, waited: true }), null);
-    // A role kept that this page does not know (one taken out by an update):
-    // it waits for the answer, and never passes for the Controle.
-    for (const kept of ["admin", "toString"]) for (const waited of [false, true]) assert.equal(pageRole(null, { kept, waited }), null, kept);
+    // A role kept that this page does not know ("team", taken out by the
+    // update): it waits for the answer, and never passes for the Controle.
+    for (const kept of ["team", "admin", "toString"]) for (const waited of [false, true]) assert.equal(pageRole(null, { kept, waited }), null, kept);
     // Never had an answer: a moment, then the Controle.
     assert.equal(pageRole(null, { waited: false }), null);
     assert.equal(pageRole(null, { waited: true }), "control");
-});
-
-test("every action an Equipe tab may run is one the contract lets the team run", () => {
-    for (const a of ["state", "library", "bibleFind", "songText", "requests", "chat.send", "request.send"]) assert.equal(PROTOCOL.actions[a].team, true, a);
-});
-
-test("the strip says what is on air and that the phone only reads", () => {
-    assert.deepEqual(teamStrip(song()), { tone: "air", text: "No ar · Tu és digno", pos: "1/3 · só leitura" });
-    assert.deepEqual(teamStrip(emptyState(T)), { tone: "grey", text: "Nada no ar", pos: "só leitura" });
-    // With no answer the strip has Atualizar, in the place of "só leitura" (mark 34 = A).
-    assert.deepEqual(teamStrip(song(), { stale: true }), { tone: "grey", text: "Sem sinal do computador", pos: "", refresh: true });
-    assert.deepEqual(teamStrip(song(), { unknown: true }), { tone: "amber", text: PROTOCOL.messages.unknownOutcome, pos: "", refresh: true });
-    assert.equal(teamStrip(null).refresh, undefined, "the page still opening has no button");
-    assert.equal(teamStrip(null).tone, "grey");
-});
-
-test("YouTube links: only YouTube's, rebuilt from the id", () => {
-    assert.equal(youtubeId("youtu.be/dQw4w9WgXcQ"), "dQw4w9WgXcQ");
-    assert.equal(youtubeId("https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=10"), "dQw4w9WgXcQ");
-    assert.equal(youtubeId("https://m.youtube.com/shorts/dQw4w9WgXcQ"), "dQw4w9WgXcQ");
-    assert.equal(youtubeId("https://vimeo.com/123"), null);
-    assert.equal(youtubeId("https://evil.com/?v=dQw4w9WgXcQ"), null);
-    assert.equal(youtubeId("https://u:p@youtube.com/watch?v=dQw4w9WgXcQ"), null);
-    assert.equal(youtubeUrl("youtu.be/dQw4w9WgXcQ"), "https://www.youtube.com/watch?v=dQw4w9WgXcQ");
-    assert.equal(youtubeCover("https://www.youtube.com/watch?v=dQw4w9WgXcQ"), "https://i.ytimg.com/vi/dQw4w9WgXcQ/mqdefault.jpg");
-});
-
-test("the pedido form against the contract's limits", () => {
-    assert.equal(pedidoArgs({ song: "Raridade" }).error, "from");
-    assert.equal(pedidoArgs({ from: "Lucas" }).error, "song");
-    assert.deepEqual(pedidoArgs({ from: " Lucas ", song: "Raridade", singer: "Ana", note: "Depois da oferta", songId: "s-1" }).args,
-        { from: "Lucas", song: "Raridade", singer: "Ana", note: "Depois da oferta", songId: "s-1" });
-    assert.equal(pedidoArgs({ from: "L", song: "x", songId: "bad id!" }).args.songId, undefined);
-    assert.equal(pedidoArgs({ from: "L", song: "x", link: "https://vimeo.com/1" }).message, PROTOCOL.messages.notYouTube);
-    assert.equal(pedidoArgs({ from: "L", song: "x", link: "youtu.be/dQw4w9WgXcQ" }).args.link, "https://www.youtube.com/watch?v=dQw4w9WgXcQ");
-    // A link alone is a pedido (vistoria 31/10): the console names it.
-    assert.deepEqual(pedidoArgs({ from: "L", link: "youtu.be/dQw4w9WgXcQ", singer: "Ana" }).args, { from: "L", singer: "Ana", link: "https://www.youtube.com/watch?v=dQw4w9WgXcQ" });
-    assert.equal(pedidoArgs({ from: "L", link: "https://vimeo.com/1" }).message, PROTOCOL.messages.notYouTube);
-    const long = pedidoArgs({ from: "N".repeat(99), song: "S".repeat(200), singer: "C".repeat(99), note: "O".repeat(400) }).args;
-    const spec = PROTOCOL.actions["request.send"].args;
-    assert.equal(long.from.length, spec.from.max);
-    assert.equal(long.song.length, spec.song.max);
-    assert.equal(long.singer.length, spec.singer.max);
-    assert.equal(long.note.length, spec.note.max);
-    assert.equal(cleanName("  Ana   Souza "), "Ana Souza");
-    assert.deepEqual(PEDIDO_LIMITS, { from: 40, singer: 60, song: 80, note: 200, link: 200, text: 280 });
-    // A video or an audio of the library (S15), never beside a song.
-    assert.deepEqual(pedidoArgs({ from: "Júlia", song: "Raridade · lyric video", mediaId: "m-1" }).args, { from: "Júlia", song: "Raridade · lyric video", mediaId: "m-1" });
-    assert.deepEqual(pedidoArgs({ from: "J", song: "x", songId: "s-1", mediaId: "m-1" }).args, { from: "J", song: "x", songId: "s-1" });
-    assert.equal(pedidoArgs({ from: "J", song: "x", mediaId: "bad id!" }).args.mediaId, undefined);
-});
-
-// S15 = A: Escolher da biblioteca's three tabs ask only what the Equipe
-// may read (the library's songs, the Mídia's videos and audios).
-test("the pedido sheet's tabs: Letras · Vídeos · Áudios", () => {
-    assert.deepEqual(PICK_CHIPS.map((c) => [c.key, c.label, c.icon]), [["songs", "Letras", "music"], ["video", "Vídeos", "film"], ["audio", "Áudios", "volume"]]);
-    const team = PROTOCOL.actions.library;
-    for (const c of PICK_CHIPS) {
-        const args = libraryArgs(c.key, "x", 0);
-        assert.ok(team.teamArgs.tab.includes(args.tab), c.key);
-        if (args.tab === "media") assert.ok(team.teamArgs.kind.includes(args.kind), c.key);
-    }
-    assert.deepEqual([{ media: "video" }, { media: "youtube" }, { media: "audio" }, { songId: "s" }, {}].map(pedidoGlyph), ["film", "youtube", "volume", "music", "music"]);
-});
-
-test("the chat composer: a text, or a link with a text of its own", () => {
-    assert.equal(chatArgs({ from: "L", text: "  " }).error, "text");
-    assert.deepEqual(chatArgs({ from: "L", text: "Oi" }).args, { from: "L", text: "Oi" });
-    assert.deepEqual(chatArgs({ from: "L", link: "youtu.be/dQw4w9WgXcQ" }).args, { from: "L", text: "Vídeo do YouTube", link: "https://www.youtube.com/watch?v=dQw4w9WgXcQ" });
-    assert.equal(chatArgs({ from: "L", text: "x".repeat(400) }).args.text.length, PROTOCOL.actions["chat.send"].args.text.max);
-});
-
-test("messages: mine on the right, a pedido's status", () => {
-    const rows = messageRows([
-        { id: "1", at: "2026-10-23T21:52:00.000Z", kind: "chat", from: "Marcos", text: "Oi", status: "open" },
-        { id: "2", at: "2026-10-23T21:55:00.000Z", kind: "pedido", from: "lucas", singer: "Ana", song: "Raridade", text: "", status: "open" },
-        { id: "3", at: "", kind: "pedido", from: "Ana", song: "X", status: "done", link: "https://www.youtube.com/watch?v=dQw4w9WgXcQ" },
-    ], "Lucas");
-    assert.equal(rows[0].mine, false);
-    assert.equal(rows[1].mine, true);
-    assert.equal(rows[1].status, "Enviado · aguardando o operador");
-    assert.equal(rows[2].status, "✓ Atendido");
-    assert.equal(rows[2].head, "Ana");
-    assert.ok(rows[2].cover.startsWith("https://i.ytimg.com/"));
-    assert.equal(messageRows([{ id: "x", from: "A" }], "")[0].mine, false);
-    assert.equal(rows[1].by, "Você pediu");
-    assert.equal(rows[0].by, "Pedido de Marcos");
-    assert.equal(rows[1].icon, "music");
-    assert.equal(messageRows([{ id: "v", kind: "pedido", from: "J", song: "Raridade", mediaId: "m", media: "video" }])[0].icon, "film");
-});
-
-test("the operator's rows say so (S12/S14), never mine even with my name", () => {
-    const rows = messageRows([
-        { id: "1", at: "2026-10-23T21:53:00.000Z", kind: "chat", side: "operator", from: "Operador", text: "Beleza", status: "open" },
-        { id: "2", at: "2026-10-23T21:54:00.000Z", kind: "chat", side: "team", from: "Operador", text: "Sou eu", status: "open" },
-        { id: "3", at: "2026-10-23T22:09:00.000Z", kind: "pedido", side: "operator", from: "Operador", singer: "Marcos", song: "Hino", status: "open" },
-    ], "Operador");
-    assert.deepEqual(rows.map((r) => [r.operator, r.mine]), [[true, false], [false, true], [true, false]]);
-    assert.match(rows[0].head, /^Operador · \d\d:\d\d$/);
-    assert.match(rows[1].head, /^Você · /);
-    assert.equal(rows[2].by, "Anotado pelo operador");
-    assert.equal(rows[2].status, "", "no \"aguardando\" on what the operator noted");
-});
-
-test("unseen: a row this phone did not send, newer than the last seen", () => {
-    const rows = [
-        { id: "1", at: "2026-10-23T21:52:00.000Z", from: "Lucas" },
-        { id: "2", at: "2026-10-23T21:55:00.000Z", side: "operator", from: "Operador" },
-    ];
-    assert.equal(newestAt(rows), "2026-10-23T21:55:00.000Z");
-    assert.equal(hasUnseen(rows, "", "Lucas"), true);
-    assert.equal(hasUnseen(rows, "2026-10-23T21:53:00.000Z", "Lucas"), true, "the operator's answer");
-    assert.equal(hasUnseen(rows, newestAt(rows), "Lucas"), false);
-    assert.equal(hasUnseen([rows[0]], "", "lucas"), false, "my own is never new to me");
-    assert.equal(hasUnseen([], "", "Lucas"), false);
-});
-
-test("the chat is asked every 5 s while it is open, the rest every 15 s", () => {
-    assert.equal(requestsEvery("chat", true), REQUESTS_CHAT_MS);
-    assert.equal(requestsEvery("chat", false), REQUESTS_EVERY_MS);
-    assert.equal(requestsEvery("pedido", true), REQUESTS_EVERY_MS);
-});
-
-test("the Equipe's setlist: on air and the next one marked, songs open", () => {
-    const rows = teamSetlistRows({ airItemId: "b", items: [
-        { id: "a", title: "Aviso", type: "ANNOUNCEMENT" },
-        { id: "b", title: "Tu és digno", type: "SONG", songId: "s1" },
-        { id: "s", title: "Palavra", type: "SECTION", section: true },
-        { id: "c", title: "João 3", type: "BIBLE" },
-    ] });
-    assert.deepEqual(rows.map((r) => r.tag ?? (r.section ? "sec" : null)), [null, "air", "sec", "next"]);
-    assert.equal(rows[1].songId, "s1");
-    assert.equal(rows[3].songId, null);
-    assert.ok(teamSetlistRows({ items: [{ id: "a", type: "SONG" }] }).every((r) => !r.tag));
-    assert.equal(teamSetlistRows({ items: [{ id: "a", type: "SONG", singer: " Ana " }] })[0].singer, "Ana", "who sings a pedido (S13)");
-});
-
-test("lyrics: chords cut out of the line, shown only with Cifra", () => {
-    const s = { artist: "Pedras Vivas", key: "G", parts: [{ name: "Estrofe 1", lines: ["[G]Te amo, [D]Deus", ""] }, { name: "", lines: [] }] };
-    assert.deepEqual(lyricParts(s), [{ name: "Estrofe 1", lines: [{ chords: "", text: "Te amo, Deus", note: "" }] }]);
-    assert.equal(lyricParts(s, { chords: true })[0].lines[0].chords, "G  D");
-    assert.equal(hasChords(s), true);
-    assert.equal(hasChords({ parts: [{ lines: ["sem"] }] }), false);
-    assert.equal(songSub(s), "Pedras Vivas · Tom G");
-    // A musicians' note (owner 2026-11-26): apart, alone or after the line; a link is not one.
-    assert.deepEqual(lyricParts({ parts: [{ name: "", lines: ["// suave", "[G]Rompe // 2x", "https://x.org"] }] })[0].lines,
-        [{ chords: "", text: "", note: "suave" }, { chords: "", text: "Rompe", note: "2x" }, { chords: "", text: "https://x.org", note: "" }]);
-});
-
-test("SWAP_TO: each side opens the sign-in on the other, never signed in by itself", () => {
-    // lan.cjs codePage reads ?role= (control | team) and asks for THAT side's code.
-    assert.equal(SWAP_TO.team, "/lan/remote-code?role=team");
-    assert.equal(SWAP_TO.control, "/lan/remote-code?role=control");
-});
-
-test("the Equipe's one thread: pedidos and chat merged by when they were sent (N8)", () => {
-    const pages = {
-        pedido: { total: 3, rows: [{ id: "p1", kind: "pedido", at: "2026-11-08T19:02:00Z" }, { id: "p2", kind: "pedido", at: "2026-11-08T19:10:00Z" }] },
-        chat: { total: 2, rows: [{ id: "c1", kind: "chat", at: "2026-11-08T19:01:00Z" }, { id: "c2", kind: "chat", at: "2026-11-08T19:05:00Z" }] },
-    };
-    const t = threadRows(pages);
-    assert.deepEqual(t.rows.map((r) => r.id), ["c1", "p1", "c2", "p2"]);
-    assert.equal(t.more, true, "the computer keeps an older pedido");
-    assert.equal(t.ready, true);
-    assert.deepEqual(threadRows({ pedido: null, chat: null }), { rows: [], more: false, ready: false });
-    assert.deepEqual(threadRows({ chat: { total: 1, rows: [{ id: "x", at: "1" }] } }).rows.map((r) => r.id), ["x"], "one kind alone");
-    // A tie in time: the id decides, the same order every time.
-    assert.deepEqual(threadRows({ pedido: { rows: [{ id: "b", at: "t" }] }, chat: { rows: [{ id: "a", at: "t" }] } }).rows.map((r) => r.id), ["a", "b"]);
 });
 
 test("N7: the passage on air controls itself from the Bíblia; the arrows name its verses", async () => {

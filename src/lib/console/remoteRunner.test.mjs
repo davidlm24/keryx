@@ -523,21 +523,15 @@ test("setlist.autoplay: the culto's switch, locked too; with no list yet, the sh
     assert.deepEqual(none.calls, [["setAutoplay", true]]);
 });
 
-// -- Rodada Q: setlist.add, and the Equipe (role team) ----------------------
+// -- Rodada Q: setlist.add ---------------------------------------------------
 
-// The console's Setlist and messages as fakes: what they were asked is in calls.
+// The console's Setlist as fakes: what they were asked is in calls.
 function planConsole(over = {}) {
     const d = fakeConsole(over);
-    d.messages = over.messages || [];
-    d.made = [];
     d.addToSetlist = async (stage) => { d.calls.push(["addToSetlist", stage.id]); return { added: [stage.title], left: 0 }; };
     d.addPassage = async (r) => { d.calls.push(["addPassage", r.ref, r.version]); return { title: `${r.ref.book} ${r.ref.chapter}:${r.nums.join("-")}` }; };
-    d.ensureService = async () => { d.calls.push(["ensureService"]); return "draft"; };
-    d.createMessage = async (fields) => { const row = { id: `msg${d.made.length + 1}`, ...fields }; d.made.push(row); return row; };
-    d.now = () => Date.parse("2026-10-23T22:00:00.000Z") + (d.tick || 0);
     return d;
 }
-const asTeam = (d, action, args) => createRemoteRunner(d).run({ action, args, v: 2, role: "team" });
 
 // O Púlpito (quadro 4 = C): state is its role alone; the slides of the item
 // on air; anything else is forbidden, even when a sender skips the server.
@@ -547,19 +541,19 @@ test("púlpito: its state, the slides, nothing else", async () => {
     const s = await asPulpit("state");
     assert.equal(s.ok, true);
     assert.deepEqual(s.data, { v: 2, app: s.data.app, caps: ["live"], role: "pulpit" });
-    for (const action of ["goto", "black", "end", "sendNext", "library", "setlist.add", "chat.send"]) {
+    for (const action of ["goto", "black", "end", "sendNext", "library", "setlist.add"]) {
         assert.equal((await asPulpit(action, action === "goto" ? { index: 1 } : {})).code, "forbidden", action);
     }
 });
 
 test("a role nobody knows, or none, runs nothing here either", async () => {
-    for (const odd of [{}, { role: undefined }, { role: "" }, { role: null }, { role: "admin" }, { role: "toString" }]) {
+    for (const odd of [{}, { role: undefined }, { role: "" }, { role: null }, { role: "admin" }, { role: "team" }, { role: "toString" }]) {
         const d = planConsole();
         const { answer } = makeRunner(d);
-        for (const [action, args] of [["state", {}], ["next", {}], ["end", {}], ["black", { on: true }], ["setlist.add", { kind: "song", id: "s1" }], ["chat.send", { from: "Ana", text: "Oi" }]]) {
+        for (const [action, args] of [["state", {}], ["next", {}], ["end", {}], ["black", { on: true }], ["setlist.add", { kind: "song", id: "s1" }]]) {
             assert.deepEqual(await answer({ action, args, v: 2, ...odd }), { ok: false, message: M.forbidden, status: 403, code: "forbidden" }, `${JSON.stringify(odd)} ${action}`);
         }
-        assert.deepEqual([d.calls, d.said, d.made], [[], [], []]);
+        assert.deepEqual([d.calls, d.said], [[], []]);
     }
 });
 
@@ -587,127 +581,6 @@ test("setlist.add: a passage needs its verses; one that does not exist is 404", 
     assert.equal((await run(d, "setlist.add", { book: "Livro", chapter: 3, verseStart: 1 })).status, 400);
     d.addPassage = async () => null;
     assert.equal((await run(d, "setlist.add", { book: "João", chapter: 3, verseStart: 16 })).code, "not_found");
-});
-
-test("the Equipe: only what the contract gives it, whatever reaches the console", async () => {
-    const d = planConsole();
-    for (const [action, args] of [["next", {}], ["black", { on: true }], ["setlist.add", { kind: "song", id: "s1" }], ["sendMedia", { kind: "song", id: "s1" }], ["library", { tab: "media" }], ["library", { tab: "media", kind: "image" }], ["library", { tab: "pieces" }]]) {
-        assert.deepEqual(await asTeam(d, action, args), { ok: false, message: M.forbidden, status: 403, code: "forbidden" }, action);
-    }
-    assert.deepEqual(d.calls, [], "nothing ran");
-    // And the Controle never chats.
-    assert.equal((await run(d, "chat.send", { from: "Ana", text: "Oi" })).status, 403);
-    assert.equal((await run(d, "request.send", { from: "Ana", song: "Hino" })).status, 403);
-    assert.equal((await asTeam(d, "library", { tab: "songs" })).ok, true);
-    // S15: the videos (and audios) to pick for a pedido, read only.
-    const vids = await asTeam(d, "library", { tab: "media", kind: "video" });
-    assert.deepEqual(vids.data.rows.map((r) => r.id), ["m1"]);
-    assert.deepEqual(d.calls, [], "still nothing ran");
-});
-
-test("state for the Equipe: what is on air and the Setlist to read, its own caps", async () => {
-    const r = await asTeam(planConsole(), "state", {});
-    assert.equal(r.data.role, "team");
-    assert.deepEqual(r.data.caps, PROTOCOL.teamCaps);
-    assert.deepEqual(r.data.onAir, { title: "Hino", pos: "1/2" });
-    assert.equal(r.data.airItemId, "a");
-    assert.deepEqual(r.data.items.map((i) => [i.id, i.section]), [["sec", true], ["a", false], ["t", false]]);
-    for (const key of ["timers", "alerts", "locked", "screen", "bible", "nextItemId", "backItemId", "autoplay"]) assert.ok(!(key in r.data), key);
-});
-
-test("chat.send / request.send: a row of the culto, quietly; the same again within 30 s is that row", async () => {
-    const d = planConsole();
-    const runner = createRemoteRunner(d);
-    const send = (action, args) => runner.answer({ action, args, v: 2, role: "team" });
-    const first = await send("chat.send", { from: "Ana", text: "Dá pra deixar\u0007 o tom em Sol?" });
-    assert.deepEqual(first, { ok: true, message: "", data: { id: "msg1", at: "2026-10-23T22:00:00.000Z" } });
-    assert.deepEqual(d.made[0], { id: "msg1", sender: "Ana", side: "team", status: "open", sentAt: "2026-10-23T22:00:00.000Z", kind: "chat", text: "Dá pra deixar o tom em Sol?", serviceId: "svc" });
-    d.tick = 5000;
-    assert.equal((await send("chat.send", { from: "Ana", text: "Dá pra deixar o tom em Sol?" })).data.id, "msg1", "a retry: the row made");
-    assert.equal(d.made.length, 1);
-    d.tick = 31000;
-    assert.equal((await send("chat.send", { from: "Ana", text: "Dá pra deixar o tom em Sol?" })).data.id, "msg2", "past 30 s it is new");
-    // A request: a song of the library keeps its id, one gone keeps the name.
-    const asked = await send("request.send", { from: "Lucas", singer: "Ana Souza", song: "Hino", songId: "s1", note: "Depois da oferta", link: "https://youtu.be/dQw4w9WgXcQ?t=40" });
-    assert.equal(asked.ok, true);
-    assert.deepEqual(d.made.at(-1), { id: "msg3", sender: "Lucas", side: "team", status: "open", sentAt: d.made.at(-1).sentAt, link: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", kind: "pedido", text: "Depois da oferta", singer: "Ana Souza", song: "Hino", songId: "s1", serviceId: "svc" });
-    await send("request.send", { from: "Lucas", song: "Outra", songId: "nope" });
-    assert.equal(d.made.at(-1).songId, undefined);
-    // A video or an audio of the Mídia (S15): kept while the console has it
-    // as one; an image, one gone or one beside a song keeps only the name.
-    d.media = [...d.media, { id: "m3", type: "audio", title: "Playback" }];
-    await send("request.send", { from: "Júlia", song: "Vinheta", mediaId: "m1" });
-    assert.equal(d.made.at(-1).mediaId, "m1");
-    await send("request.send", { from: "Júlia", song: "Playback", mediaId: "m3" });
-    assert.equal(d.made.at(-1).mediaId, "m3");
-    for (const [song, extra] of [["Foto", { mediaId: "m2" }], ["Sumiu", { mediaId: "gone" }], ["Hino 2", { songId: "s1", mediaId: "m1" }]]) {
-        await send("request.send", { from: "Júlia", song, ...extra });
-        assert.equal(d.made.at(-1).song, song);
-        assert.equal(d.made.at(-1).mediaId, undefined, song);
-    }
-    assert.equal(d.made.at(-1).songId, "s1", "the song wins");
-    // A link alone (vistoria 31/10): named from YouTube, else "Vídeo do YouTube";
-    // two different videos are two pedidos.
-    d.youtubeTitle = async (link) => (link.endsWith("dQw4w9WgXcQ") ? "  Never Gonna\tGive You Up " : "");
-    await send("request.send", { from: "Júlia", link: "https://youtu.be/dQw4w9WgXcQ" });
-    assert.equal(d.made.at(-1).song, "Never Gonna Give You Up");
-    const n = d.made.length;
-    await send("request.send", { from: "Júlia", link: "https://youtu.be/aaaaaaaaaaa" });
-    assert.equal(d.made.length, n + 1, "another video is another pedido");
-    assert.equal(d.made.at(-1).song, "Vídeo do YouTube");
-    d.youtubeTitle = () => Promise.reject(new Error("offline"));
-    await send("request.send", { from: "Júlia", link: "https://youtu.be/bbbbbbbbbbb" });
-    assert.equal(d.made.at(-1).song, "Vídeo do YouTube");
-    assert.equal((await send("request.send", { from: "Júlia" })).status, 400, "neither song nor link");
-    // Only YouTube links.
-    assert.deepEqual(await send("chat.send", { from: "Ana", text: "Olha", link: "https://evil.example/youtube.com/watch?v=dQw4w9WgXcQ" }), { ok: false, message: M.notYouTube, status: 400 });
-    assert.equal((await send("chat.send", { from: "Ana", text: "Olha", link: "javascript:alert(1)" })).status, 400);
-    assert.equal(d.said.length, 0, "the console's toast comes from the rows (PR2), never twice");
-    // No culto chosen: today's setlist starts.
-    const none = planConsole({ service: null });
-    await asTeam(none, "chat.send", { from: "Ana", text: "Oi" });
-    assert.deepEqual(none.calls, [["ensureService"]]);
-    assert.equal(none.made[0].serviceId, "draft");
-});
-
-test("request.send: the same louvor for another singer, or another file of that name, is another pedido (DEZ-064)", async () => {
-    const d = planConsole();
-    d.songs = [{ id: "s1", title: "Hino" }, { id: "s2", title: "Hino" }];
-    const runner = createRemoteRunner(d);
-    const ask = async (args) => (await runner.answer({ action: "request.send", args: { from: "Lucas", song: "Hino", ...args }, v: 2, role: "team" })).data.id;
-    const ana = await ask({ singer: "Ana", songId: "s1" });
-    assert.notEqual(await ask({ singer: "Bia", songId: "s1" }), ana, "who sings");
-    assert.notEqual(await ask({ singer: "Ana", songId: "s2" }), ana, "which song");
-    assert.notEqual(await ask({ singer: "Ana", mediaId: "m1" }), ana, "a video of that name");
-    assert.equal(d.made.length, 4);
-    assert.equal(await ask({ singer: "Ana", songId: "s1" }), ana, "a retry is still the row made");
-    // A song gone from the library loses its id before the check: a retry is the same.
-    const gone = await ask({ singer: "Caio", songId: "gone" });
-    assert.equal(await ask({ singer: "Caio", songId: "gone" }), gone);
-});
-
-test("requests: a page back from the newest; songText: a song's parts with chords", async () => {
-    const messages = Array.from({ length: 40 }, (_, i) => ({ id: `m${i}`, kind: i % 2 ? "pedido" : "chat", sender: "Ana", text: `t${i}`, song: i % 2 ? "Hino" : "", status: i === 1 ? "done" : "open", sentAt: new Date(Date.UTC(2026, 9, 23, 22, i)).toISOString() }));
-    const d = planConsole({ messages: [...messages].reverse() });
-    const page = await asTeam(d, "requests", {});
-    assert.equal(page.data.total, 40);
-    assert.equal(page.data.rows.length, PROTOCOL.limits.requestPage);
-    assert.deepEqual([page.data.rows[0].id, page.data.rows.at(-1).id], ["m10", "m39"], "the newest page, oldest first");
-    const older = await asTeam(d, "requests", { skip: 30 });
-    assert.deepEqual(older.data.rows.map((r) => r.id), ["m0", "m1", "m2", "m3", "m4", "m5", "m6", "m7", "m8", "m9"]);
-    assert.deepEqual(older.data.rows[1], { id: "m1", at: messages[1].sentAt, kind: "pedido", side: "team", from: "Ana", text: "t1", singer: "", song: "Hino", status: "done" });
-    assert.equal((await asTeam(d, "requests", { kind: "pedido", limit: 5 })).data.total, 20);
-    // A pedido of a video or an audio says its kind while the Mídia has it (S15).
-    const vids = planConsole({ messages: [{ id: "v1", kind: "pedido", sender: "Júlia", song: "Vinheta", mediaId: "m1", status: "open", sentAt: messages[0].sentAt }, { id: "v2", kind: "pedido", sender: "Júlia", song: "Foto", mediaId: "m2", status: "open", sentAt: messages[1].sentAt }] });
-    assert.deepEqual((await asTeam(vids, "requests", {})).data.rows.map((r) => [r.mediaId, r.media]), [["m1", "video"], ["m2", undefined]]);
-    // What the operator wrote on the console says so (S12/S14); the rest is the Equipe's.
-    const op = planConsole({ messages: [{ id: "o1", kind: "chat", side: "operator", sender: "Operador", text: "Já mudei", status: "open", sentAt: messages[0].sentAt }, messages[1]] });
-    assert.deepEqual((await asTeam(op, "requests", {})).data.rows.map((r) => r.side), ["operator", "team"]);
-    // songText reads the console's songs.
-    d.songs = [{ id: "s1", title: "Hino", artist: "X", song_key: "G", lyrics: "[Verso 1]\n[G]Grande é o [D]Senhor\n\n[Refrão]\nSanto" }];
-    const song = await asTeam(d, "songText", { id: "s1" });
-    assert.deepEqual(song.data, { id: "s1", title: "Hino", artist: "X", key: "G", parts: [{ name: "Verso 1", lines: ["[G]Grande é o [D]Senhor"] }, { name: "Refrão", lines: ["Santo"] }], truncated: false });
-    assert.equal((await asTeam(d, "songText", { id: "gone" })).code, "not_found");
 });
 
 // Vistoria 07/11 (owner: "Próximo slide" on the console is noise): only what
@@ -845,7 +718,6 @@ test("training: the phones' Setlist follows the real air, never the item practis
     assert.equal(mine.airItemId, null);
     assert.equal(mine.nextItemId, "a", "nothing on air: the first item is the next");
     assert.equal(mine.prevItemId, null);
-    assert.equal((await asTeam(d, "state", {})).data.airItemId, null, "the Equipe's too");
 });
 
 // -- A slow command (DEZ-059, DEZ-060) ---------------------------------------
@@ -946,18 +818,6 @@ test("setlist.add: a passage whose chapter comes late is not added after the pho
     assert.ok(PROTOCOL.limits.slowActions.includes("setlist.add"), "the phone waits for it as for the Bíblia's");
 });
 
-test("the Equipe's messages wait in a line of their own: the slides go on at once", async (t) => {
-    const d = slowConsole(t);
-    d.youtubeTitle = () => new Promise(() => {});
-    d.createMessage = async (row) => ({ id: "m", ...row });
-    const runner = createRemoteRunner(d);
-    for (const id of ["dQw4w9WgXcQ", "aQw4w9WgXcQ", "bQw4w9WgXcQ"]) runner.answer({ action: "request.send", args: { from: "Ana", link: `https://youtu.be/${id}` }, v: 2, role: "team" });
-    const next = runner.answer({ action: "next", v: 2 });
-    await d.wait(0);
-    assert.equal(d.did("content.next"), true);
-    assert.equal((await next).ok, true);
-});
-
 test("setlist.add: the passage goes into the Setlist as it is once the chapter came, not as it was at the tap", async (t) => {
     const d = slowConsole(t);
     // The console draws again while the chapter loads: another item came in, or another culto was chosen.
@@ -970,19 +830,6 @@ test("setlist.add: the passage goes into the Setlist as it is once the chapter c
     assert.equal((await added).ok, true);
     assert.deepEqual(into, ["João"]);
     assert.equal(d.did("addPassage"), false, "never the list of 4 s ago");
-});
-
-test("a pedido that waited behind slow links still goes in: the Equipe's page has no word for one lost", async (t) => {
-    const d = slowConsole(t, { service: { id: "svc" } });
-    const made = [];
-    d.now = () => Date.now();
-    d.youtubeTitle = () => new Promise(() => {});
-    d.createMessage = async (row) => { made.push(row.link); return { id: `m${made.length}`, ...row }; };
-    const runner = createRemoteRunner(d);
-    const all = ["dQw4w9WgXcQ", "aQw4w9WgXcQ", "bQw4w9WgXcQ"].map((id) => runner.answer({ action: "request.send", args: { from: "Ana", link: `https://youtu.be/${id}` }, v: 2, role: "team" }));
-    for (let i = 0; i < 3; i++) await d.wait(2000);
-    assert.equal(made.length, 3, "the third waited 4 s, its phone 3");
-    assert.deepEqual((await Promise.all(all)).map((r) => r.ok), [true, true, true]);
 });
 
 test("a tap that waited past what its phone waits for is dropped, never run later", async (t) => {
@@ -1013,17 +860,12 @@ test("a tap that waited past what its phone waits for is dropped, never run late
 test("a tap that sat in a page that had stopped answering is dropped, the emergencies too", async (t) => {
     const d = slowConsole(t);
     d.now = () => Date.now();
-    const made = [];
-    d.createMessage = async (row) => { made.push(row.text); return { id: "m1", ...row }; };
     const runner = createRemoteRunner(d);
     const at = Date.now() - 20000;
     for (const [action, args] of [["next", {}], ["end", {}], ["black", { on: true }], ["clear", {}], ["library", { tab: "songs" }]]) {
         assert.equal((await runner.answer({ action, args, v: 2, at })).code, "busy", action);
     }
     assert.deepEqual(d.calls, [], "what the screens show now is another moment's");
-    // A message still goes in.
-    assert.equal((await runner.answer({ action: "chat.send", args: { from: "Ana", text: "oi" }, v: 2, role: "team", at })).ok, true);
-    assert.deepEqual(made, ["oi"]);
     assert.equal((await runner.answer({ action: "end", v: 2, at: Date.now() - 2000 })).ok, true, "its phone still waits");
     // Windows put the clock back meanwhile: as if it came now.
     assert.equal((await runner.answer({ action: "next", v: 2, at: Date.now() + 3600000 })).ok, true);

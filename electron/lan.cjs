@@ -22,26 +22,24 @@
 //     signed in only with the remote's code reads only what its page uses
 //     (the live state, media, the User row, its event stream), and taps
 //     too fast get 429
-//   - the Equipe (Rodada Q) signs in on the same page with a third code of
-//     its own (off by default) and gets the role "team": only the actions
-//     the contract marks team: true (chat, song requests, lyrics, the
-//     Bíblia and the Setlist to read), checked here, never only hidden on
-//     the phone; it never changes the air or the setlist
-//   - both are doors of "KERYX no celular" (owner 2026-10-27): one main
-//     switch over the two; the phone picks Controle or Equipe and its code
-//     is checked against that side only (doorOn, codePage)
+//   - its door is under the main switch of "KERYX no celular" (owner
+//     2026-10-27; doorOn, codePage)
 //   - a phone can also be paired by QR (owner 2026-11-08, marks M1–M5 = A):
 //     the console asks for a ticket (phoneDevices.cjs), the QR opens
 //     /lan/pair?t=… — which only shows the page, so WhatsApp's preview never
 //     spends it — and its Conectar button gives the phone a key of its own
-//     (cookie keryx_dev), listed on the console and disconnected alone. A
-//     code cookie still wins over it (Entrar como Equipe… keeps the pairing
+//     (cookie keryx_dev), listed on the console and disconnected alone. The
+//     Controle's code typed later wins over it (the pairing stays
 //     underneath), and a paired phone is the same role with the same limits
 //   - the Púlpito (owner 2026-11-30, quadro 4 = C): a phone paired by QR
 //     from the Controle's card, with no code of its own, open while the
 //     Controle's door is. Its role "pulpit" runs only the actions the
 //     contract marks pulpit: true (the slide on air and the next, Anterior /
 //     Próximo inside the item on air), checked here, never only hidden
+//   - the Equipe (the worship team's phones, Rodada Q) left on 2026-12-30:
+//     its pedidos and chat are the GERAR's. Nothing it had opens anything
+//     (its code, cookie, pairing or invite); its phones are only recognised
+//     by what they still carry and sent to the sign-in address (formerTeam)
 //   - every event stream gets a heartbeat ("hb", every 10 s) and is dropped
 //     when it stops reading (MAX_BACKLOG)
 //
@@ -108,25 +106,23 @@ const REMOTE_COOKIE = "keryx_remote";
 const REMOTE_ACTIONS = new Set(Object.keys(PROTOCOL.actions));
 const ID = new RegExp(PROTOCOL.idPattern);
 const remoteToken = ({ code, secret }) => crypto.createHmac("sha256", secret).update(`keryx-remote:${code}`).digest("hex");
-// The Equipe's own cookie (Rodada Q), signed with its own key: a phone that
-// knows only that code is the role "team".
+// The cookie the Equipe's code made, and the side a phone entered by last
+// (control, or team until 2026-12-30): read only to recognise a phone that
+// was the Equipe's (formerTeam), never what a phone may do.
 const TEAM_COOKIE = "keryx_team";
-const teamToken = ({ code, secret }) => crypto.createHmac("sha256", secret).update(`keryx-team:${code}`).digest("hex");
-// The side a phone entered by last (Controle or Equipe): it only picks where
-// the sign-in page starts, never what the phone may do.
 const SIDE_COOKIE = "keryx_side";
 // A phone paired by QR: "<id>.<key>" (phoneDevices.cjs). 400 days, the most
 // Chrome keeps a cookie.
 const DEVICE_COOKIE = "keryx_dev";
 const DEVICE_MAX_AGE = 400 * 24 * 60 * 60;
 const PAIR_PATH = "/lan/pair";
-// A door ("remote" = the Controle, "team" = the Equipe) is open with its own
-// switch, a code and a key, under the main switch of "KERYX no celular"
-// (network.phones, owner 2026-10-27; never set = on, as before it existed).
-const doorOn = (config, key) => {
-    const door = config[key];
-    return config.phones?.enabled !== false && Boolean(door && door.enabled && door.code && door.secret);
-};
+const CODE_PATH = "/lan/remote-code";
+// Where every phone that was the Equipe's ends up.
+const TEAM_LEFT_PATH = `${CODE_PATH}?role=team`;
+// The Controle's door (network.remote) is open with its own switch, a code
+// and a key, under the main switch of "KERYX no celular" (network.phones,
+// owner 2026-10-27; never set = on, as before it existed).
+const doorOn = ({ phones, remote }) => phones?.enabled !== false && Boolean(remote && remote.enabled && remote.code && remote.secret);
 // How long the console has to answer (the Bíblia reads chapters: longer).
 const remoteTimeout = (action) => (PROTOCOL.limits.slowActions.includes(action) ? PROTOCOL.limits.slowTimeoutMs : PROTOCOL.limits.timeoutMs);
 // A read is the phone keeping up (state every few seconds): never logged.
@@ -155,47 +151,35 @@ function argValue(schema, value) {
     }
 }
 
-// What a role may run (Rodada Q, the contract's notes.roles): the Equipe
-// only the actions marked team: true, with teamArgs' values and the args
-// teamNeeds asks for (the library's media only with kind video or audio,
-// S15); the Controle everything but the Equipe's chat (cap requests). A
-// role nobody knows, or none, runs nothing. -> true | false.
-function roleAllows(action, args = {}, role) {
+// What a role may run (the contract's notes.roles): the Controle every
+// action, the Púlpito only what is marked for it. A role nobody knows, or
+// none, runs nothing. -> true | false.
+function roleAllows(action, role) {
     const spec = Object.hasOwn(PROTOCOL.actions, action) ? PROTOCOL.actions[action] : null;
     if (!spec) return false;
-    if (role === "control") return spec.cap !== "requests";
-    // The Púlpito: only what the contract marks for it (no args to narrow).
-    if (role === "pulpit") return spec.pulpit === true;
-    if (role !== "team" || spec.team !== true) return false;
-    for (const [key, values] of Object.entries(spec.teamArgs || {})) {
-        if (args[key] !== undefined && !values.includes(args[key])) return false;
-    }
-    for (const need of spec.teamNeeds || []) {
-        const applies = Object.entries(need.when).every(([key, value]) => args[key] === value);
-        if (applies && need.give.some((key) => args[key] === undefined)) return false;
-    }
-    return true;
+    if (role === "control") return true;
+    return role === "pulpit" && spec.pulpit === true;
 }
 // The role main hands the console with each command (keryx:remote): the
 // one lan.cjs found, never widened. Anything it does not know is "",
 // which the relay and the console refuse. The Púlpito must arrive as itself, or
 // the console answers it the Controle's state and skips its own check
 // (desktop:dev 2026-12-01: a paired Púlpito drew the Controle's page).
-const RELAY_ROLES = new Set(["control", "team", "pulpit"]);
+const RELAY_ROLES = new Set(["control", "pulpit"]);
 const relayRole = (role) => (RELAY_ROLES.has(role) ? role : "");
 const forbidden = () => Object.assign(new Error(PROTOCOL.messages.forbidden), { status: 403, code: "forbidden" });
 
 // A phone's command, checked against the contract: { action, args, v } with
 // only the args that action takes (unknown keys dropped), or an Error with a
 // status. No v = a version 1 page. role: what signed the phone in ("control" |
-// "team" | "pulpit"); what that role may not run is 403, and with no role
-// everything is. Pure (tested).
+// "pulpit"); what that role may not run is 403, and with no role everything
+// is. Pure (tested).
 function remoteCommand(body, role) {
     const fail = (message) => Object.assign(new Error(message), { status: 400 });
     if (!body || typeof body !== "object" || Array.isArray(body)) throw fail("Comando inválido.");
     const { action } = body;
     if (typeof action !== "string" || !REMOTE_ACTIONS.has(action)) throw fail("Comando desconhecido.");
-    if (!roleAllows(action, {}, role)) throw forbidden();
+    if (!roleAllows(action, role)) throw forbidden();
     const v = body.v === undefined ? 1 : body.v;
     if (!Number.isInteger(v) || v < 1 || v > 99) throw fail("Comando inválido.");
     const given = body.args === undefined || body.args === null ? {} : body.args;
@@ -217,7 +201,6 @@ function remoteCommand(body, role) {
     for (const [key, schema] of Object.entries(spec.args)) {
         if (schema.required && !grouped.has(key) && !(key in args)) throw fail(argProblem(key));
     }
-    if (!roleAllows(action, args, role)) throw forbidden();
     return { action, args, v };
 }
 
@@ -241,13 +224,8 @@ const steadyNow = () => performance.now();
 // bucket per address (burst 10, 8 a second) and at most 4 commands waiting
 // on the console per address, 8 in all. Pure but for the clock (tested).
 const RATE = { burst: 10, perSecond: 8, perIp: 4, total: 8 };
-// The Equipe's messages (chat.send, request.send) have a bucket of their
-// own per address on top: 3 in a row, then one every 2 s.
-const MESSAGE_RATE = { burst: 3, perSecond: 0.5 };
-const MESSAGE_ACTIONS = new Set(["chat.send", "request.send"]);
 function createRemoteGate(now = steadyNow) {
     const buckets = new Map(); // ip -> { tokens, at }
-    const messages = new Map(); // ip -> { tokens, at }
     const waiting = new Map(); // ip -> count
     let total = 0;
     return {
@@ -276,20 +254,6 @@ function createRemoteGate(now = steadyNow) {
                     if (n) waiting.set(ip, n); else waiting.delete(ip);
                 },
             };
-        },
-        // A message (chat.send, request.send) from this address: taken from
-        // its own bucket, or { ok: false, … 429 }. Any other action: ok.
-        message(ip, action) {
-            if (!MESSAGE_ACTIONS.has(action)) return { ok: true };
-            const t = now();
-            const b = messages.get(ip) || { tokens: MESSAGE_RATE.burst, at: t };
-            b.tokens = Math.min(MESSAGE_RATE.burst, b.tokens + (Math.max(0, t - b.at) / 1000) * MESSAGE_RATE.perSecond);
-            b.at = t;
-            messages.set(ip, b);
-            if (messages.size > 256) for (const [k, x] of messages) if (t - x.at > 60000) messages.delete(k);
-            if (b.tokens < 1) return { ok: false, status: 429, code: "rate", message: PROTOCOL.messages.rate };
-            b.tokens -= 1;
-            return { ok: true };
         },
         waiting: () => total,
     };
@@ -415,36 +379,13 @@ const pinPage = (next, error) => page(titled(error), `<h1>KERYX</h1><p>Digite o 
 <form method="post" action="/lan/pin"><input type="hidden" name="next" value="${next.replace(/[&"<>]/g, "")}">
 <input name="pin" inputmode="numeric" autocomplete="off" autofocus aria-label="PIN"${refused(error)}><button type="submit">Entrar</button></form>${refusal(error)}`);
 
-// The phone's sign-in, "KERYX no celular" (owner 2026-10-27, A · uma tela):
-// Controle | Equipe over the code field, only the doors that are on, and the
-// code is checked against the side chosen alone (handleRemoteCode). The
-// choice only narrows: the role still comes from the code. No script: the
-// radios come first, and CSS shows the field, its label and the line under
-// the switch for the one checked (nothing checked = no field yet).
-const DOORS = [
-    { role: "control", name: "Controle", what: "Muda o que está no ar: slides, Tela preta, Logo e a setlist.", code: "Código do controle" },
-    { role: "team", name: "Equipe", what: "Pedidos, chat e letras. Só lê: nunca mexe no ar.", code: "Código da equipe" },
-];
-const DOOR_ROLES = new Set(DOORS.map((d) => d.role));
-const doorCss = (doors) => `.r{position:absolute;width:1px;height:1px;margin:0;padding:0;opacity:0}
-.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px;padding:4px;margin:0 0 12px;border-radius:10px;background:#20201e;box-shadow:inset 0 0 0 1px #343431}
-.seg label{display:block;padding:11px 0;border-radius:7px;color:#b9b6b1;cursor:pointer}
-.what,.code,.code .l{display:none}.what{margin:0 0 16px}.code>label{display:block;text-align:left;font-size:14px;color:#b9b6b1;margin:0 0 6px}
-${doors.map(({ role }) => `#r-${role}:checked~.seg [for=r-${role}]{background:#2e2e2c;color:#f3f1ee;font-weight:600;box-shadow:inset 0 0 0 1px #c19959}
-#r-${role}:focus-visible~.seg [for=r-${role}]{outline:2px solid #c19959;outline-offset:2px}
-#r-${role}:checked~.w-${role},#r-${role}:checked~.code{display:block}#r-${role}:checked~.code .l-${role}{display:inline}`).join("\n")}`;
-// on: { control, team } (which doors are on); role: the side to start on.
-const codePage = ({ on = {}, role = null, error = "" } = {}) => {
-    const doors = DOORS.filter((d) => on[d.role]);
-    const start = doors.length === 1 ? doors[0].role : doors.some((d) => d.role === role) ? role : null;
-    return page(titled(error), `<h1>KERYX no celular</h1>${doors.length > 1 ? "<p>Como você vai usar?</p>" : ""}
-<form method="post" action="/lan/remote-code">
-${doors.map((d, i) => `<input class="r" type="radio" name="role" value="${d.role}" id="r-${d.role}"${d.role === start ? " checked" : ""}${i ? "" : " required"}>`).join("")}
-<div class="seg">${doors.map((d) => `<label for="r-${d.role}">${d.name}</label>`).join("")}</div>
-${doors.map((d) => `<p class="what w-${d.role}">${d.what}</p>`).join("")}
-<div class="code"><label for="code">${doors.map((d) => `<span class="l l-${d.role}">${d.code}</span>`).join("")}</label>
-<input id="code" name="code" inputmode="numeric" autocomplete="off"${start ? " autofocus" : ""}${refused(error)}><button type="submit">Entrar</button></div></form>${refusal(error)}`, doorCss(doors));
-};
+// The phone's sign-in, "KERYX no celular" (owner 2026-10-27): the Controle's
+// code, the one door a code opens. No script.
+const codeCss = ".what{margin:0 0 16px}label{display:block;text-align:left;font-size:14px;color:#b9b6b1;margin:0 0 6px}";
+const codePage = (error = "") => page(titled(error), `<h1>KERYX no celular</h1>
+<form method="post" action="${CODE_PATH}"><p class="what">Muda o que está no ar: slides, Tela preta, Logo e a setlist.</p>
+<label for="code">Código do controle</label>
+<input id="code" name="code" inputmode="numeric" autocomplete="off" autofocus${refused(error)}><button type="submit">Entrar</button></form>${refusal(error)}`, codeCss);
 
 // The QR's page (board 3a): the phone's name, then Conectar. No script; the
 // ticket rides in a hidden field.
@@ -453,7 +394,7 @@ const pairCss = `main{text-align:left}h1{line-height:1.25}.chip{display:inline-b
 label{display:block;font-size:14px;color:#b9b6b1;margin:0 0 6px}.nm{font-size:17px;letter-spacing:0;text-align:left;padding:13px 14px}
 .hint{font-size:13px;color:#989590;margin:8px 0 0}.after{font-size:13px;margin:18px 0 0}.after+.after{margin-top:8px}
 a.btn{display:block;margin-top:12px;padding:14px;border-radius:8px;box-shadow:inset 0 0 0 1px #494844;color:#f3f1ee;text-decoration:none;text-align:center;font-weight:600}`;
-const ROLE_NAMES = { control: "Controle", team: "Equipe", pulpit: "Púlpito" };
+const ROLE_NAMES = { control: "Controle", pulpit: "Púlpito" };
 const roleName = (role) => (Object.hasOwn(ROLE_NAMES, role) ? ROLE_NAMES[role] : "");
 const pairPage = ({ ticket, role, name }) => page("KERYX", `<h1>Conectar este aparelho ao KERYX</h1><span class="chip">${roleName(role)}</span>
 <form method="post" action="${PAIR_PATH}"><input type="hidden" name="t" value="${esc(ticket)}">
@@ -467,7 +408,7 @@ const pairPage = ({ ticket, role, name }) => page("KERYX", `<h1>Conectar este ap
 const pairGonePage = (locked = false) => page("KERYX", `${locked
     ? "<h1>Muitas tentativas</h1><p>Aguarde um minuto e abra o convite de novo.</p>"
     : "<h1>Este convite já foi usado ou venceu</h1><p>Cada convite conecta um aparelho só e tem prazo. Peça um novo no computador: Configurações › Conexões › Conectar um aparelho…</p>"}
-<a class="btn" href="/lan/remote-code">Entrar com o código</a>`, pairCss);
+<a class="btn" href="${CODE_PATH}">Entrar com o código</a>`, pairCss);
 
 const wrongHostPage = page("KERYX", "<h1>Endereço não reconhecido</h1><p>Abra o KERYX pelo endereço que aparece no computador, em Configurações › Telas na rede.</p>");
 const notFoundPage = page("KERYX", `<h1>Página não disponível</h1><p>Esta tela só mostra as saídas do KERYX. Os painéis de controle ficam no computador do operador.</p><button onclick="location.href='/'">Voltar ao início</button>`);
@@ -526,30 +467,31 @@ function createLanServer({ distDir, mediaDir, bundledDir, store, live = null, ge
     };
     // The controle remoto's own sign-in: on, with a code, and the cookie
     // that code made (a new code or Desconectar todos signs every phone out).
-    const remoteOn = () => doorOn(getConfig(), "remote");
+    const remoteOn = () => doorOn(getConfig());
     const isRemote = (req) => remoteOn() && safeEqual(parseCookies(req.headers.cookie)[REMOTE_COOKIE] || "", remoteToken(getConfig().remote));
-    // The Equipe's (Rodada Q): the same, with its own code, key and cookie.
-    const teamOn = () => doorOn(getConfig(), "team");
-    const isTeam = (req) => teamOn() && safeEqual(parseCookies(req.headers.cookie)[TEAM_COOKIE] || "", teamToken(getConfig().team));
-    const phonesOn = () => remoteOn() || teamOn();
     // The Púlpito has no door of its own: it lives under the Controle's.
-    const roleOn = (role) => (role === "team" ? teamOn() : role === "control" || role === "pulpit" ? remoteOn() : false);
+    const roleOn = (role) => (role === "control" || role === "pulpit") && remoteOn();
     // The phone paired by QR this request comes from, its door open, or null.
     const pairedOf = (req) => {
         const value = devices ? parseCookies(req.headers.cookie)[DEVICE_COOKIE] : "";
         const device = value ? devices.check(value) : null;
         return device && roleOn(device.role) ? device : null;
     };
-    // The phone's role: the Controle's code wins (signing in with one code
-    // clears the other's cookie), else the Equipe's, else the phone paired
-    // by QR (its door open), else none. device: the paired phone, if that.
+    // The phone's role: the Controle's code wins, else the phone paired by QR
+    // (its door open), else none. device: the paired phone, if that.
     const whoOf = (req) => {
         if (isRemote(req)) return { role: "control", device: null };
-        if (isTeam(req)) return { role: "team", device: null };
         const device = pairedOf(req);
         return { role: device ? device.role : null, device };
     };
     const roleOf = (req) => whoOf(req).role;
+    // A phone that was the Equipe's, by the cookies it kept. Asked only of one
+    // with no role: a Controle or a Púlpito that still carries them is what
+    // it is. It opens nothing.
+    const formerTeam = (req) => {
+        const cookies = parseCookies(req.headers.cookie);
+        return Boolean(cookies[TEAM_COOKIE]) || cookies[SIDE_COOKIE] === "team";
+    };
     // Signed in only as a phone (no PIN cookie while the screens have a
     // PIN): it reads only what its page uses — the live state, the media,
     // the church's profile (User), and its own event stream.
@@ -570,63 +512,64 @@ function createLanServer({ distDir, mediaDir, bundledDir, store, live = null, ge
         onWrongCodes(which);
     };
 
+    // Lax, as the screens' keryx_lan: a link opened from WhatsApp or a QR
+    // reader is a cross-site navigation, and Strict arrived signed out (31/10).
+    // Lax never sends it on a cross-site POST, and every command is a POST.
+    const phoneCookie = (name, value) => `${name}=${value}; Path=/; Max-Age=${value ? 31536000 : 0}; HttpOnly; SameSite=Lax`;
     async function handleRemoteCode(req, res) {
-        if (!phonesOn()) return html(res, 404, notFoundPage);
-        const on = { control: remoteOn(), team: teamOn() };
-        const side = (value) => (DOOR_ROLES.has(value) ? value : null);
-        // The side to start on: ?role= (a link that switches), else the one
-        // this phone entered by last (a preference, never a permission).
-        const cookies = parseCookies(req.headers.cookie);
-        // Signing in with one code clears the other's cookie. Lax, as the
-        // screens' keryx_lan: a link opened from WhatsApp or a QR reader is a
-        // cross-site navigation, and Strict arrived signed out (31/10). Lax
-        // never sends it on a cross-site POST, and every command is a POST.
-        const cookie = (name, value) => `${name}=${value}; Path=/; Max-Age=${value ? 31536000 : 0}; HttpOnly; SameSite=Lax`;
         if (req.method === "GET") {
-            const asked = side(new URL(req.url, "http://x").searchParams.get("role"));
-            // "Controle…" on a phone paired as the Controle (a QR never gave it
-            // a code): the pairing underneath answers again, nothing to type.
-            if (asked && pairedOf(req)?.role === asked) return res.writeHead(303, { Location: REMOTE_PATH, "Set-Cookie": [cookie(REMOTE_COOKIE, ""), cookie(TEAM_COOKIE, ""), cookie(SIDE_COOKIE, asked)] }).end();
-            return html(res, 200, codePage({ on, role: asked || side(cookies[SIDE_COOKIE]) }));
+            const asked = new URL(req.url, "http://x").searchParams.get("role");
+            const { role } = whoOf(req);
+            // An old link of either side on a phone already in: to its page,
+            // nothing to type (DEZ-063). The Controle's asked by a Púlpito is
+            // still a code.
+            if (role && (asked === role || asked === "team")) return res.writeHead(303, { Location: REMOTE_PATH }).end();
+            // Remembered, so what this phone asks next knows it too.
+            const known = asked === "team" ? { "Set-Cookie": phoneCookie(SIDE_COOKIE, "team") } : {};
+            return remoteOn() ? html(res, 200, codePage(), known) : html(res, 404, notFoundPage, known);
         }
         if (req.method !== "POST") return res.writeHead(405).end();
         const key = `remote:${req.socket.remoteAddress}`;
         const form = new URLSearchParams(await readBody(req, 2048));
-        // The side the phone chose: its code is checked against that one
-        // alone, so the other's code typed there is a wrong code. No side (a
-        // page of before) = either, as before. The role is still the code's.
-        const chosen = side(form.get("role"));
-        if (tooMany(key)) return html(res, 429, codePage({ on, role: chosen, error: "Muitas tentativas. Aguarde um minuto." }));
-        const { remote, team } = getConfig();
-        const codes = `${remote?.code}/${team?.code}`;
-        if (budgets.phones.closed(codes)) return html(res, 429, codePage({ on, role: chosen, error: "Muitas tentativas. Aguarde 10 minutos ou peça um QR no computador." }));
-        const given = form.get("code") || "";
-        const enter = (role, name, token, other) => {
+        // The form of a page of before, still open on the Equipe's side: no
+        // code of hers opens anything, so none is tried and none is wrong.
+        if (form.get("role") === "team") return res.writeHead(303, { Location: TEAM_LEFT_PATH }).end();
+        if (!remoteOn()) return html(res, 404, notFoundPage);
+        if (tooMany(key)) return html(res, 429, codePage("Muitas tentativas. Aguarde um minuto."));
+        const { remote } = getConfig();
+        if (budgets.phones.closed(remote.code)) return html(res, 429, codePage("Muitas tentativas. Aguarde 10 minutos ou peça um QR no computador."));
+        if (safeEqual(form.get("code") || "", remote.code)) {
             attempts.delete(key);
-            return res.writeHead(303, { Location: REMOTE_PATH, "Set-Cookie": [cookie(name, token), cookie(other, ""), cookie(SIDE_COOKIE, role)] }).end();
-        };
-        if (chosen !== "team" && on.control && safeEqual(given, remote.code)) return enter("control", REMOTE_COOKIE, remoteToken(remote), TEAM_COOKIE);
-        if (chosen !== "control" && on.team && safeEqual(given, team.code)) return enter("team", TEAM_COOKIE, teamToken(team), REMOTE_COOKIE);
+            // The Controle's cookie first (the smoke reads it).
+            return res.writeHead(303, { Location: REMOTE_PATH, "Set-Cookie": [phoneCookie(REMOTE_COOKIE, remoteToken(remote)), phoneCookie(TEAM_COOKIE, ""), phoneCookie(SIDE_COOKIE, "control")] }).end();
+        }
         missed(key);
-        wrong("phones", req.socket.remoteAddress, codes);
-        return html(res, 401, codePage({ on, role: chosen, error: "Código incorreto." }));
+        wrong("phones", req.socket.remoteAddress, remote.code);
+        return html(res, 401, codePage("Código incorreto."));
     }
 
     // The QR's link (board 3): GET shows the page and never spends the
     // ticket; Conectar (POST) spends it and gives the phone its key.
     async function handlePair(req, res, url) {
-        if (!devices || !phonesOn()) return html(res, 404, notFoundPage);
+        // An invite of the Equipe, still in its 24 h, is no wrong ticket: the
+        // phone goes where the others of hers do.
+        const wasTeam = (ticket) => Boolean(devices?.wasTeam(ticket));
+        const left = () => res.writeHead(303, { Location: TEAM_LEFT_PATH }).end();
         if (req.method === "GET") {
             const ticket = url.searchParams.get("t") || "";
+            if (wasTeam(ticket)) return left();
+            if (!devices || !remoteOn()) return html(res, 404, notFoundPage);
             const open = devices.peek(ticket);
             if (!open || !roleOn(open.role)) return html(res, 410, pairGonePage());
             return html(res, 200, pairPage({ ticket, role: open.role, name: deviceName(req.headers["user-agent"]) }));
         }
         if (req.method !== "POST") return res.writeHead(405).end();
         const key = `pair:${req.socket.remoteAddress}`;
-        if (tooMany(key)) return html(res, 429, pairGonePage(true));
         const form = new URLSearchParams(await readBody(req, 2048));
         const ticket = form.get("t") || "";
+        if (wasTeam(ticket)) return left();
+        if (!devices || !remoteOn()) return html(res, 404, notFoundPage);
+        if (tooMany(key)) return html(res, 429, pairGonePage(true));
         const open = devices.peek(ticket);
         const made = open && roleOn(open.role) ? devices.redeem(ticket, { name: form.get("name") || "", agent: String(req.headers["user-agent"] || "") }) : null;
         if (!made) { missed(key); return html(res, 410, pairGonePage()); }
@@ -634,13 +577,11 @@ function createLanServer({ distDir, mediaDir, bundledDir, store, live = null, ge
         const role = made.device.role;
         const base = "Path=/; HttpOnly; SameSite=Lax";
         log(`[keryx-lan] aparelho conectado por QR: ${made.device.name} (${roleName(role)})`);
-        // The side cookie only picks the sign-in page's start: a Púlpito has none.
-        const side = role === "pulpit" ? "control" : role;
         return res.writeHead(303, { Location: REMOTE_PATH, "Set-Cookie": [
             `${DEVICE_COOKIE}=${made.cookie}; Max-Age=${DEVICE_MAX_AGE}; ${base}`,
             `${REMOTE_COOKIE}=; Max-Age=0; ${base}`,
             `${TEAM_COOKIE}=; Max-Age=0; ${base}`,
-            `${SIDE_COOKIE}=${side}; Max-Age=31536000; ${base}`,
+            `${SIDE_COOKIE}=control; Max-Age=31536000; ${base}`,
         ] }).end();
     }
 
@@ -648,7 +589,9 @@ function createLanServer({ distDir, mediaDir, bundledDir, store, live = null, ge
     // other site can post it with the cookie), a checked command, and the
     // console's answer — or "não respondeu" after a few seconds.
     async function handleRemote(req, res) {
-        if (!phonesOn()) return json(res, 404, { error: { message: "Controle remoto desligado.", status: 404 } });
+        // Off for everyone, but a phone that was the Equipe's: 401 takes the
+        // page it left open to the sign-in address.
+        if (!remoteOn() && !formerTeam(req)) return json(res, 404, { error: { message: "Controle remoto desligado.", status: 404 } });
         if (req.method !== "POST") return res.writeHead(405).end();
         const who = whoOf(req);
         const { role } = who;
@@ -667,11 +610,6 @@ function createLanServer({ distDir, mediaDir, bundledDir, store, live = null, ge
                 command = remoteCommand(JSON.parse(await readBody(req, PROTOCOL.limits.bodyBytes)), role);
             } catch (err) {
                 return json(res, err.status || 400, { error: { message: err.status ? err.message : "Pedido inválido.", status: err.status || 400, ...(err.code ? { code: err.code } : {}) } });
-            }
-            const message = gate.message(ip, command.action);
-            if (!message.ok) {
-                const { status, body } = remoteReply(message);
-                return json(res, status, body, { "Retry-After": "2" });
             }
             if (!onRemote) return json(res, 503, { error: { message: PROTOCOL.messages.consoleClosed, status: 503, code: "busy" } });
             let timer;
@@ -864,14 +802,14 @@ function createLanServer({ distDir, mediaDir, bundledDir, store, live = null, ge
         }
 
         if (pathname === "/lan/pin") return handlePin(req, res, url);
-        if (pathname === "/lan/remote-code") return handleRemoteCode(req, res);
+        if (pathname === CODE_PATH) return handleRemoteCode(req, res);
         if (pathname === PAIR_PATH) return handlePair(req, res, url);
         if (pathname === "/api/remote") return handleRemote(req, res);
         // The remote's page: only while it is on, only with its code.
         const routeNow = pathname.replace(/\/+$/, "");
         if (routeNow === REMOTE_PATH && req.method === "GET") {
-            if (!phonesOn()) return html(res, 404, notFoundPage);
-            if (!roleOf(req)) return res.writeHead(303, { Location: "/lan/remote-code" }).end();
+            if (!remoteOn() && !formerTeam(req)) return html(res, 404, notFoundPage);
+            if (!roleOf(req)) return res.writeHead(303, { Location: CODE_PATH }).end();
             return serveIndex(req, res, REMOTE_PATH);
         }
 
@@ -936,11 +874,10 @@ function createLanServer({ distDir, mediaDir, bundledDir, store, live = null, ge
             };
             const tell = (change) => {
                 // A screen hears what it may read; a phone signed in only by
-                // its code, only the profile; the Equipe's, its messages too
-                // (Rodada Q).
+                // its code, only the profile.
                 const { entity } = change;
                 if (!clients.size) return;
-                broadcast(`data: ${JSON.stringify(change)}\n\n`, (client) => entity === "User" || (client.role === "team" && entity === "ServiceMessage") || (!client.remoteOnly && SCREEN_ENTITIES.has(entity)));
+                broadcast(`data: ${JSON.stringify(change)}\n\n`, (client) => entity === "User" || (!client.remoteOnly && SCREEN_ENTITIES.has(entity)));
             };
             unsubscribe = store.onChange(tell);
             if (live) {
@@ -1022,9 +959,9 @@ function createLanServer({ distDir, mediaDir, bundledDir, store, live = null, ge
         dropDevice(id) { drop((client) => Boolean(id) && (client.deviceId === id || (client.remoteOnly && client.signedBy === id))); },
         // Desconectar todos: the phones' event streams close now (their
         // cookie stops working with the new key the caller saves). role:
-        // only the Controle's ("control"), the Púlpito's or the Equipe's ("team").
+        // the Controle's ("control") or the Púlpito's ("pulpit").
         dropRemotes(role) { drop((client) => Boolean(role) && ((client.screen === REMOTE_PATH && client.role === role) || (client.remoteOnly && client.signedAs === role))); },
     };
 }
 
-module.exports = { createLanServer, lanAddresses, NETWORK_SCREENS, authToken, safeNext, remoteCommand, roleAllows, relayRole, teamToken, doorOn, codePage, remoteReply, remoteTimeout, remoteReads, createRemoteGate, createCodeBudget, writeFrame, lanHost, SCREEN_ENTITIES, remoteToken, REMOTE_PATH, REMOTE_ACTIONS };
+module.exports = { createLanServer, lanAddresses, NETWORK_SCREENS, authToken, safeNext, remoteCommand, roleAllows, relayRole, remoteReply, remoteTimeout, remoteReads, createRemoteGate, createCodeBudget, writeFrame, lanHost, SCREEN_ENTITIES, remoteToken, REMOTE_PATH, REMOTE_ACTIONS };

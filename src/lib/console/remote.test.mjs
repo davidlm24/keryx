@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { teamState, youtubeLink, cleanText, songTextOf, remoteRoleAllows, TEAM_CAPS, remoteState, remoteSay, passagePreview, remoteKind, remoteOps, EMERGENCY, REMOTE_CAPS, PROTOCOL, libraryPage, refFromArgs, backItemOf, relativeMedia, itemStatus } from "./remote.js";
+import { cleanText, remoteRoleAllows, PULPIT_CAPS, remoteState, remoteSay, passagePreview, remoteKind, remoteOps, EMERGENCY, REMOTE_CAPS, PROTOCOL, libraryPage, refFromArgs, backItemOf, relativeMedia, itemStatus } from "./remote.js";
 import { PRESET_MAX } from "./alertPresets.js";
 import { WHILE_LOCKED } from "../../../shared/live-state.mjs";
 
@@ -71,8 +71,8 @@ test("state v2: caps, the version, the service per request version, capped lists
     assert.equal(st.v, 2);
     assert.equal(st.app, "0.2.20");
     assert.deepEqual(st.caps, REMOTE_CAPS);
-    // The Controle: every section but the Equipe's chat (Rodada Q).
-    assert.deepEqual(REMOTE_CAPS, PROTOCOL.caps.filter((cap) => cap !== "requests"));
+    // The Controle: every section of the contract.
+    assert.deepEqual(REMOTE_CAPS, PROTOCOL.caps);
     assert.ok(REMOTE_CAPS.includes("plan"));
     assert.equal(st.role, "control");
     assert.deepEqual(st.service, { id: "s", title: "Culto", date: "2026-10-19" });
@@ -176,53 +176,22 @@ test("a PDF whose pages are being made says how far on the phone (state.items an
     assert.equal("progress" in libraryPage({ tab: "media", media, progressOf }).rows.find((r) => r.id === "img"), false);
 });
 
-test("the Equipe (Rodada Q): links only YouTube's, rebuilt; texts clean; capped state and lyrics", () => {
-    const yt = "https://www.youtube.com/watch?v=dQw4w9WgXcQ";
-    for (const ok of ["https://youtu.be/dQw4w9WgXcQ", "https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=3", "http://m.youtube.com/shorts/dQw4w9WgXcQ", "https://music.youtube.com/watch?v=dQw4w9WgXcQ"]) assert.equal(youtubeLink(ok), yt, ok);
-    for (const bad of ["https://evil.com/youtube.com/watch?v=dQw4w9WgXcQ", "https://youtube.com.evil.com/watch?v=dQw4w9WgXcQ", "javascript:alert(1)//youtu.be/dQw4w9WgXcQ", "https://user@youtube.com/watch?v=dQw4w9WgXcQ", "https://youtube.com/", "youtu.be/dQw4w9WgXcQ", ""]) assert.equal(youtubeLink(bad), null, bad);
+test("a text for the phone: control characters out, trimmed, cut", () => {
     assert.equal(cleanText("  a\u0000b\nc\u001b ", 10), "ab\nc");
     assert.equal(cleanText("x".repeat(50), 40).length, 40);
-    // The roles as lan.cjs reads them.
-    assert.equal(remoteRoleAllows("library", { tab: "songs" }, "team"), true);
-    assert.equal(remoteRoleAllows("library", { tab: "media" }, "team"), false);
-    // S15: the Mídia only as its videos and audios, kind given.
-    assert.equal(remoteRoleAllows("library", { tab: "media", kind: "video" }, "team"), true);
-    assert.equal(remoteRoleAllows("library", { tab: "media", kind: "audio" }, "team"), true);
-    for (const args of [{ tab: "media", kind: "image" }, { tab: "media", kind: "pdf" }, { tab: "pieces" }, { tab: "materials" }, { tab: "songs", kind: "pdf" }]) assert.equal(remoteRoleAllows("library", args, "team"), false, JSON.stringify(args));
-    assert.equal(remoteRoleAllows("library", { tab: "media" }, "control"), true);
-    assert.equal(remoteRoleAllows("next", {}, "team"), false);
-    assert.equal(remoteRoleAllows("requests", {}, "control"), false);
-    assert.equal(remoteRoleAllows("constructor", {}, "team"), false);
-    // A role nobody knows, or none, runs nothing: never the Controle by default.
-    for (const odd of [undefined, null, "", "admin", "toString", ["control"]]) {
-        for (const action of Object.keys(PROTOCOL.actions)) assert.equal(remoteRoleAllows(action, {}, odd), false, `${String(odd)} ${action}`);
+});
+
+test("the roles as lan.cjs reads them: the Controle every action, the Púlpito its few, anyone else none", () => {
+    const actions = Object.keys(PROTOCOL.actions);
+    for (const action of actions) assert.equal(remoteRoleAllows(action, "control"), true, action);
+    assert.deepEqual(actions.filter((action) => remoteRoleAllows(action, "pulpit")).sort(), ["next", "prev", "state"]);
+    assert.ok(PULPIT_CAPS.every((cap) => REMOTE_CAPS.includes(cap)));
+    for (const role of ["control", "pulpit"]) for (const odd of ["constructor", "chat.send", "requests"]) assert.equal(remoteRoleAllows(odd, role), false, odd);
+    // A role nobody knows, or none, runs nothing: never the Controle by
+    // default. "team" is one since the Equipe left (2026-12-30).
+    for (const odd of [undefined, null, "", "admin", "team", "toString", ["control"]]) {
+        for (const action of actions) assert.equal(remoteRoleAllows(action, odd), false, `${String(odd)} ${action}`);
     }
-    // A long Setlist and a long song stay under the cap.
-    const items = Array.from({ length: 400 }, (_, i) => ({ id: `i${i}`, type: "SONG", title: "t".repeat(200) }));
-    const st = teamState({ items, service: { id: "s", title: "Culto" } });
-    assert.deepEqual(st.caps, TEAM_CAPS);
-    assert.equal(st.truncated, true);
-    assert.ok(JSON.stringify(st).length <= PROTOCOL.limits.stateBytes);
-    const long = songTextOf({ id: "s", title: "Longa", lyrics: Array.from({ length: 400 }, (_, i) => `[Verso ${i}]\n${"palavra ".repeat(30)}`).join("\n\n") });
-    assert.equal(long.truncated, true);
-    assert.ok(JSON.stringify(long).length <= PROTOCOL.limits.stateBytes);
-});
-
-test("the Equipe's setlist carries a song item's song (Rodada Q PR4: songText)", () => {
-    const st = teamState({ items: [
-        { id: "i1", type: "SONG", title: "Raridade", contentId: "song-1" },
-        { id: "i2", type: "BIBLE", title: "João 3", contentId: "p-1" },
-        { id: "i3", type: "SONG", title: "Sem id" },
-    ] });
-    assert.deepEqual(st.items.map((it) => it.songId ?? null), ["song-1", null, null]);
-});
-
-test("the Equipe's setlist says who sings a pedido's item (Rodada Q S13)", () => {
-    const st = teamState({ items: [
-        { id: "i1", type: "SONG", title: "Bondade de Deus", contentId: "song-1", requested_by: " Ana Souza " },
-        { id: "i2", type: "SONG", title: "Raridade", contentId: "song-2", requested_by: "" },
-    ] });
-    assert.deepEqual(st.items.map((it) => it.singer ?? null), ["Ana Souza", null]);
 });
 
 test("remote media exposes versions to choose from without sending file paths or lyrics", () => {

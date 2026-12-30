@@ -17,7 +17,7 @@
     },
     "sender": {
       "type": "string",
-      "description": "Quem mandou, como escreveu no celular (Equipe; até 40 letras); \"Operador\" quando side = operator"
+      "description": "Quem mandou, com o nome que veio do GERAR (até 2026-12-30, o que a pessoa escreveu no celular); \"Operador\" quando side = operator"
     },
     "text": {
       "type": "string",
@@ -59,7 +59,7 @@
         "team",
         "operator"
       ],
-      "description": "Quem escreveu (Rodada Q, S12/S14): team = um celular da Equipe; operator = o operador, no console (uma resposta no Chat ou um pedido anotado). Vazio = team (linhas de antes)"
+      "description": "Quem escreveu (Rodada Q, S12/S14): team = a equipe (pelo GERAR; até 2026-12-30, um celular da rede); operator = o operador, no console (uma resposta no Chat ou um pedido anotado). Vazio = team (linhas de antes)"
     },
     "sentAt": {
       "type": "string",
@@ -71,7 +71,7 @@
         "",
         "gerar"
       ],
-      "description": "De onde veio (owner 2026-11-18): vazio = um celular ou o operador; gerar = o GERAR da igreja (electron/gerarInbox.cjs), com o selo GERAR no cartão"
+      "description": "De onde veio (owner 2026-11-18): vazio = o operador (ou um celular da rede, até 2026-12-30); gerar = o GERAR da igreja (electron/gerarInbox.cjs), com o selo GERAR no cartão"
     },
     "external_id": {
       "type": "string",

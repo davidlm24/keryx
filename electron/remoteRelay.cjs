@@ -89,7 +89,7 @@ function createRemoteRelay({ live, send, log = () => {}, now = Date.now }) {
         const down = !listening || hung;
         const id = ++seq;
         // Reads (state every few seconds, the library) are not logged.
-        if (!remoteReads(action)) log(`[keryx-remote] ${action} de ${String(meta.ip || "").replace(/^::ffff:/, "")}${role === "team" ? " (equipe)" : role === "pulpit" ? " (púlpito)" : ""}${down ? " (sem o console)" : ""}`);
+        if (!remoteReads(action)) log(`[keryx-remote] ${action} de ${String(meta.ip || "").replace(/^::ffff:/, "")}${role === "pulpit" ? " (púlpito)" : ""}${down ? " (sem o console)" : ""}`);
         if (down) {
             const reply = direct(action, args, role);
             return resolve(reply || busy(M.restarting));

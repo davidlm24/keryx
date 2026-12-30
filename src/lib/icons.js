@@ -150,7 +150,7 @@ export const ICON_NODES = {
     split: Split,
     repeat: Repeat,
     join: Join,
-    // The Equipe on the phone (Rodada Q PR4): its chat, a link, send.
+    // Pedidos e chat, a link, send.
     chat: MessageSquare,
     link: Link,
     send: SendHorizontal,

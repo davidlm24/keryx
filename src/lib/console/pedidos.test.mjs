@@ -5,7 +5,6 @@ import {
     isOperator, pedidosOf, chatOf, tabOf, chatHead, pedidoBy, operatorChat, operatorPedido, pedidoItem, singerOf, PEDIDO_MAX,
     pedidoMediaKind, pedidoMediaTag, pedidoMediaWarn, mediaOfPedido, pedidoThumb, pickRows, PICK_TABS, openPedidos, unreadCount, withPedido, pedidoYouTube,
 } from "./pedidos.js";
-import PROTOCOL from "../../../shared/remoteProtocol.json" with { type: "json" };
 
 const row = (id, sentAt, extra = {}) => ({ id, sentAt, kind: "chat", sender: "Ana", text: "oi", status: "open", ...extra });
 
@@ -72,7 +71,7 @@ test("what the operator wrote is never announced nor a dot", () => {
     const old = row("old", new Date(now - 3000).toISOString());
     assert.equal(isOperator(mine), true);
     assert.equal(isOperator(team), false);
-    assert.equal(isOperator(old), false, "a row of before (no side) is the Equipe's");
+    assert.equal(isOperator(old), false, "a row of before (no side) is the team's");
     assert.deepEqual(freshMessages([mine, team, old], new Set(), now).map((r) => r.id), ["team", "old"]);
     assert.equal(unreadCount([mine], ""), 0);
     assert.equal(unreadCount([mine, team], mine.sentAt), 1);
@@ -87,14 +86,10 @@ test("a bubble's head and a pedido card's", () => {
     assert.deepEqual(pedidoBy(row("p", at, { kind: "pedido", side: "operator" })), { lead: "Anotado por ", who: "você", operator: true });
 });
 
-// The fields' lengths are the console's own (pedidoMax.js): the phones'
-// contract may lose the Equipe's actions and Novo pedido still opens. While
-// it has them, the two agree.
-test("Novo pedido and the Chat have their own limits, the same as the phones'", () => {
+// The fields' lengths are the console's own (pedidoMax.js), never the
+// phones' contract's.
+test("Novo pedido and the Chat have their own limits", () => {
     assert.deepEqual(PEDIDO_MAX, { singer: 60, song: 80, note: 200, link: 200, chat: 280 });
-    const { "request.send": pedido, "chat.send": chat } = PROTOCOL.actions;
-    if (pedido) for (const key of ["singer", "song", "note", "link"]) assert.equal(PEDIDO_MAX[key], pedido.args[key].max, key);
-    if (chat) assert.equal(PEDIDO_MAX.chat, chat.args.text.max);
 });
 
 test("the operator's chat message: trimmed, at most its own length, nothing when empty", () => {

@@ -1,4 +1,4 @@
-// The phone's sections (Biblioteca, No ar, Bíblia, Setlist, the Equipe's):
+// The phone's sections (Biblioteca, No ar, Bíblia, Setlist):
 // the rules only they need. Apart from remoteView.js, which is in the page's
 // first load and its budget (scripts/bundle-budget.cjs); this loads with the
 // first section. Pure, so node --test checks it.

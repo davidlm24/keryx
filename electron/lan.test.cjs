@@ -29,8 +29,8 @@ async function fixture(config = { pin: "", secret: "s3cret" }, { onRemote = null
     fs.writeFileSync(path.join(root, "secret.txt"), "nope");
     const store = createStore({ file: ":memory:", schema, log: () => {} });
     const cfg = { ...config };
-    // Phones paired by QR (phoneDevices.cjs), kept in cfg.devices as network.cjs keeps them.
-    const devices = pairing ? createDevices({ load: () => cfg.devices || [], save: (rows) => { if (diskRefuses) throw Object.assign(new Error("ENOSPC: no space left on device"), { code: "ENOSPC" }); cfg.devices = rows; } }) : null;
+    // Phones paired by QR (phoneDevices.cjs), kept in cfg as network.cjs keeps them.
+    const devices = pairing ? createDevices({ load: () => cfg.devices || [], save: (rows) => { if (diskRefuses) throw Object.assign(new Error("ENOSPC: no space left on device"), { code: "ENOSPC" }); cfg.devices = rows; }, loadInvites: () => cfg.invites || [], saveInvites: (rows) => { cfg.invites = rows; } }) : null;
     const live = createLive({ file: path.join(root, "live.json"), rules: await loadLiveRules(), log: () => {} });
     const lan = createLanServer({ distDir: dist, mediaDir: media, bundledDir: null, store, live, getConfig: () => cfg, devices, onRemote, heartbeatMs, onClients, now, onWrongCodes });
     return { lan, store, live, cfg, devices, media };
@@ -721,96 +721,7 @@ test("remote: the phone's page is a home-screen app; the screens' pages are not"
     assert.doesNotMatch(await (await page(f.base, "/Projection")).text(), /theme-color/);
 });
 
-// -- The Equipe (Rodada Q): a third code, the role "team" --------------------
-
-const TEAM = { ...REMOTE, team: { enabled: true, code: "975310", secret: "t3am" } };
-async function teamSignedIn(f) {
-    const res = await fetch(`${f.base}/lan/remote-code`, { method: "POST", redirect: "manual", headers: { "content-type": "application/x-www-form-urlencoded" }, body: "code=975310" });
-    assert.equal(res.status, 303);
-    assert.equal(res.headers.get("location"), "/Remote");
-    const set = res.headers.get("set-cookie");
-    assert.match(set, /keryx_team=[0-9a-f]{64}; Path=\/; Max-Age=31536000; HttpOnly; SameSite=Lax/);
-    assert.match(set, /keryx_remote=; Path=\/; Max-Age=0/, "the Controle's cookie goes");
-    return set.split(";")[0];
-}
-
-test("equipe: what a role may run is checked by the server", () => {
-    // The Equipe: only team: true, and the library's songs only.
-    for (const action of ["next", "prev", "goto", "black", "logo", "clear", "off", "end", "undo", "sendNext", "sendItem", "sendMedia", "bibleSend", "player", "play", "follow", "layer", "alert", "alertClear", "tool", "timerAdjust", "lock", "setlist.autoplay", "setlist.add"]) {
-        assert.throws(() => remoteCommand({ v: 2, action, args: {} }, "team"), (err) => err.status === 403 && err.code === "forbidden", action);
-    }
-    assert.throws(() => remoteCommand({ v: 2, action: "sendMedia", args: { kind: "song", id: "s1" } }, "team"), (err) => err.status === 403);
-    assert.throws(() => remoteCommand({ v: 2, action: "library", args: { tab: "media" } }, "team"), (err) => err.status === 403);
-    assert.deepEqual(remoteCommand({ v: 2, action: "library", args: { tab: "songs", q: "graça" } }, "team").args, { tab: "songs", q: "graça" });
-    // A pedido of a video or an audio (S15): the Mídia's videos and audios
-    // to read, only with their kind — never images, PDFs, the whole Mídia,
-    // the avisos or the Escola.
-    for (const kind of ["video", "audio"]) {
-        assert.deepEqual(remoteCommand({ v: 2, action: "library", args: { tab: "media", kind, q: "x", skip: 30, limit: 30 } }, "team").args, { tab: "media", kind, q: "x", skip: 30, limit: 30 });
-    }
-    for (const args of [{ tab: "media", kind: "image" }, { tab: "media", kind: "pdf" }, { tab: "media", fav: true }, { tab: "pieces" }, { tab: "materials" }, { tab: "pieces", kind: "video" }, { tab: "songs", kind: "image" }]) {
-        assert.throws(() => remoteCommand({ v: 2, action: "library", args }, "team"), (err) => err.status === 403 && err.code === "forbidden", JSON.stringify(args));
-    }
-    assert.equal(roleAllows("library", { tab: "media" }, "team"), false);
-    assert.equal(roleAllows("library", { tab: "media", kind: "audio" }, "team"), true);
-    // The Controle keeps the whole library.
-    assert.deepEqual(remoteCommand({ v: 2, action: "library", args: { tab: "media" } }, "control").args, { tab: "media" });
-    assert.deepEqual(remoteCommand({ v: 2, action: "library", args: { tab: "pieces" } }, "control").args, { tab: "pieces" });
-    assert.deepEqual(remoteCommand({ v: 2, action: "request.send", args: { from: "Júlia", song: "Raridade · lyric video", mediaId: "m1" } }, "team").args, { from: "Júlia", song: "Raridade · lyric video", mediaId: "m1" });
-    assert.throws(() => remoteCommand({ v: 2, action: "request.send", args: { from: "Júlia", song: "Raridade", mediaId: "../x" } }, "team"), (err) => err.status === 400);
-    assert.deepEqual(remoteCommand({ v: 2, action: "chat.send", args: { from: " Ana ", text: "Oi" } }, "team").args, { from: "Ana", text: "Oi" });
-    assert.deepEqual(remoteCommand({ v: 2, action: "request.send", args: { from: "Lucas", song: "Raridade", singer: "Ana", songId: "s1", junk: 1 } }, "team").args, { from: "Lucas", song: "Raridade", singer: "Ana", songId: "s1" });
-    for (const action of ["state", "bibleFind", "requests", "songText"]) assert.equal(roleAllows(action, {}, "team"), true, action);
-    // The Controle: everything but the Equipe's chat.
-    for (const action of ["chat.send", "request.send", "requests", "songText"]) {
-        assert.throws(() => remoteCommand({ v: 2, action, args: {} }, "control"), (err) => err.status === 403, action);
-    }
-    assert.equal(roleAllows("setlist.add", {}, "control"), true);
-    assert.equal(roleAllows("toString", {}, "team"), false);
-    // The checks of the args still hold: a too long text, a chapter alone.
-    assert.throws(() => remoteCommand({ v: 2, action: "chat.send", args: { from: "Ana", text: "x".repeat(281) } }, "team"), (err) => err.status === 400);
-    assert.throws(() => remoteCommand({ v: 2, action: "chat.send", args: { text: "Oi" } }, "team"), (err) => err.status === 400);
-    assert.throws(() => remoteCommand({ v: 2, action: "setlist.add", args: { book: "João", chapter: 3 } }, "control"), (err) => err.status === 400, "a passage needs its verses");
-    assert.throws(() => remoteCommand({ v: 2, action: "setlist.add", args: { kind: "song", id: "s1", book: "João" } }, "control"), (err) => err.status === 400);
-    assert.deepEqual(remoteCommand({ v: 2, action: "setlist.add", args: { book: "João", chapter: 3, verseStart: 16 } }, "control").args, { book: "João", chapter: 3, verseStart: 16 });
-    assert.deepEqual(remoteCommand({ v: 2, action: "setlist.add", args: { kind: "media", id: "m1" } }, "control").args, { kind: "media", id: "m1" });
-});
-
-test("equipe: off by default; its code signs in as the team, which never touches the air", async (t) => {
-    const calls = [];
-    const f = await started(TEAM, { onRemote: async (a, args, meta) => { calls.push([a, meta.role]); return { ok: true }; } });
-    t.after(() => f.lan.stop());
-    const cookie = await teamSignedIn(f);
-    assert.equal((await page(f.base, "/Remote", { cookie })).status, 200);
-    for (const [action, args] of [["next", {}], ["black", { on: true }], ["setlist.add", { kind: "song", id: "s1" }], ["sendMedia", { kind: "song", id: "s1" }]]) {
-        const res = await send(f, { v: 2, action, args }, { cookie });
-        assert.equal(res.status, 403, action);
-        assert.equal((await res.json()).error.code, "forbidden");
-    }
-    assert.equal((await send(f, { v: 2, action: "state" }, { cookie })).status, 200);
-    assert.equal((await send(f, { v: 2, action: "chat.send", args: { from: "Ana", text: "Oi" } }, { cookie })).status, 200);
-    assert.deepEqual(calls, [["state", "team"], ["chat.send", "team"]], "only what the team may run reaches the console, with its role");
-    // The Controle's code cannot chat.
-    const control = await remoteSignedIn(f);
-    const chat = await send(f, { v: 2, action: "chat.send", args: { from: "Ana", text: "Oi" } }, { cookie: control });
-    assert.equal(chat.status, 403);
-    assert.equal((await send(f, { v: 2, action: "next" }, { cookie: control })).status, 200);
-    assert.deepEqual(calls.at(-1), ["next", "control"]);
-    // Turned off: the team's cookie stops working; the Controle's goes on.
-    f.cfg.team = { ...f.cfg.team, enabled: false };
-    assert.equal((await send(f, { v: 2, action: "state" }, { cookie })).status, 401);
-    assert.equal((await send(f, { v: 2, action: "state" }, { cookie: control })).status, 200);
-    // Only the Equipe on: the page and the API answer it, the Controle's cookie does not.
-    f.cfg.team = { ...f.cfg.team, enabled: true };
-    f.cfg.remote = { ...f.cfg.remote, enabled: false };
-    assert.equal((await send(f, { v: 2, action: "state" }, { cookie })).status, 200);
-    assert.equal((await send(f, { v: 2, action: "next" }, { cookie: control })).status, 401);
-    // A new key signs the team's phones out.
-    f.cfg.team = { ...f.cfg.team, secret: "other" };
-    assert.equal((await send(f, { v: 2, action: "state" }, { cookie })).status, 401);
-});
-
-// -- KERYX no celular (owner 2026-10-27): one page, the phone picks a side ----
+// -- KERYX no celular: the sign-in page and its switches ----------------------
 
 // A refused code is said to a screen reader too (DEZ-223): the title is read
 // when the page loads, the field is invalid and described by the message.
@@ -821,124 +732,170 @@ const saysItsError = (html, error) => {
 };
 const postCode = (f, body, headers = {}) => fetch(`${f.base}/lan/remote-code`, { method: "POST", redirect: "manual", headers: { "content-type": "application/x-www-form-urlencoded", ...headers }, body });
 
-test("celular: the side chosen only narrows; each code is checked against its own side", async (t) => {
-    const f = await started(TEAM, { onRemote: async () => ({ ok: true }) });
+test("controle: it runs every action of the contract, the args still checked", () => {
+    for (const action of REMOTE_ACTIONS) assert.equal(roleAllows(action, "control"), true, action);
+    assert.deepEqual(remoteCommand({ v: 2, action: "library", args: { tab: "media" } }, "control").args, { tab: "media" });
+    assert.deepEqual(remoteCommand({ v: 2, action: "library", args: { tab: "pieces" } }, "control").args, { tab: "pieces" });
+    assert.throws(() => remoteCommand({ v: 2, action: "setlist.add", args: { book: "João", chapter: 3 } }, "control"), (err) => err.status === 400, "a passage needs its verses");
+    assert.throws(() => remoteCommand({ v: 2, action: "setlist.add", args: { kind: "song", id: "s1", book: "João" } }, "control"), (err) => err.status === 400);
+    assert.deepEqual(remoteCommand({ v: 2, action: "setlist.add", args: { book: "João", chapter: 3, verseStart: 16 } }, "control").args, { book: "João", chapter: 3, verseStart: 16 });
+    assert.deepEqual(remoteCommand({ v: 2, action: "setlist.add", args: { kind: "media", id: "m1" } }, "control").args, { kind: "media", id: "m1" });
+});
+
+test("celular: the code signs in as the Controle, whatever side the form says; the page is one form", async (t) => {
+    const f = await started(REMOTE, { onRemote: async () => ({ ok: true }) });
     t.after(() => f.lan.stop());
-    // The Controle's code typed under Equipe (and the Equipe's under
-    // Controle) is a wrong code: no cookie, and it counts as a miss.
-    for (const body of ["role=team&code=246813", "role=control&code=975310"]) {
+    const html = await (await page(f.base, "/lan/remote-code")).text();
+    assert.match(html, /<h1>KERYX no celular<\/h1>/);
+    assert.match(html, /Código do controle/);
+    assert.match(html, /<input id="code" name="code"[^>]* autofocus/);
+    assert.doesNotMatch(html, /Equipe|equipe|Como você vai usar|type="radio"/);
+    assert.doesNotMatch(await (await page(f.base, "/lan/remote-code?role=<b>")).text(), /<b>/);
+    // No side (the page of now) and the sides of a page of before.
+    for (const body of ["code=246813", "role=control&code=246813", "role=admin&code=246813"]) {
         const res = await postCode(f, body);
-        assert.equal(res.status, 401, body);
-        assert.equal(res.headers.get("set-cookie"), null, body);
-        const wrong = await res.text();
-        assert.match(wrong, /Código incorreto/);
-        saysItsError(wrong, "Código incorreto");
+        assert.equal(res.status, 303, body);
+        assert.equal(res.headers.get("location"), "/Remote");
+        assert.match(res.headers.get("set-cookie"), /^keryx_remote=[0-9a-f]{64}; .*keryx_team=; Path=\/; Max-Age=0.*keryx_side=control; /, body);
+        assert.equal((await send(f, { v: 2, action: "next" }, { cookie: res.headers.get("set-cookie").split(";")[0] })).status, 200);
     }
-    // Each code on its own side: that role's cookie, the other's cleared, the side remembered.
-    const team = await postCode(f, "role=team&code=975310");
-    assert.equal(team.status, 303);
-    assert.match(team.headers.get("set-cookie"), /keryx_team=[0-9a-f]{64}.*keryx_remote=; .*keryx_side=team; /);
-    const control = await postCode(f, "role=control&code=246813");
-    assert.equal(control.status, 303);
-    assert.match(control.headers.get("set-cookie"), /keryx_remote=[0-9a-f]{64}.*keryx_team=; .*keryx_side=control; /);
-    const cookie = control.headers.get("set-cookie").split(";")[0];
-    assert.equal((await send(f, { v: 2, action: "next" }, { cookie })).status, 200);
-    // A made-up side is no side: the code decides, as on a page of before.
-    assert.equal((await postCode(f, "role=admin&code=975310")).status, 303);
-    assert.equal((await postCode(f, "code=246813")).status, 303);
+    const wrong = await postCode(f, "code=000000");
+    assert.equal(wrong.status, 401);
+    assert.equal(wrong.headers.get("set-cookie"), null);
+    saysItsError(await wrong.text(), "Código incorreto");
     // The side cookie never signs in: alone it is no phone.
     assert.equal((await send(f, { v: 2, action: "state" }, { cookie: "keryx_side=control" })).status, 401);
-    assert.equal((await send(f, { v: 2, action: "state" }, { cookie: "keryx_side=team" })).status, 401);
 });
 
-test("celular: wrong codes on either side share the lockout", async (t) => {
-    const f = await started(TEAM, { onRemote: async () => ({ ok: true }) });
-    t.after(() => f.lan.stop());
-    for (let i = 0; i < 5; i++) assert.equal((await postCode(f, i % 2 ? "role=team&code=246813" : "role=control&code=975310")).status, 401);
-    const locked = await postCode(f, "role=control&code=246813");
-    assert.equal(locked.status, 429, "the right code waits the minute too");
-    assert.match(await locked.text(), /Muitas tentativas/);
-});
-
-test("celular: the page offers only the open doors and starts on the side asked", async (t) => {
-    const f = await started(TEAM, { onRemote: async () => ({ ok: true }) });
-    t.after(() => f.lan.stop());
-    const html = async (path, headers = {}) => (await page(f.base, path, headers)).text();
-    const both = await html("/lan/remote-code");
-    assert.match(both, /Como você vai usar\?/);
-    assert.match(both, /value="control" id="r-control" required>/);
-    assert.match(both, /value="team" id="r-team">/);
-    assert.doesNotMatch(both, /id="r-\w+" checked/, "nothing chosen at first");
-    assert.doesNotMatch(both, /autofocus/, "no field to type in yet");
-    assert.match(await html("/lan/remote-code?role=team"), /id="r-team" checked/);
-    assert.match(await html("/lan/remote-code", { cookie: "keryx_side=team" }), /id="r-team" checked/, "the side entered by last");
-    assert.doesNotMatch(await html("/lan/remote-code?role=<b>"), /<b>|id="r-\w+" checked/);
-    // One door open: only that side, already chosen.
-    f.cfg.team = { ...f.cfg.team, enabled: false };
-    const one = await html("/lan/remote-code?role=team");
-    assert.doesNotMatch(one, /r-team|Como você vai usar/);
-    assert.match(one, /id="r-control" checked required/);
-    assert.match(one, /autofocus/);
-});
-
-test("celular: the main switch closes both doors and keeps their cookies' keys", async (t) => {
-    const f = await started(TEAM, { onRemote: async () => ({ ok: true }) });
+test("celular: the main switch closes the door and keeps its cookies' key", async (t) => {
+    const f = await started(REMOTE, { onRemote: async () => ({ ok: true }) });
     t.after(() => f.lan.stop());
     const control = await remoteSignedIn(f);
-    const team = await teamSignedIn(f);
     f.cfg.phones = { enabled: false };
     assert.equal((await send(f, { v: 2, action: "state" }, { cookie: control })).status, 404);
-    assert.equal((await send(f, { v: 2, action: "state" }, { cookie: team })).status, 404);
     assert.equal((await page(f.base, "/lan/remote-code")).status, 404);
-    assert.equal((await postCode(f, "role=control&code=246813")).status, 404);
-    // Back on: the same cookies work again (Desligar is not Trocar o código).
+    assert.equal((await postCode(f, "code=246813")).status, 404);
+    // Back on: the same cookie works again (Desligar is not Trocar o código).
     f.cfg.phones = { enabled: true };
     assert.equal((await send(f, { v: 2, action: "state" }, { cookie: control })).status, 200);
-    assert.equal((await send(f, { v: 2, action: "state" }, { cookie: team })).status, 200);
     // Never set = on (a church from before the switch).
     delete f.cfg.phones;
-    assert.equal((await send(f, { v: 2, action: "state" }, { cookie: team })).status, 200);
+    assert.equal((await send(f, { v: 2, action: "state" }, { cookie: control })).status, 200);
 });
 
-test("equipe: with the screens' PIN it reads only its page's data, and hears its messages", async (t) => {
-    const f = await started({ ...TEAM, pin: "4321" }, { onRemote: async () => ({ ok: true }), heartbeatMs: 100 });
+// -- The Equipe left KERYX (2026-12-30): what its phones still carry ----------
+
+// settings.json as an older version left it, its door open.
+const WAS_TEAM = { ...REMOTE, team: { enabled: true, code: "975310", secret: "t3am" } };
+// What its cookie was made of: a real one, of a phone that was in.
+const teamCookie = (cfg) => `keryx_team=${require("node:crypto").createHmac("sha256", cfg.team.secret).update(`keryx-team:${cfg.team.code}`).digest("hex")}`;
+
+test("equipe: its code, its cookie and its pairing open nothing, with its door still open in the settings", async (t) => {
+    const calls = [];
+    const secret = "k".repeat(43);
+    const at = new Date(Date.now() - 86400000).toISOString();
+    const device = { id: "0123456789abcdef", role: "team", name: "Tablet do louvor", hash: hashOf(secret), createdAt: at, lastSeen: at, agent: "Android" };
+    const f = await started({ ...WAS_TEAM, pin: "4321", devices: [device] }, { pairing: true, onRemote: async (a) => { calls.push(a); return { ok: true }; } });
     t.after(() => f.lan.stop());
-    const cookie = await teamSignedIn(f);
-    const db = (body) => f.db(body, { "x-keryx": "1", cookie });
-    assert.equal((await db({ entity: "User", op: "get", args: ["me"] })).status, 200);
-    assert.equal((await db({ entity: "Song", op: "list", args: [] })).status, 403);
-    assert.equal((await db({ entity: "ServiceMessage", op: "list", args: [] })).status, 403, "the messages come through requests");
-    assert.equal((await fetch(`${f.base}/api/screens`, { headers: { cookie } })).status, 401);
-    assert.equal((await fetch(`${f.base}/api/live`, { headers: { cookie } })).status, 200);
-    const controller = new AbortController();
-    t.after(() => controller.abort());
-    const events = await listen(t, `${f.base}/api/events?screen=%2FRemote`, { headers: { cookie }, signal: controller.signal });
-    assert.deepEqual(f.lan.clients().map((c) => [c.screen, c.role, c.label]), [["/Remote", "team", "Equipe"]]);
-    f.store.call("Song", "create", [{ title: "Segredo", lyrics: "x" }]);
-    f.store.call("ServiceMessage", "create", [{ serviceId: "svc", kind: "chat", sender: "Ana", text: "Chegando", sentAt: "2026-10-23T22:00:00.000Z" }]);
-    const text = await framesUntil(events, (x) => x.includes("Chegando") && x.includes("event: hb"));
-    assert.match(text, /Chegando/);
-    assert.doesNotMatch(text, /Segredo/);
-    // Desconectar todos of the Controle leaves the Equipe's phones.
-    f.lan.dropRemotes("control");
-    assert.equal(f.lan.clients().length, 1);
-    f.lan.dropRemotes("team");
-    assert.equal(f.lan.clients().length, 0);
+    for (const body of ["code=975310", "role=control&code=975310"]) assert.equal((await postCode(f, body)).status, 401, body);
+    for (const cookie of [teamCookie(f.cfg), `keryx_dev=${device.id}.${secret}`, "keryx_side=team"]) {
+        for (const action of ["state", "next", "end", "library"]) assert.equal((await send(f, { v: 2, action, args: action === "library" ? { tab: "songs" } : {} }, { cookie })).status, 401, `${cookie.slice(0, 12)} ${action}`);
+        assert.equal((await page(f.base, "/Remote", { cookie })).headers.get("location"), "/lan/remote-code");
+        // Nor what a signed-in phone reads past the screens' PIN.
+        assert.equal((await fetch(`${f.base}/api/live`, { headers: { cookie } })).status, 401);
+        assert.equal((await f.db({ entity: "User", op: "get", args: ["me"] }, { "x-keryx": "1", cookie })).status, 401);
+    }
+    assert.deepEqual(calls, []);
+    // Its actions are not actions any more, for anyone.
+    const control = await remoteSignedIn(f);
+    for (const action of ["chat.send", "request.send", "requests", "songText"]) assert.equal((await send(f, { v: 2, action }, { cookie: control })).status, 400, action);
 });
 
-test("equipe: messages have a bucket of their own, 3 in a row then one every 2 s", () => {
-    let now = 0;
-    const gate = createRemoteGate(() => now);
-    for (let i = 0; i < 3; i++) assert.equal(gate.message("a", "chat.send").ok, true);
-    const refused = gate.message("a", "request.send");
-    assert.deepEqual([refused.ok, refused.status, refused.code], [false, 429, "rate"]);
-    assert.equal(gate.message("b", "chat.send").ok, true, "per address");
-    assert.equal(gate.message("a", "state").ok, true, "only the messages");
-    now += 1000;
-    assert.equal(gate.message("a", "chat.send").ok, false);
-    now += 1000;
-    assert.equal(gate.message("a", "chat.send").ok, true);
-    assert.equal(gate.message("a", "chat.send").ok, false);
+test("equipe: a page of before posting role=team never enters and is no wrong code; the sign-in address keeps who it was", async (t) => {
+    const said = [];
+    const f = await started(WAS_TEAM, { onRemote: async () => ({ ok: true }), onWrongCodes: (which) => said.push(which) });
+    t.after(() => f.lan.stop());
+    // Neither its own code nor the Controle's enters by that side, and no
+    // number of them locks this address out.
+    for (let i = 0; i < 40; i += 1) {
+        const res = await postCode(f, `role=team&code=${i % 2 ? "975310" : "246813"}`);
+        assert.equal(res.status, 303);
+        assert.equal(res.headers.get("location"), "/lan/remote-code?role=team");
+        assert.equal(res.headers.get("set-cookie"), null);
+    }
+    assert.deepEqual(said, []);
+    assert.equal((await postCode(f, "code=246813")).status, 303, "the Controle's code still enters from here");
+    // The address remembers it on the phone, so the next request knows it.
+    const there = await page(f.base, "/lan/remote-code?role=team");
+    assert.equal(there.status, 200);
+    assert.match(there.headers.get("set-cookie"), /^keryx_side=team; Path=\/; Max-Age=31536000; HttpOnly; SameSite=Lax$/);
+    // Whoever says it was the Equipe is still counted at the Controle's code.
+    for (let i = 0; i < 5; i += 1) assert.equal((await postCode(f, "code=000000", { cookie: "keryx_side=team" })).status, 401);
+    assert.equal((await postCode(f, "code=246813", { cookie: "keryx_side=team" })).status, 429);
+});
+
+test("equipe: with every door closed its phones are still sent to the sign-in address, and nobody else is", async (t) => {
+    const f = await started({ ...WAS_TEAM, remote: { ...WAS_TEAM.remote, enabled: false } }, { pairing: true, onRemote: async () => ({ ok: true }) });
+    t.after(() => f.lan.stop());
+    f.cfg.invites = [];
+    for (const phones of [undefined, { enabled: true }, { enabled: false }]) {
+        f.cfg.phones = phones;
+        for (const cookie of [teamCookie(f.cfg), "keryx_side=team", "keryx_side=team; keryx_remote=velho"]) {
+            assert.equal((await send(f, { v: 2, action: "state" }, { cookie })).status, 401, cookie.slice(0, 15));
+            const home = await page(f.base, "/Remote", { cookie });
+            assert.deepEqual([home.status, home.headers.get("location")], [303, "/lan/remote-code"], "the icon on its home screen");
+        }
+        // The Controle's phones, and any device: it is off, as always.
+        for (const cookie of ["", "keryx_side=control", `keryx_dev=${"a".repeat(16)}.${"A".repeat(43)}`]) {
+            assert.equal((await send(f, { v: 2, action: "state" }, { cookie })).status, 404, cookie.slice(0, 15));
+            assert.equal((await page(f.base, "/Remote", { cookie })).status, 404);
+        }
+        // The page itself is the one of always: nothing here.
+        assert.equal((await page(f.base, "/lan/remote-code")).status, 404);
+        const asked = await page(f.base, "/lan/remote-code?role=team");
+        assert.equal(asked.status, 404);
+        assert.match(asked.headers.get("set-cookie"), /^keryx_side=team; /);
+        assert.equal((await postCode(f, "role=team&code=975310")).headers.get("location"), "/lan/remote-code?role=team");
+        assert.equal((await postCode(f, "role=control&code=246813")).status, 404);
+    }
+});
+
+test("equipe: an invite of hers, still in its 24 h, goes to the sign-in address; it pairs nobody and is no wrong ticket", async (t) => {
+    const f = await started(WAS_TEAM, { pairing: true, onRemote: async () => ({ ok: true }) });
+    t.after(() => f.lan.stop());
+    f.cfg.invites = [{ hash: hashOf("convite-da-equipe"), role: "team", expires: Date.now() + 3600000 }];
+    const kept = JSON.stringify(f.cfg);
+    for (const remote of [f.cfg.remote, { ...f.cfg.remote, enabled: false }]) {
+        f.cfg.remote = remote;
+        const res = await page(f.base, "/lan/pair?t=convite-da-equipe");
+        assert.deepEqual([res.status, res.headers.get("location")], [303, "/lan/remote-code?role=team"]);
+        for (let i = 0; i < 6; i += 1) {
+            const post = await fetch(`${f.base}/lan/pair`, form("t=convite-da-equipe&name=Ana"));
+            assert.deepEqual([post.status, post.headers.get("location"), post.headers.get("set-cookie")], [303, "/lan/remote-code?role=team", null]);
+        }
+    }
+    f.cfg.remote = WAS_TEAM.remote;
+    assert.equal(JSON.stringify(f.cfg), kept, "nothing written");
+    assert.deepEqual(f.devices.list(), []);
+    assert.equal((await fetch(`${f.base}/lan/pair`, form(`t=${f.devices.ticket("control").ticket}&name=x`))).status, 303, "this address is not locked out");
+    // Any other link that is not good says so, as before.
+    assert.equal((await page(f.base, "/lan/pair?t=nope")).status, 410);
+});
+
+test("equipe: a valid Controle or Púlpito wins over everything that phone kept of the Equipe", async (t) => {
+    const f = await started(WAS_TEAM, { pairing: true, onRemote: async (action, _args, ctx) => ({ ok: true, data: action === "state" ? { role: ctx.role } : undefined }) });
+    t.after(() => f.lan.stop());
+    const was = `${teamCookie(f.cfg)}; keryx_side=team`;
+    const roleOf = async (cookie) => { const res = await send(f, { v: 2, action: "state" }, { cookie }); assert.equal(res.status, 200); return (await res.json()).data.result.role; };
+    for (const [role, cookie] of [["control", await remoteSignedIn(f)], ["control", (await paired(f, "control")).cookie], ["pulpit", (await paired(f, "pulpit")).cookie]]) {
+        const all = `${was}; ${cookie}`;
+        assert.equal(await roleOf(all), role);
+        assert.equal((await page(f.base, "/Remote", { cookie: all })).status, 200);
+        // An old "Equipe…" link: back to its own page, no code asked.
+        const back = await page(f.base, "/lan/remote-code?role=team", { cookie: all });
+        assert.deepEqual([back.status, back.headers.get("location")], [303, "/Remote"], role);
+        assert.equal(back.headers.get("set-cookie"), null, "and it is not marked as the Equipe's");
+    }
 });
 
 // -- Parear por QR (owner 2026-11-08, marks M1–M5 = A) -----------------------
@@ -952,14 +909,14 @@ async function paired(f, role = "control", name = "Celular do João") {
     const set = res.headers.get("set-cookie");
     assert.match(set, /keryx_dev=[a-f0-9]{16}\.[A-Za-z0-9_-]{43}; Max-Age=34560000; Path=\/; HttpOnly; SameSite=Lax/);
     assert.match(set, /keryx_remote=; Max-Age=0/);
+    // What it kept of the Equipe goes.
     assert.match(set, /keryx_team=; Max-Age=0/);
-    // A Púlpito has no side of its own: the sign-in page starts on the Controle.
-    assert.match(set, new RegExp(`keryx_side=${role === "pulpit" ? "control" : role}`));
+    assert.match(set, /keryx_side=control/);
     return { ticket, cookie: set.split(";")[0] };
 }
 
 test("parear: the QR's page never spends the ticket; Conectar does, once; a phone enters with its own key", async (t) => {
-    const f = await started(TEAM, { pairing: true, onRemote: async (action) => ({ ok: true, data: action === "state" ? { v: 2, role: "control" } : undefined }) });
+    const f = await started(REMOTE, { pairing: true, onRemote: async (action) => ({ ok: true, data: action === "state" ? { v: 2, role: "control" } : undefined }) });
     t.after(() => f.lan.stop());
     const { ticket } = f.devices.ticket("control");
     for (let i = 0; i < 2; i += 1) {
@@ -1004,29 +961,27 @@ test("parear: the QR's page never spends the ticket; Conectar does, once; a phon
     assert.ok(!shown.includes("<script>x"), "nothing from the phone runs on the page");
 });
 
-test("parear: an Equipe phone keeps the Equipe's limits; a closed door or a spent clock refuses", async (t) => {
-    const f = await started({ ...TEAM, pin: "4321" }, { pairing: true, onRemote: async () => ({ ok: true }) });
+test("parear: a closed door refuses the paired phone and its QR; open again, no scan", async (t) => {
+    const f = await started({ ...REMOTE, pin: "4321" }, { pairing: true, onRemote: async () => ({ ok: true }) });
     t.after(() => f.lan.stop());
-    const { cookie } = await paired(f, "team");
+    const { cookie } = await paired(f, "control");
     assert.equal((await send(f, { v: 2, action: "state" }, { cookie })).status, 200);
-    assert.equal((await send(f, { v: 2, action: "next" }, { cookie })).status, 403, "the Equipe never changes the air");
     assert.equal((await fetch(`${f.base}/api/screens`, { headers: { cookie } })).status, 401, "only what its page reads");
-    // The Equipe's door off: that phone is out, the QR of that door too.
-    f.cfg.team = { ...f.cfg.team, enabled: false };
-    assert.equal((await send(f, { v: 2, action: "state" }, { cookie })).status, 401);
-    const { ticket } = f.devices.ticket("team");
-    assert.equal((await page(f.base, `/lan/pair?t=${ticket}`)).status, 410);
-    // Back on: the same phone, no scan (Desligar is not Desconectar).
-    f.cfg.team = { ...f.cfg.team, enabled: true };
-    assert.equal((await send(f, { v: 2, action: "state" }, { cookie })).status, 200);
-    // Everything off: nothing there.
-    f.cfg.phones = { enabled: false };
-    assert.equal((await page(f.base, `/lan/pair?t=${ticket}`)).status, 404);
-    assert.equal((await send(f, { v: 2, action: "state" }, { cookie })).status, 404);
+    const { ticket } = f.devices.ticket("control");
+    for (const shut of [{ remote: { ...f.cfg.remote, enabled: false } }, { phones: { enabled: false } }]) {
+        const before = { remote: f.cfg.remote, phones: f.cfg.phones };
+        Object.assign(f.cfg, shut);
+        assert.equal((await send(f, { v: 2, action: "state" }, { cookie })).status, 404);
+        assert.equal((await page(f.base, `/lan/pair?t=${ticket}`)).status, 404);
+        // Back on: the same phone (Desligar is not Desconectar).
+        Object.assign(f.cfg, before);
+        assert.equal((await send(f, { v: 2, action: "state" }, { cookie })).status, 200);
+        assert.equal((await page(f.base, `/lan/pair?t=${ticket}`)).status, 200);
+    }
 });
 
 test("parear: a new code keeps the paired phones (M1 = A); Desconectar ends that phone's stream and key", async (t) => {
-    const f = await started(TEAM, { pairing: true, onRemote: async () => ({ ok: true }), heartbeatMs: 100 });
+    const f = await started(REMOTE, { pairing: true, onRemote: async () => ({ ok: true }), heartbeatMs: 100 });
     t.after(() => f.lan.stop());
     const { cookie } = await paired(f, "control", "Celular do Davi");
     const coded = await remoteSignedIn(f);
@@ -1050,16 +1005,15 @@ test("parear: a new code keeps the paired phones (M1 = A); Desconectar ends that
     assert.equal((await page(f.base, "/Remote", { cookie })).headers.get("location"), "/lan/remote-code");
 });
 
-test("parear: a code typed later wins over the pairing, which stays underneath", async (t) => {
-    const f = await started(TEAM, { pairing: true, onRemote: async (action, _args, ctx) => ({ ok: true, data: action === "state" ? { role: ctx.role } : undefined }) });
+test("parear: the Controle's code typed later wins over a Púlpito's pairing, which stays underneath", async (t) => {
+    const f = await started(REMOTE, { pairing: true, onRemote: async (action, _args, ctx) => ({ ok: true, data: action === "state" ? { role: ctx.role } : undefined }) });
     t.after(() => f.lan.stop());
-    const { cookie } = await paired(f, "control");
-    const team = await teamSignedIn(f);
-    const both = `${cookie}; ${team}`;
-    assert.equal((await (await send(f, { v: 2, action: "state" }, { cookie: both })).json()).data.result.role, "team");
-    // The team's code changed: back to the pairing, no scan.
-    f.cfg.team = { ...f.cfg.team, code: "864201", secret: "x" };
+    const { cookie } = await paired(f, "pulpit");
+    const both = `${cookie}; ${await remoteSignedIn(f)}`;
     assert.equal((await (await send(f, { v: 2, action: "state" }, { cookie: both })).json()).data.result.role, "control");
+    // The code changed: back to the pairing, no scan.
+    f.cfg.remote = { ...f.cfg.remote, code: "864201", secret: "x" };
+    assert.equal((await (await send(f, { v: 2, action: "state" }, { cookie: both })).json()).data.result.role, "pulpit");
 });
 
 // SEC-006: five wrong codes and a minute out is per address, and one device
@@ -1087,7 +1041,7 @@ test("wrong codes from every address together: 30 in 10 minutes close the form f
 
 test("wrong codes from many addresses close that sign-in alone; who is in, a QR and the other form go on", async (t) => {
     const said = [];
-    const f = await started({ ...TEAM, pin: "4321" }, { pairing: true, onRemote: async () => ({ ok: true }), onWrongCodes: (which) => said.push(which) });
+    const f = await started({ ...REMOTE, pin: "4321" }, { pairing: true, onRemote: async () => ({ ok: true }), onWrongCodes: (which) => said.push(which) });
     t.after(() => f.lan.stop());
     const inside = await remoteSignedIn(f);
     // Every 127.x.y.z is this computer: an address each.
@@ -1139,7 +1093,7 @@ test("a new PIN: the screens watching are asked for it; a phone comes back heari
     f.lan.dropScreens();
     assert.equal(f.lan.clients().length, 2, "a phone signed in under the PIN stays");
     // Desconectar todos takes that phone's stream on a screen's page too.
-    f.lan.dropRemotes("team");
+    f.lan.dropRemotes("pulpit");
     f.lan.dropRemotes();
     assert.equal(f.lan.clients().length, 2, "another side's, or nobody's");
     f.lan.dropRemotes("control");
@@ -1161,12 +1115,10 @@ test("the PC's clock set back never refuses a phone nor stretches a lockout", as
     let now = 500000;
     const gate = createRemoteGate(() => now);
     assert.equal(gate.take("a").ok, true);
-    assert.equal(gate.message("a", "chat.send").ok, true);
     now -= 120000;
     const again = gate.take("a");
     assert.equal(again.ok, true);
     again.done();
-    assert.equal(gate.message("a", "chat.send").ok, true);
     // And the gate does not follow the PC's clock at all.
     const wall = Date.now;
     t.after(() => { Date.now = wall; });
@@ -1194,37 +1146,23 @@ test("the PC's clock set back never refuses a phone nor stretches a lockout", as
     }
 });
 
-// DEZ-063: a phone paired by QR never had a code, so the way back from the
-// other side must not ask for one.
-test("parear: \"Controle…\" brings a paired phone back from the Equipe with no code; the plain page still asks", async (t) => {
-    const f = await started(TEAM, { pairing: true, onRemote: async (action, _args, ctx) => ({ ok: true, data: action === "state" ? { role: ctx.role } : undefined }) });
+// DEZ-063: a phone paired by QR never had a code, so an old link to the
+// Controle's side must not ask it for one.
+test("parear: ?role=control on a phone already in goes to its page; the plain page still asks", async (t) => {
+    const f = await started(REMOTE, { pairing: true, onRemote: async () => ({ ok: true }) });
     t.after(() => f.lan.stop());
     const { cookie } = await paired(f, "control");
-    const both = `${cookie}; ${await teamSignedIn(f)}`;
-    const back = await page(f.base, "/lan/remote-code?role=control", { cookie: both });
-    assert.equal(back.status, 303);
-    assert.equal(back.headers.get("location"), "/Remote");
-    const set = back.headers.get("set-cookie");
-    assert.match(set, /keryx_remote=; Path=\/; Max-Age=0/);
-    assert.match(set, /keryx_team=; Path=\/; Max-Age=0/);
-    assert.match(set, /keryx_side=control/);
-    assert.doesNotMatch(set, /keryx_dev/, "its pairing is kept");
-    assert.equal((await (await send(f, { v: 2, action: "state" }, { cookie })).json()).data.result.role, "control");
-    // Any other door asks for its code, and so does the page with no side.
+    const back = await page(f.base, "/lan/remote-code?role=control", { cookie });
+    assert.deepEqual([back.status, back.headers.get("location"), back.headers.get("set-cookie")], [303, "/Remote", null]);
     const form = async (path, c) => { const res = await page(f.base, path, c ? { cookie: c } : {}); assert.equal(res.status, 200, path); assert.match(await res.text(), /name="code"/, path); };
-    await form("/lan/remote-code?role=team", both);
-    await form("/lan/remote-code", both);
+    await form("/lan/remote-code", cookie);
     await form("/lan/remote-code?role=control");
     await form("/lan/remote-code?role=control", `keryx_dev=${"a".repeat(16)}.${"A".repeat(43)}`);
-    // The other way round too: paired as the Equipe, in as the Controle.
-    const team = await paired(f, "team", "Tablet");
-    assert.equal((await page(f.base, "/lan/remote-code?role=team", { cookie: `${team.cookie}; ${await remoteSignedIn(f)}` })).status, 303);
-    // Its door closed, or the phone disconnected: the code, as anyone.
-    f.cfg.remote = { ...f.cfg.remote, enabled: false };
-    await form("/lan/remote-code?role=control", both);
-    f.cfg.remote = { ...f.cfg.remote, enabled: true };
+    // A Púlpito asking for the Controle: its code, never given by the pairing.
+    await form("/lan/remote-code?role=control", (await paired(f, "pulpit")).cookie);
+    // Disconnected: the code, as anyone.
     f.devices.removeRole("control");
-    await form("/lan/remote-code?role=control", both);
+    await form("/lan/remote-code?role=control", cookie);
 });
 
 test("screens by their own id: the console sends one to a page, and it goes back there when it connects again (2026-11-15)", async (t) => {
@@ -1424,7 +1362,7 @@ test("a TV turned on again while the PC's clock is corrected is still one screen
 // air, under the Controle's door.
 test("púlpito: only the slides of the item on air, under the Controle's door", async (t) => {
     const calls = [];
-    const f = await started({ ...TEAM, pin: "4321" }, { pairing: true, onRemote: async (action, _args, meta) => { calls.push([action, meta.role]); return { ok: true, data: action === "state" ? { v: 2, role: "pulpit" } : undefined }; } });
+    const f = await started({ ...REMOTE, pin: "4321" }, { pairing: true, onRemote: async (action, _args, meta) => { calls.push([action, meta.role]); return { ok: true, data: action === "state" ? { v: 2, role: "pulpit" } : undefined }; } });
     t.after(() => f.lan.stop());
     // Its QR's page says Púlpito.
     const peek = f.devices.ticket("pulpit").ticket;
@@ -1435,11 +1373,11 @@ test("púlpito: only the slides of the item on air, under the Controle's door", 
     assert.deepEqual(state.data.result.device, { name: "Celular do Pr. João" });
     for (const action of ["next", "prev"]) assert.equal((await send(f, { v: 2, action }, { cookie })).status, 200, action);
     assert.deepEqual(calls.map(([, role]) => role), ["pulpit", "pulpit", "pulpit"], "the console hears who asked");
-    // Nothing else: not a slide by number, the screens, the Setlist, the library, the chat.
+    // Nothing else: not a slide by number, the screens, the Setlist, the library.
     for (const body of [
         { action: "goto", args: { index: 2 } }, { action: "black", args: { on: true } }, { action: "end" }, { action: "clear" },
         { action: "sendNext" }, { action: "library", args: { tab: "songs" } }, { action: "bibleFind", args: { ref: "jo 3 16" } },
-        { action: "lock", args: { locked: false } }, { action: "stageCue", args: { text: "Oi" } }, { action: "chat.send", args: { from: "x", text: "Oi" } },
+        { action: "lock", args: { locked: false } }, { action: "stageCue", args: { text: "Oi" } },
     ]) {
         // The tap gate (8 a second) comes first: one at its pace.
         await new Promise((r) => setTimeout(r, 140));
@@ -1453,31 +1391,30 @@ test("púlpito: only the slides of the item on air, under the Controle's door", 
     t.after(() => events.abort());
     await listen(t, `${f.base}/api/events?screen=/Remote`, { headers: { cookie }, signal: events.signal });
     assert.ok(f.lan.clients().some((cl) => cl.role === "pulpit" && cl.label === "Púlpito"));
-    // The Controle's door off: the Púlpito is out too, and its QR; the Equipe's door does not hold it.
+    // The Controle's door off: the Púlpito is out too, and its QR.
     f.cfg.remote = { ...f.cfg.remote, enabled: false };
-    assert.equal((await send(f, { v: 2, action: "next" }, { cookie })).status, 401);
-    assert.equal((await page(f.base, `/lan/pair?t=${f.devices.ticket("pulpit").ticket}`)).status, 410);
+    assert.equal((await send(f, { v: 2, action: "next" }, { cookie })).status, 404);
+    assert.equal((await page(f.base, `/lan/pair?t=${f.devices.ticket("pulpit").ticket}`)).status, 404);
     f.cfg.remote = { ...f.cfg.remote, enabled: true };
     assert.equal((await send(f, { v: 2, action: "next" }, { cookie })).status, 200);
 });
 
 test("púlpito: roleAllows and remoteCommand", () => {
-    for (const action of ["state", "next", "prev"]) assert.equal(roleAllows(action, {}, "pulpit"), true, action);
+    for (const action of ["state", "next", "prev"]) assert.equal(roleAllows(action, "pulpit"), true, action);
     for (const action of REMOTE_ACTIONS) {
         if (["state", "next", "prev"].includes(action)) continue;
-        assert.equal(roleAllows(action, {}, "pulpit"), false, action);
+        assert.equal(roleAllows(action, "pulpit"), false, action);
     }
     assert.throws(() => remoteCommand({ v: 2, action: "goto", args: { index: 1 } }, "pulpit"), (err) => err.status === 403 && err.code === "forbidden");
     assert.deepEqual(remoteCommand({ v: 2, action: "next" }, "pulpit").args, {});
 });
 
 // Deny by default: a role left over from another version is never the Controle.
-const ODD_ROLES = [undefined, null, "", "admin", "toString", "Control", " control", ["control"], 1, true];
+const ODD_ROLES = [undefined, null, "", "admin", "team", "toString", "Control", " control", ["control"], 1, true];
 // What main hands the console: the role lan.cjs found, the Púlpito included
 // (it arrived as the Controle and drew the Controle's page, 2026-12-01).
-test("relayRole: control, team and pulpit go as they are; anything else is nobody", () => {
+test("relayRole: control and pulpit go as they are; anything else is nobody", () => {
     assert.equal(relayRole("pulpit"), "pulpit");
-    assert.equal(relayRole("team"), "team");
     assert.equal(relayRole("control"), "control");
     for (const odd of ODD_ROLES) assert.equal(relayRole(odd), "", String(odd));
 });
@@ -1485,7 +1422,7 @@ test("relayRole: control, team and pulpit go as they are; anything else is nobod
 test("a role nobody knows, or none, runs nothing", () => {
     for (const odd of ODD_ROLES) {
         for (const action of REMOTE_ACTIONS) {
-            assert.equal(roleAllows(action, {}, odd), false, `${String(odd)} ${action}`);
+            assert.equal(roleAllows(action, odd), false, `${String(odd)} ${action}`);
             assert.throws(() => remoteCommand({ v: 2, action, args: {} }, odd), (err) => err.status === 403 && err.code === "forbidden", `${String(odd)} ${action}`);
         }
     }
@@ -1495,11 +1432,11 @@ test("a role nobody knows, or none, runs nothing", () => {
 
 test("a phone whose pairing says a role nobody knows is signed out, with every door open", async (t) => {
     const calls = [];
-    const f = await started(TEAM, { pairing: true, onRemote: async (a) => { calls.push(a); return { ok: true }; } });
+    const f = await started(REMOTE, { pairing: true, onRemote: async (a) => { calls.push(a); return { ok: true }; } });
     t.after(() => f.lan.stop());
     Object.assign(f.devices, { check: () => ({ id: "d1", role: "admin", name: "Celular" }), peek: () => ({ role: "admin" }), redeem: () => { throw new Error("spent"); } });
     const cookie = "keryx_dev=d1.key";
-    for (const action of ["state", "next", "end", "chat.send"]) assert.equal((await send(f, { v: 2, action }, { cookie })).status, 401, action);
+    for (const action of ["state", "next", "end"]) assert.equal((await send(f, { v: 2, action }, { cookie })).status, 401, action);
     assert.equal((await page(f.base, "/Remote", { cookie })).status, 303);
     assert.equal((await page(f.base, "/lan/pair?t=x")).status, 410, "nor is there a page to pair it");
     assert.equal((await fetch(`${f.base}/lan/pair`, form("t=x"))).status, 410);
@@ -1511,7 +1448,7 @@ test("parear: with a disk that refuses every save the paired phone still opens i
     const secret = "k".repeat(43);
     const at = new Date(Date.now() - 86400000).toISOString();
     const row = { id: "0123456789abcdef", role: "control", name: "Celular do João", hash: hashOf(secret), createdAt: at, lastSeen: at, agent: "Android" };
-    const f = await started({ ...TEAM, devices: [row] }, { pairing: true, diskRefuses: true, onRemote: async () => ({ ok: true }) });
+    const f = await started({ ...REMOTE, devices: [row] }, { pairing: true, diskRefuses: true, onRemote: async () => ({ ok: true }) });
     t.after(() => f.lan.stop());
     const cookie = `keryx_dev=${row.id}.${secret}`;
     assert.equal((await page(f.base, "/Remote", { cookie })).status, 200);

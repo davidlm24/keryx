@@ -109,22 +109,21 @@ test("the remote's commands reach the last console tab and its answer comes back
     assert.ok(first.ok, "the older tab stays connected, unused");
 
     // A role nobody knows is refused, never the Controle (no cookie at all is).
-    for (const role of ["admin", "", "toString", "teamx", "control2", "TEAM"]) {
+    for (const role of ["admin", "", "toString", "team", "control2", "PULPIT"]) {
         const odd = await remote({ v: 2, action: "next" }, { "X-Keryx": "1", cookie: `a=1; keryx_role=${role}` });
         assert.equal(odd.status, 403, role);
         assert.equal((await odd.json()).error.code, "forbidden");
     }
-    // The Equipe's phone (Rodada Q; a cookie in the preview): refused what it may not run, its role on what it may.
-    const team = { "X-Keryx": "1", cookie: "keryx_role=team" };
-    const refused = await remote({ v: 2, action: "next" }, team);
+    // The Púlpito's phone (a cookie in the preview): refused what it may not run, its role on what it may.
+    const pulpit = { "X-Keryx": "1", cookie: "keryx_role=pulpit" };
+    const refused = await remote({ v: 2, action: "end" }, pulpit);
     assert.equal(refused.status, 403);
     assert.equal((await refused.json()).error.code, "forbidden");
-    assert.equal((await remote({ v: 2, action: "chat.send", args: { from: "Ana", text: "Oi" } })).status, 403, "the Controle has no chat");
-    const chat = remote({ v: 2, action: "chat.send", args: { from: "Ana", text: "Oi" } }, team);
+    const next = remote({ v: 2, action: "next" }, pulpit);
     text = "";
-    while (!text.includes("chat.send")) text += new TextDecoder().decode((await reader.read()).value);
-    const sent = JSON.parse(text.split("\n").find((l) => l.startsWith("data: ") && l.includes("chat.send")).slice(6));
-    assert.equal(sent.role, "team");
+    while (!text.includes('"next"')) text += new TextDecoder().decode((await reader.read()).value);
+    const sent = JSON.parse(text.split("\n").find((l) => l.startsWith("data: ") && l.includes('"next"')).slice(6));
+    assert.equal(sent.role, "pulpit");
     await f.post("remote-result", { id: sent.id, ok: true, message: "" });
-    assert.equal((await chat).status, 200);
+    assert.equal((await next).status, 200);
 });

@@ -171,7 +171,7 @@ test("each state carries a ring of its colour, the next slide a grey one, and no
 test("passive badges and bars are neutral, never the ok green (J5 = A)", () => {
     const sheets = {
         "src/components/console/console.css": [".ready-g", ".ped-badge.is-done", ".prog2 > i", ".upd-bar > b", ".import-dialog .is-ok .im-glyph", ".bib-lic.is-open", ".ob-steps > .is-done", ".sync .sync-ok", ".sm-chip.is-ok"],
-        "src/components/network/remote.css": [".rm-added", ".rm-b.is-plan.is-added", ".rm-ped-s.is-done"],
+        "src/components/network/remote.css": [".rm-added", ".rm-b.is-plan.is-added"],
     };
     for (const [file, selectors] of Object.entries(sheets)) {
         const css = read(file);

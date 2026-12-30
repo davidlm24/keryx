@@ -29,17 +29,49 @@ test("a ticket is for one door, opens the page without being spent, and pairs on
     assert.equal(row.hash, hashOf(made.cookie.split(".")[1]));
     assert.ok(!JSON.stringify(saved()).includes(made.cookie.split(".")[1]));
     assert.ok(!("hash" in d.list()[0]), "the console never sees the hash");
-    assert.throws(() => d.ticket("admin"), /Porta/);
+    for (const role of ["admin", "team"]) assert.throws(() => d.ticket(role), /Porta/, role);
+});
+
+// The worship team's phones left KERYX (2026-12-30): settings.json keeps what
+// an older version wrote, and nothing here waits for a save to forget it.
+test("phones and invites of the Equipe are ignored as they are read; its invite is only recognised", () => {
+    const clock = { t: Date.parse("2026-12-30T12:00:00Z") };
+    const row = (id, role) => ({ id: id.repeat(16), role, name: `Celular ${id}`, hash: hashOf("k".repeat(43)), createdAt: "2026-12-29T12:00:00.000Z", lastSeen: "2026-12-29T12:00:00.000Z", agent: "" });
+    const file = {
+        rows: [row("a", "team"), row("b", "control"), row("c", "pulpit")],
+        invites: [{ hash: hashOf("convite-da-equipe"), role: "team", expires: clock.t + 3600000 }, { hash: hashOf("convite-velho"), role: "team", expires: clock.t - 1 }],
+    };
+    const before = JSON.stringify(file);
+    const d = createDevices({
+        load: () => file.rows, save: (r) => { file.rows = r; }, loadInvites: () => file.invites, saveInvites: (r) => { file.invites = r; },
+        now: () => clock.t, log: () => {},
+    });
+    assert.deepEqual(d.list().map((x) => x.role).sort(), ["control", "pulpit"]);
+    assert.equal(d.peek("convite-da-equipe"), null);
+    assert.equal(d.redeem("convite-da-equipe", { name: "Ana" }), null);
+    assert.equal(d.wasTeam("convite-da-equipe"), true);
+    for (const other of ["convite-velho", "nada", "", undefined]) assert.equal(d.wasTeam(other), false, String(other));
+    assert.equal(JSON.stringify(file), before, "with nothing written");
+    assert.equal(d.check(`${"a".repeat(16)}.${"k".repeat(43)}`), null, "its key opens nothing");
+    assert.equal(d.check(`${"b".repeat(16)}.${"k".repeat(43)}`)?.role, "control");
+    // An invite made or spent meanwhile does not take the recognition away.
+    const inv = d.ticket("control", { invite: true });
+    assert.equal(d.wasTeam(inv.ticket), false);
+    assert.equal(d.wasTeam("convite-da-equipe"), true);
+    d.redeem(inv.ticket, { name: "Celular do João" });
+    assert.equal(d.wasTeam("convite-da-equipe"), true);
+    clock.t += 3600001;
+    assert.equal(d.wasTeam("convite-da-equipe"), false, "expired as any other");
 });
 
 test("a ticket expires after 5 minutes; cancel and unknown read as expired", () => {
     const { d, clock } = fixture();
-    const t = d.ticket("team");
+    const t = d.ticket("pulpit");
     clock.t += TICKET_MS + 1;
     assert.equal(d.peek(t.ticket), null);
     assert.equal(d.redeem(t.ticket, {}), null);
     assert.equal(d.status(t.ticket).state, "expired");
-    const u = d.ticket("team");
+    const u = d.ticket("pulpit");
     d.cancel(u.ticket);
     assert.equal(d.peek(u.ticket), null);
     assert.equal(d.status("nope").state, "expired");
@@ -51,7 +83,7 @@ test("a ticket expires after 5 minutes; cancel and unknown read as expired", () 
 
 test("check: the right key only; it marks the phone seen and saves at most every 10 minutes", () => {
     const { d, clock, writes } = fixture();
-    const { device, cookie } = d.redeem(d.ticket("team").ticket, { agent: "iPhone Safari" });
+    const { device, cookie } = d.redeem(d.ticket("pulpit").ticket, { agent: "iPhone Safari" });
     const before = writes();
     assert.equal(d.check(cookie).id, device.id);
     assert.equal(d.check(`${device.id}.${"A".repeat(43)}`), null, "a wrong key");
@@ -99,15 +131,15 @@ test("a disk that refuses the save never turns the phone away; one try every 10 
 test("rename, remove, Desconectar todos of one door; flush saves what was only seen", () => {
     const { d, clock, saved } = fixture();
     const a = d.redeem(d.ticket("control").ticket, { name: "A" });
-    const b = d.redeem(d.ticket("team").ticket, { name: "B" });
-    const c = d.redeem(d.ticket("team").ticket, { name: "C" });
+    const b = d.redeem(d.ticket("pulpit").ticket, { name: "B" });
+    const c = d.redeem(d.ticket("pulpit").ticket, { name: "C" });
     d.rename(a.device.id, "Celular do Davi");
     assert.equal(d.list().find((x) => x.id === a.device.id).name, "Celular do Davi");
     assert.throws(() => d.rename(a.device.id, "   "), /nome/);
     assert.throws(() => d.rename("0000000000000000", "x"), /não está/);
     assert.equal(d.remove(b.device.id), true);
     assert.equal(d.check(b.cookie), null, "disconnected: its key no longer opens");
-    assert.deepEqual(d.removeRole("team"), [c.device.id]);
+    assert.deepEqual(d.removeRole("pulpit"), [c.device.id]);
     assert.deepEqual(d.list().map((x) => x.id), [a.device.id]);
     clock.t += 1000;
     d.check(a.cookie);
@@ -140,7 +172,7 @@ test("a clock in the past never makes a phone look forgotten", () => {
     clock.t = Date.parse("2021-01-01T00:00:00Z");
     const sunday = open();
     assert.equal(sunday.check(a.cookie).lastSeen, "2026-12-18T19:00:00.000Z", "never backwards");
-    const c = sunday.redeem(sunday.ticket("team").ticket, { name: "Tablet" });
+    const c = sunday.redeem(sunday.ticket("control").ticket, { name: "Tablet" });
     assert.equal(c.device.createdAt, "2026-12-18T19:00:00.000Z", "the latest date known, not 2021");
     sunday.flush();
     // Corrected, in that same run and in the next one.
@@ -181,17 +213,17 @@ test("an invite link (N9): 24 hours, one phone, kept as a hash so it outlives a 
     assert.equal(pul.device.role, "pulpit");
     assert.equal(d.check(pul.cookie).role, "pulpit");
     assert.throws(() => d.ticket("admin"), (err) => err.status === 400);
-    const inv = d.ticket("team", { invite: true });
+    const inv = d.ticket("control", { invite: true });
     assert.equal(inv.invite, true);
     assert.equal(inv.expires - clock.t, INVITE_MS);
     assert.ok(!JSON.stringify(invites).includes(inv.ticket), "never the ticket itself");
     // A restart: a new store reads the same invite.
     clock.t += 20 * 3600 * 1000;
     const again = make();
-    assert.deepEqual(again.peek(inv.ticket), { role: "team", invite: true });
-    assert.deepEqual(again.peek(inv.ticket), { role: "team", invite: true }, "looking is free (WhatsApp's preview)");
+    assert.deepEqual(again.peek(inv.ticket), { role: "control", invite: true });
+    assert.deepEqual(again.peek(inv.ticket), { role: "control", invite: true }, "looking is free (WhatsApp's preview)");
     const made = again.redeem(inv.ticket, { name: "Celular da Bia" });
-    assert.equal(made.device.role, "team");
+    assert.equal(made.device.role, "control");
     assert.equal(again.redeem(inv.ticket, {}), null, "one phone");
     assert.deepEqual(invites, []);
     // Past 24 hours: gone.
@@ -211,14 +243,14 @@ test("Conectar on the phone, with a disk that refuses the save: it gets its key 
     // As settings.cjs: in memory all the same ("disk"), or not kept at all (the file only read now).
     const save = (k) => (v) => { if (refuse !== "unread") kept[k] = v; if (refuse) throw new Error("EPERM: operation not permitted, rename"); };
     const d = createDevices({ load: () => kept.rows, save: save("rows"), loadInvites: () => kept.invites, saveInvites: save("invites"), log: () => {} });
-    const inv = d.ticket("team", { invite: true }).ticket;
-    const second = d.ticket("team", { invite: true }).ticket;
+    const inv = d.ticket("pulpit", { invite: true }).ticket;
+    const second = d.ticket("pulpit", { invite: true }).ticket;
     const qr = d.ticket("control").ticket;
     refuse = "disk";
     const phone = d.redeem(qr, { name: "Celular do João" });
     assert.equal(d.check(phone.cookie).name, "Celular do João");
     assert.equal(d.status(qr).state, "done");
-    assert.equal(d.redeem(inv, {}).device.role, "team");
+    assert.equal(d.redeem(inv, {}).device.role, "pulpit");
     assert.equal(d.redeem(inv, {}), null, "one phone");
     refuse = "unread";
     assert.throws(() => d.redeem(second, {}), /EPERM/, "the invite would still be good for another");

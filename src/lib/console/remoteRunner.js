@@ -8,15 +8,14 @@
 // the order 423 (locked) → 404 (not_found) → 409 (nothing, missing,
 // syncing, blocked). Writes run one at a time; Tela preta, Logo, Limpar,
 // Tirar, Encerrar, Tirar o aviso and Travar never wait behind them; the
-// Setlist's and the Equipe's messages wait in lines of their own (LINE_OF).
+// Setlist's wait in a line of their own (LINE_OF).
 // Nothing runs after its phone gave up on it, and a send that took long never
 // goes over what changed meanwhile (DEZ-059, DEZ-060).
 //
 // Pure: everything the console owns comes in as deps (node:test cannot
 // resolve `@/`), read once per command so it sees the latest state. Tested
 // (remoteRunner.test.mjs).
-import { pedidoMediaKind } from "./pedidos.js";
-import { PROTOCOL, EMERGENCY, remoteKind, remoteState, remoteSay, passagePreview, refFromArgs, libraryPage, backItemOf, remoteRoleAllows, teamState, pulpitState, messageRow, sameMessage, requestsPage, songTextOf } from "./remote.js";
+import { PROTOCOL, EMERGENCY, remoteKind, remoteState, remoteSay, passagePreview, refFromArgs, libraryPage, backItemOf, remoteRoleAllows, pulpitState } from "./remote.js";
 import { isSection, itemOnAir, neighbours } from "./setlist.js";
 import { playerLayer, playerLayers, playerOp, videoSwap, clockFollow } from "./player.js";
 import { playerAct } from "./playerAct.js";
@@ -145,8 +144,6 @@ export const REMOTE_HANDLERS = {
             const nb = around(d, live);
             // The Púlpito: its role alone; the rest comes from the live state.
             if (role === "pulpit") return ok("", pulpitState({ app: d.app?.() || "" }));
-            // The Equipe's phone: what is on air and the Setlist to read (Rodada Q).
-            if (role === "team") return ok("", teamState({ app: d.app?.() || "", service: d.service, items, airItemId: airNow ? airItemId : null, live }));
             return ok("", remoteState({
                 v, app: d.app?.() || "", service: d.service, items, rows: d.rows, media: d.media, progressOf: d.progressOf,
                 airItemId: airNow ? airItemId : null, nextItemId: nb.next?.id || null, backItemId: backItemOf(live, items, airNow ? airItemId : null),
@@ -396,54 +393,7 @@ export const REMOTE_HANDLERS = {
             return ok(remoteSay("setlist.move"));
         },
     },
-    // The Equipe's chat and song requests (Rodada Q): a ServiceMessage row,
-    // nothing said here (the console's Pedidos tab and toast come from the
-    // rows). The same message again within limits.dedupeMs is the row made.
-    "chat.send": { quiet: true, run: sendMessage },
-    "request.send": { quiet: true, run: sendMessage },
-    requests: {
-        run: ({ d, args }) => ok("", requestsPage({ ...args, messages: d.messages || [], media: d.media || [] })),
-    },
-    songText: {
-        run: ({ d, args }) => {
-            const song = (d.songs || []).find((s) => s.id === args.id);
-            if (!song) return fail("not_found", M.notFound);
-            return ok("", songTextOf(song));
-        },
-    },
 };
-
-async function sendMessage({ d, args, action, recent }) {
-    const now = typeof d.now === "function" ? d.now() : Date.now();
-    const row = messageRow(action, args, new Date(now).toISOString());
-    if (row.error) return refuse(M.notYouTube, 400);
-    if (!row.sender || (row.kind === "chat" ? !row.text : !row.song && !row.link)) return refuse("Comando inválido.", 400);
-    // A YouTube link with no name: the video's title, else "Vídeo do YouTube".
-    if (row.kind === "pedido" && !row.song) row.song = await youtubeName(d, row.link);
-    // A song the console no longer has: the typed name stays, the id goes.
-    if (row.songId && !(d.songs || []).some((s) => s.id === row.songId)) delete row.songId;
-    // A video or an audio of the Mídia (S15): one the console has, of those
-    // kinds, and never beside a song; else only the typed name stays.
-    if (row.mediaId && (row.songId || !pedidoMediaKind((d.media || []).find((m) => m.id === row.mediaId)))) delete row.mediaId;
-    const again = sameMessage([...recent.rows, ...(d.messages || [])], row, now);
-    if (again) return ok("", { id: again.id, at: again.sentAt });
-    const serviceId = d.service?.id || await d.ensureService();
-    const made = await d.createMessage({ ...row, serviceId });
-    recent.rows = [...recent.rows.filter((r) => Math.abs(now - Date.parse(r.sentAt || "")) <= PROTOCOL.limits.dedupeMs), made];
-    return ok("", { id: made.id, at: made.sentAt });
-}
-
-// The title YouTube gives a link (d.youtubeTitle: the oEmbed check), cut
-// to a pedido's song; blocked, offline or slower than 2 s -> "Vídeo do YouTube".
-const YOUTUBE_NAME_MS = 2000;
-async function youtubeName(d, link) {
-    let timer;
-    const late = new Promise((done) => { timer = setTimeout(done, YOUTUBE_NAME_MS, ""); });
-    let title = "";
-    try { title = await Promise.race([Promise.resolve(d.youtubeTitle?.(link)), late]); } catch { title = ""; }
-    clearTimeout(timer);
-    return String(title || "").replace(/\s+/g, " ").trim().slice(0, 80) || "Vídeo do YouTube";
-}
 
 // `of`: the item on the phone when the tap was made (its startedAt): on
 // another one by now, Próximo would skip its first slide (DEZ-412).
@@ -476,9 +426,9 @@ const thrown = (err) => {
 };
 
 // The line each write waits in (one at a time in each): the air's, unless
-// named here — the Setlist reads chapters, a pedido asks YouTube its title,
-// and neither may hold the slides of every phone (DEZ-060).
-const LINE_OF = { "setlist.add": "plan", "setlist.move": "plan", "chat.send": "messages", "request.send": "messages" };
+// named here — the Setlist reads chapters, which may not hold the slides of
+// every phone (DEZ-060).
+const LINE_OF = { "setlist.add": "plan", "setlist.move": "plan" };
 const MOVED = "Não foi ao ar: a projeção mudou enquanto carregava.";
 
 // deps (an object, or a function giving the latest one):
@@ -497,7 +447,6 @@ const MOVED = "Não foi ao ar: a projeção mudou enquanto carregava.";
 //   addToSetlist(stage) → { added: [title], left, error? }   at the end of the Setlist, no toast
 //   addPassage({ ref, version, verses, pair }) → { title } | null   a BiblePassage at the end of the Setlist
 //   moveItem(itemId, to)  the Setlist row ends at index `to` (renumbered)
-//   messages          the culto's ServiceMessage rows; createMessage(fields) → the row; ensureService() → id
 //   referenceVerses(ref, version?) → { version, verses }
 //   stages: { song, media, piece, material, verses, tool }   the stage builders (stage.js)
 export function createRemoteRunner(deps) {
@@ -527,26 +476,21 @@ export function createRemoteRunner(deps) {
         return fail("nothing", "Não foi para o ar.");
     };
 
-    // The Equipe's messages made lately (the 30 s dedupe sees them before
-    // the store's list catches up).
-    const recent = { rows: [] };
-
     const exec = async ({ action, args = {}, v = 1, role }, { until, ticket = null }) => {
         const d = current();
         const handler = Object.hasOwn(REMOTE_HANDLERS, action) ? REMOTE_HANDLERS[action] : null;
         if (!handler) return refuse("Comando desconhecido.", 400);
         // What signed the phone in may run (lan.cjs checked it too); no role, nothing.
-        if (!remoteRoleAllows(action, args || {}, role)) return fail("forbidden", M.forbidden);
+        if (!remoteRoleAllows(action, role)) return fail("forbidden", M.forbidden);
         // O modo treino: the console works on a copy, so a phone may read but
         // never change anything (the screens stay as they are, quadro 1 = C).
         if (d.training?.() && remoteKind(action, args || {}) !== "R") return fail("blocked", M.training);
         const live = d.live();
         const locked = d.locked ?? Boolean(live?.locked);
-        const ctx = { d, live, args: args || {}, v, action, role, recent, until, ticket, latest: current };
+        const ctx = { d, live, args: args || {}, v, action, role, until, ticket, latest: current };
         if (locked && (remoteKind(action, ctx.args) === "S" || handler.locks?.(ctx))) return refuse(d.lockedSay || M.locked, 423, "locked");
-        // It waited in line past what its phone waits for. A message still goes
-        // in: late does no harm there, and the Equipe's page has no word for one lost.
-        if (Date.now() >= until && remoteKind(action, ctx.args) !== "R" && !EMERGENCY.has(action) && LINE_OF[action] !== "messages") return fail("busy", M.busy);
+        // It waited in line past what its phone waits for.
+        if (Date.now() >= until && remoteKind(action, ctx.args) !== "R" && !EMERGENCY.has(action)) return fail("busy", M.busy);
         return handler.run({ ...ctx, send: sender(ctx) });
     };
 
@@ -557,9 +501,9 @@ export function createRemoteRunner(deps) {
         const { action, args } = command;
         // `at`: when main sent it (remoteRelay.cjs). A page that hung and woke
         // up finds every tap its phones gave up on: none runs now, not even an
-        // Encerrar (main did it meanwhile); a message still goes in.
+        // Encerrar (main did it meanwhile).
         const until = Math.min(Number(command.at) || Infinity, Date.now()) + waitOf(action);
-        if (Date.now() >= until && LINE_OF[action] !== "messages") return fail("busy", M.busy);
+        if (Date.now() >= until) return fail("busy", M.busy);
         if (remoteKind(action, args) === "R" || EMERGENCY.has(action) || !Object.hasOwn(REMOTE_HANDLERS, action || "")) return exec(command, { until });
         // A send waiting its turn was asked for now: an Encerrar after it wins.
         const ticket = current().ask?.() || null;
