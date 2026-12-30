@@ -34,6 +34,13 @@ export function pickCulto(list, now, tz, chosen = null) {
     return { culto, near };
 }
 
+const piece = (at, tz, options) => new Intl.DateTimeFormat("pt-BR", { timeZone: tz, ...options }).format(at).replace(".", "");
+// "Sáb, 21 de nov"; `year` adds "de 2027".
+export function dayWords(at, tz, year = false) {
+    const week = piece(at, tz, { weekday: "short" });
+    return `${week.charAt(0).toUpperCase()}${week.slice(1)}, ${piece(at, tz, { day: "numeric" })} de ${piece(at, tz, { month: "short" })}${year ? ` de ${piece(at, tz, { year: "numeric" })}` : ""}`;
+}
+
 // "hoje, 10:00" · "amanhã, 18:30" · "Sáb, 21 de nov, 20:00"; with no hour
 // known, only the day.
 export function cultoWhen(culto, now, tz) {
@@ -41,11 +48,9 @@ export function cultoWhen(culto, now, tz) {
     if (!Number.isFinite(at)) return "";
     const day = dayOf(at, tz);
     const today = dayOf(now, tz);
-    const piece = (options) => new Intl.DateTimeFormat("pt-BR", { timeZone: tz, ...options }).format(at).replace(".", "");
-    const week = piece({ weekday: "short" });
     const word = day === today ? "hoje" : day === nextDay(today, 1) ? "amanhã" : day === nextDay(today, -1) ? "ontem"
-        : `${week.charAt(0).toUpperCase()}${week.slice(1)}, ${piece({ day: "numeric" })} de ${piece({ month: "short" })}`;
-    return hhmm(culto.start_time) ? `${word}, ${piece({ hour: "2-digit", minute: "2-digit", hour12: false })}` : word;
+        : dayWords(at, tz);
+    return hhmm(culto.start_time) ? `${word}, ${piece(at, tz, { hour: "2-digit", minute: "2-digit", hour12: false })}` : word;
 }
 
 // ---- The conversation ----
