@@ -7,7 +7,6 @@ const MIN = 60 * 1000;
 const HOUR = 60 * MIN;
 const DAY = 24 * HOUR;
 
-const roleOf = (cl) => cl.role || "control";
 // The door a paired phone belongs to: the Púlpito (owner 2026-11-30, quadro
 // 4 = C) has no code of its own and lives in the Controle's card.
 export const doorOf = (role) => (role === "pulpit" ? "control" : role);
@@ -20,7 +19,7 @@ export function devicesOf(info, role) {
 
 // The phones of one door that entered by typing its code (connected now).
 export function codePhonesOf(info, role) {
-    return (info?.clients || []).filter((cl) => cl.screen === "/Remote" && roleOf(cl) === role && !cl.deviceId);
+    return (info?.clients || []).filter((cl) => cl.screen === "/Remote" && cl.role === role && !cl.deviceId);
 }
 
 // "conectado agora", else when it was seen: "visto há 5 min", "há 3 h",

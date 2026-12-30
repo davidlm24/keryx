@@ -2,19 +2,32 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { WHILE_LOCKED, OP_NAMES } from "./live-state.mjs";
-import { REMOTE_LABEL } from "../src/lib/console/remote.js";
+import { REMOTE_LABEL, remoteRoleAllows } from "../src/lib/console/remote.js";
+import { roleOf, tabsFor } from "../src/lib/network/remoteView.js";
 
 // The controle remoto's contract (Rodada G6): the server (electron/lan.cjs),
 // the console's runner and the phone all code against shared/remoteProtocol.json
 // (main with require(), pages with `import … with { type: "json" }`).
 const require = createRequire(import.meta.url);
 const PROTOCOL = require("./remoteProtocol.json");
-const { REMOTE_ACTIONS } = require("../electron/lan.cjs");
+const { REMOTE_ACTIONS, roleAllows, relayRole } = require("../electron/lan.cjs");
+const { createDevices } = require("../electron/phoneDevices.cjs");
 const { actions } = PROTOCOL;
 const ARG_TYPES = new Set(["enum", "int", "bool", "id", "str"]);
 
 test("the contract is version 2", () => {
     assert.equal(PROTOCOL.version, 2);
+});
+
+test("every step knows the same roles: one taken out of only some of them fails here", () => {
+    const devices = createDevices({ load: () => [], save: () => {} });
+    const pairs = (role) => { try { return devices.ticket(role).role === role; } catch { return false; } };
+    for (const role of ["control", "team", "pulpit", "admin", "", undefined]) {
+        // `state` is what every role may ask.
+        const known = [pairs(role), roleAllows("state", {}, role), Boolean(relayRole(role)), remoteRoleAllows("state", {}, role), roleOf({ role }) === role];
+        assert.equal(new Set(known).size, 1, `${String(role)}: paired, server, relay, console, phone = ${known}`);
+        if (!known[0]) assert.deepEqual(tabsFor(null, role), []);
+    }
 });
 
 test("every action lan.cjs takes today is in the contract", () => {

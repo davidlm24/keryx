@@ -3,7 +3,7 @@ import Icon from "@/components/console/Icon";
 import { useLiveNow, useLiveState } from "@/hooks/useLiveState";
 import { useChurch } from "@/hooks/useChurch";
 import { UNLOCK_HOLD_MS } from "@/lib/console/remoteClient";
-import { airHeader, bannerOf, canRun, capsOf, presentRows, roleOf, tabsFor } from "@/lib/network/remoteView";
+import { airHeader, bannerOf, canRun, capsOf, pageRole, presentRows, roleOf, tabsFor } from "@/lib/network/remoteView";
 import { useCommands, useKeepAwake, usePhoneState, useStale } from "@/components/network/remote/usePhone";
 import { Cmd, HoldButton, SendSlot, TabBar, Toast, useBottomBars } from "@/components/network/remote/parts";
 import ControlDock from "@/components/network/remote/ControlDock";
@@ -44,10 +44,10 @@ const PulpitView = lazy(() => import("@/components/network/remote/PulpitView"));
 // the Controle, or the Equipe's (EquipeView, Rodada Q PR4). The role last
 // seen is kept on the phone, so a reload draws the right one at once; a
 // phone that never had an answer waits up to ROLE_WAIT_MS for one, then
-// draws the Controle (a reload never waits: the role kept answers).
+// draws the Controle (pageRole).
 const ROLE_KEY = "keryx.remote.role";
 const ROLE_WAIT_MS = 1500;
-const storedRole = () => { try { const r = localStorage.getItem(ROLE_KEY); return r === "team" || r === "control" || r === "pulpit" ? r : null; } catch { return null; } };
+const storedRole = () => { try { return localStorage.getItem(ROLE_KEY); } catch { return null; } };
 
 export default function RemoteView() {
     const live = useLiveState();
@@ -72,8 +72,13 @@ export default function RemoteView() {
     const caps = useMemo(() => capsOf(state), [state]);
     const locked = Boolean(live?.locked);
     const c = { busy: cmd.busy, run: cmd.run, flags: { stale, locked } };
-    const tabs = tabsFor(state);
-    const shown = tabs.some(([k]) => k === tab) ? tab : tabs[0]?.[0] || "more";
+    const [kept] = useState(storedRole);
+    const [waited, setWaited] = useState(false);
+    useEffect(() => { const t = setTimeout(() => setWaited(true), ROLE_WAIT_MS); return () => clearTimeout(t); }, []);
+    const role = pageRole(state, { kept, waited });
+    useEffect(() => { const r = roleOf(state); if (r) try { localStorage.setItem(ROLE_KEY, r); } catch { /* not kept */ } }, [state]);
+    const tabs = tabsFor(state, role);
+    const shown = tabs.some(([k]) => k === tab) ? tab : tabs[0]?.[0] || tab;
     useEffect(() => { setSeen((cur) => (cur.has(shown) ? cur : new Set([...cur, shown]))); }, [shown]);
     const pane = (k, node) => (seen.has(k) || shown === k) && tabs.some(([t]) => t === k) && (
         <div className="rm-sect" hidden={shown !== k} key={k}>{node}</div>
@@ -81,12 +86,6 @@ export default function RemoteView() {
     const banner = bannerOf({ stale, unknown: cmd.unknown, locked, canUnlock: caps.has("lock") });
     const again = () => { cmd.clearUnknown(); setGate(null); refresh(); };
     const update = () => (stale ? window.location.reload() : again());
-    const [kept] = useState(storedRole);
-    const [waited, setWaited] = useState(false);
-    useEffect(() => { const t = setTimeout(() => setWaited(true), ROLE_WAIT_MS); return () => clearTimeout(t); }, []);
-    // Once the console answered, its answer alone.
-    const role = state ? roleOf(state) : kept || (waited ? "control" : null);
-    useEffect(() => { const r = roleOf(state); if (r) try { localStorage.setItem(ROLE_KEY, r); } catch { /* not kept */ } }, [state]);
 
     if (gate) {
         return (
@@ -101,7 +100,6 @@ export default function RemoteView() {
         );
     }
 
-    if (!role) return <div className="net rm"><p className="rm-gate" aria-busy="true">Conectando ao KERYX…</p></div>;
     if (role === "pulpit") {
         return (
             <Suspense fallback={<div className="net rm" aria-busy="true" />}>
@@ -116,6 +114,8 @@ export default function RemoteView() {
             </Suspense>
         );
     }
+    // By name: no role, or one with no page above, never falls into the Controle's.
+    if (role !== "control") return <div className="net rm"><p className="rm-gate" aria-busy="true">Conectando ao KERYX…</p></div>;
 
     // N7: on No ar with slides on air the page is the Presenter, its own big
     // arrows: the dock's give way (remote.css).
@@ -144,7 +144,7 @@ export default function RemoteView() {
                     <div className="rm-dockwrap">
                         <Toast toast={cmd.toast} onClose={cmd.closeToast} canUndo={canRun(caps, "undo")} onUndo={() => cmd.run("undo", "undo")} docked />
                         <div className="rm-sendslot" ref={setSlot} />
-                        <ControlDock live={live} state={state} caps={caps} c={c}
+                        <ControlDock live={live} caps={caps} c={c}
                             mode={dockMode} setMode={setDockMode} onPresent={() => setTab("present")}
                             ended={cmd.ended} onUndo={() => cmd.run("undo", "undo")} onShort={() => cmd.say("Segure para encerrar tudo.")} />
                     </div>

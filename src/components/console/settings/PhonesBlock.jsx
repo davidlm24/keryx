@@ -44,7 +44,7 @@ const DOORS = {
     },
 };
 
-const phonesOf = (info, role) => (info.clients || []).filter((cl) => cl.screen === "/Remote" && (!role || (cl.role || "control") === role));
+const phonesOf = (info, role) => (info.clients || []).filter((cl) => cl.screen === "/Remote" && (!role || cl.role === role));
 
 // One network call: the toast says the outcome, the info that comes back
 // redraws the section.

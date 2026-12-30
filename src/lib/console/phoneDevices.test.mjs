@@ -11,7 +11,8 @@ const info = {
     clients: [
         { screen: "/Remote", role: "control", ip: "192.168.0.23" },
         { screen: "/Remote", role: "control", ip: "192.168.0.30", deviceId: "b" },
-        { screen: "/Remote", ip: "192.168.0.31" },
+        { screen: "/Remote", role: "control", ip: "192.168.0.31" },
+        { screen: "/Remote", ip: "192.168.0.32" },
         { screen: "/StageView", ip: "192.168.0.40" },
         { screen: "/Remote", role: "team", ip: "192.168.0.50" },
     ],
@@ -26,6 +27,8 @@ test("a door's paired phones, connected first; its phones by code, not the paire
     assert.deepEqual(devicesOf(withPulpit, "control").map((d) => d.id), ["p"]);
     assert.deepEqual(devicesOf(withPulpit, "team"), []);
     assert.deepEqual(codePhonesOf(info, "control").map((p) => p.ip), ["192.168.0.23", "192.168.0.31"]);
+    // One with no role is in neither card: never the Controle by default.
+    assert.deepEqual(codePhonesOf(info, "team").map((p) => p.ip), ["192.168.0.50"]);
     assert.equal(codeLine(codePhonesOf(info, "control")), "Pelo código · 2 · 192.168.0.23, 192.168.0.31");
     assert.equal(codeLine([]), "Pelo código · nenhum agora");
 });

@@ -440,7 +440,7 @@ test("+ Setlist: songs, files and materials go; avisos never; a passage only wit
 
 // ---- The Equipe (Rodada Q PR4) ----
 import {
-    roleOf, tabsFor, teamStrip, cleanName, youtubeId, youtubeUrl, youtubeCover, pedidoArgs, chatArgs, PEDIDO_LIMITS,
+    roleOf, pageRole, tabsFor, teamStrip, cleanName, youtubeId, youtubeUrl, youtubeCover, pedidoArgs, chatArgs, PEDIDO_LIMITS,
     messageRows, PICK_CHIPS, pedidoGlyph, teamSetlistRows, lyricParts, hasChords, songSub, hasUnseen, newestAt, requestsEvery, REQUESTS_CHAT_MS, REQUESTS_EVERY_MS, threadRows,
 } from "./remoteView.js";
 import PROTOCOL from "../../../shared/remoteProtocol.json" with { type: "json" };
@@ -462,10 +462,28 @@ test("the role picks the environment and its tabs", () => {
     assert.equal(control[1][1], "No ar", "Apresentar is No ar (N1)");
     // A team never gets a projection tab, whatever caps say.
     assert.ok(!tabsFor({ role: "team", caps: PROTOCOL.caps }).some(([k]) => ["present", "library", "more"].includes(k)));
-    // The Equipe's page before the console answers: its own tabs, never the Controle's.
+    // Before the console answers: the tabs of the page drawn, by its name, and no name is no tabs.
     assert.deepEqual(tabsFor(null, "team").map(([k]) => k), ["chat", "songs", "setlist"]);
+    assert.deepEqual(tabsFor(null, "control").map(([k]) => k), ["library", "present", "bible", "setlist", "more"]);
+    for (const none of [undefined, null, "", "admin", "pulpit"]) assert.deepEqual(tabsFor(null, none), [], String(none));
     // A console without requests: no Chat tab.
     assert.ok(!tabsFor({ role: "team", caps: ["library", "bible"] }).some(([k]) => k === "chat"));
+});
+
+test("the page a phone draws: the console's answer alone, else the role kept, else the Controle after a moment", () => {
+    const roles = ["control", "team", "pulpit"];
+    for (const role of roles) {
+        assert.equal(pageRole({ role }, { kept: "control", waited: true }), role);
+        assert.equal(pageRole(null, { kept: role }), role, "a reload draws it at once");
+    }
+    // The answer has no role, or one nobody knows: whatever was kept, no page.
+    for (const odd of [{}, { role: "admin" }]) for (const kept of [null, ...roles]) assert.equal(pageRole(odd, { kept, waited: true }), null);
+    // A role kept that this page does not know (one taken out by an update):
+    // it waits for the answer, and never passes for the Controle.
+    for (const kept of ["admin", "toString"]) for (const waited of [false, true]) assert.equal(pageRole(null, { kept, waited }), null, kept);
+    // Never had an answer: a moment, then the Controle.
+    assert.equal(pageRole(null, { waited: false }), null);
+    assert.equal(pageRole(null, { waited: true }), "control");
 });
 
 test("every action an Equipe tab may run is one the contract lets the team run", () => {

@@ -502,11 +502,18 @@ export function bibleVersions(bible) {
 // ---- The Equipe (Rodada Q PR4) ---------------------------------------------
 
 // Which environment the page is: the role the console's `state` answers
-// (the code that signed the phone in). Before the first answer the page
-// waits a moment for it (RemoteView), then draws the Controle. An answer with
-// a role this page does not know, or none, is no page (null).
+// (the code that signed the phone in). An answer with a role this page does
+// not know, or none, is no page (null).
 const ROLES = ["control", "team", "pulpit"];
 export const roleOf = (state) => (ROLES.includes(state?.role) ? state.role : null);
+// The page drawn: once the console answered, its answer alone. Before that,
+// the role kept on this phone (one this page does not know waits for the
+// answer); a phone that kept none draws the Controle after a moment
+// (`waited`).
+export function pageRole(state, { kept = null, waited = false } = {}) {
+    if (state || kept) return roleOf(state || { role: kept });
+    return waited ? "control" : null;
+}
 
 // O Púlpito (owner 2026-11-30, quadro 4 = C): what the preacher's phone shows
 // from the live state — the slide on air big, its place, the next, and the
@@ -565,11 +572,11 @@ export const TEAM_TABS = [
     ["setlist", "Setlist", "list", null],
 ];
 // The tabs a phone shows: its role's, those whose cap the console runs
-// (all of them while no state came yet). role: the page drawn (the Equipe's
-// before its first answer, so it never shows the Controle's tabs).
-export function tabsFor(state, role = null) {
-    const who = state ? roleOf(state) : role || "control";
-    const tabs = who === "team" ? TEAM_TABS : who ? CONTROL_TABS : [];
+// (all of them while no state came yet). role: the page drawn, which counts
+// only before the first answer. The Púlpito has none.
+export function tabsFor(state, role) {
+    const who = state ? roleOf(state) : role;
+    const tabs = who === "control" ? CONTROL_TABS : who === "team" ? TEAM_TABS : [];
     if (!state) return tabs;
     const caps = capsOf(state);
     return tabs.filter(([, , , cap]) => !cap || caps.has(cap));
