@@ -928,6 +928,49 @@ test("a culto of the GERAR deleted by a KERYX 0.2.40 comes back whole while it i
     assert.deepEqual([active(c), here(c, "gerar-e9")], ["gerar-e9", null]);
 });
 
+// The internet goes in the middle of the pass that read the delete: nothing may
+// wait for the end of a pass that does not come.
+test("a culto of the GERAR in use here stays when the internet falls right after its delete was read, also with KERYX opened again", async (t) => {
+    const srv = await fakeDriveServer({ page: 50 });
+    t.after(() => srv.close());
+    let falls = false;
+    let down = false;
+    const fetchImpl = async (url, init) => {
+        if (down) throw new TypeError("fetch failed");
+        const res = await fetch(url, init);
+        if (falls && /alt=media/.test(String(url)) && /"op":"delete"/.test(await res.clone().text())) down = true;
+        return res;
+    };
+    const driveOptions = { api: srv.api, upload: srv.upload, freshMs: 0, sleep: async () => {}, fetchImpl };
+    let a = computer("SOM", { srv, driveOptions });
+    const b = computer("CASA", { srv });
+    t.after(() => { a.close(); b.close(); });
+    const culto = [{ title: "Culto de domingo", date: "2026-12-27", startTime: "18:00", location: "", gerar: { id: "e1", created_at: "2026-10-01T12:00:00Z" } }, new Date().toISOString()];
+    const { id } = a.store.call("Service", "fromGerar", culto);
+    a.store.call("Service", "update", [id, { theme_id: "natal", notes: "Santa ceia", worship_team: [{ member_name: "Ana" }] }]);
+    await a.call("googleSignIn");
+    await b.call("googleSignIn");
+    await settle([a, b], 2);
+    a.store.call("User", "update", [PROFILE_ID, { active_service_id: id }]);
+    a.store.call("ServiceItem", "create", [{ serviceId: id, type: "SONG", title: "Hino" }]);
+    b.store.call("Service", "delete", [id]);
+    await b.call("now");
+    const plan = (pc) => { const [row] = pc.store.call("Service", "filter", [{ id }]); return [row?.theme_id, row?.notes, row?.worship_team?.[0].member_name, pc.store.call("User", "get", [PROFILE_ID]).active_service_id]; };
+    const whole = ["natal", "Santa ceia", "Ana", id];
+    falls = true;
+    await a.call("now");
+    assert.deepEqual([down, (await a.call("status")).engine.state], [true, "offline"], "the pass was cut");
+    assert.deepEqual(plan(a), whole);
+    a.store.call("Service", "fromGerar", culto);
+    a.close();
+    a = computer("SOM", { srv, driveOptions, dir: a.dir, settings: a.settings, google: a.google });
+    await a.call("now");
+    assert.deepEqual(plan(a), whole);
+    falls = down = false;
+    await settle([a, b], 2);
+    for (const pc of [a, b]) assert.deepEqual(plan(pc), whole);
+});
+
 test("the bell's note of the folder's days never stops KERYX from opening, whatever the disk says (EXT-002)", () => {
     const settings = folderSettings();
     settings.refuses = () => true;

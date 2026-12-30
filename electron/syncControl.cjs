@@ -361,18 +361,14 @@ function createSyncControl({ store, mediaDir, settings, protect, describe = () =
     // deleted it: the pointer goes, as when it is deleted in the planner. The
     // consoles see that it is gone and show the shared Setlist; the Pastor and
     // the Palco cannot look a culto up, and listed an empty one. Only one known
-    // to be deleted: one merely not here may still be on its way. One of the
-    // GERAR is never deleted (only a KERYX 0.2.40 does it): active, or with a
-    // setlist, it comes back whole instead and the pointer stays; when nothing
-    // is known of it here, another computer brings it.
+    // to be deleted: one merely not here may still be on its way. Never one of
+    // the GERAR: deleted by a KERYX 0.2.40, the store has it whole again already
+    // (applyRemote), or, with nothing known of it here, another computer brings it.
     function dropDeletedCulto() {
         try {
             const id = store.call("User", "get", ["local"]).active_service_id;
-            const gone = store.tombstones(null, "Service").map((t) => t.id);
-            for (const g of gone.filter((g) => isGerarCulto(g))) {
-                if (g === id || store.call("ServiceItem", "filter", [{ serviceId: g }, "order", 1]).length) store.bringBackCulto(g);
-            }
-            if (!isGerarCulto(id) && gone.includes(id)) store.call("User", "update", ["local", { active_service_id: "" }]);
+            if (!id || isGerarCulto(id) || store.call("Service", "filter", [{ id }]).length) return;
+            if (store.tombstones().some((t) => t.entity === "Service" && t.id === id)) store.call("User", "update", ["local", { active_service_id: "" }]);
         } catch (err) {
             log(`[keryx-sync] culto ativo: ${err.message}`);
         }

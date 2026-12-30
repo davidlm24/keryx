@@ -65,7 +65,8 @@ test("the first use makes the row, with the event's id and the event's date; the
     const [line, ...more] = s.outbox();
     assert.equal(more.length, 0);
     assert.deepEqual([line.op, line.at, line.versions.row[0]], ["upsert", read, BORN]);
-    assert.deepEqual(Object.keys(line.versions.fields).sort(), ["date", "gerar", "location", "startTime", "title"], "what the GERAR says is as old as its reading");
+    const said = Object.entries(line.versions.fields).filter(([, v]) => v[0] === read).map(([f]) => f);
+    assert.deepEqual(said.sort(), ["date", "gerar", "location", "startTime", "title"], "what the GERAR says is as old as its reading");
     // Used again: as it is, whatever the caller read since (bringing it up to date is not this door's).
     set(s, { notes: "Santa ceia" });
     const again = use(s, culto({ startTime: "19:30" }));
@@ -105,6 +106,45 @@ test("two computers use the same culto before they hear of each other: one row, 
         for (const s of [a, b]) assert.deepEqual([here(s).theme_id, here(s).startTime, here(s).background.value], ["natal", "19:30", "#123456"]);
         assert.equal(a.call("Service", "list", []).length, 1);
         assert.deepEqual(here(a), here(b));
+    }
+});
+
+// The church's computer was off while the culto was planned at home: its own use
+// makes an empty row, and the first thing done there is one click.
+test("the first use on a second computer and an edit there never empty what was planned on the first", () => {
+    const plan = { theme_id: "natal", background: { kind: "color", value: "#123456" }, notes: "Santa ceia", worship_team: [{ member_name: "Ana", role: "Voz" }], autoplay_gap: 3 };
+    const planned = (s) => Object.fromEntries(Object.keys(plan).map((f) => [f, here(s)[f]]));
+    for (const click of [{ autoplay: true }, { operator_notes: "luz baixa" }, { status: "COMPLETED" }]) {
+        // Never used before, or deleted by a 0.2.40 and used again on both.
+        for (const again of [false, true]) {
+            const [old, home, church] = [old040(), fresh(), fresh()];
+            const net = link(old, home, church);
+            if (again) {
+                use(home);
+                net.all();
+                del(old);
+                net.all();
+            }
+            use(home);
+            set(home, plan);
+            use(church);
+            set(church, click);
+            set(church, { templateId: "t1" });
+            net.all();
+            for (const s of [old, home, church]) assert.deepEqual([planned(s), here(s)[Object.keys(click)[0]], here(s).templateId], [plan, Object.values(click)[0], "t1"], JSON.stringify([click, again]));
+            assert.deepEqual(here(home), here(church));
+        }
+        // The click made on a 0.2.40, on the empty row that reached it first.
+        const [old, home, church] = [old040(), fresh(), fresh()];
+        const net = link(old, home, church);
+        use(home);
+        set(home, plan);
+        use(church);
+        net.send(church, old);
+        later();
+        on(old, () => old.call("Service", "update", [ID, click]));
+        net.all();
+        for (const s of [old, home, church]) assert.deepEqual(planned(s), plan, `on a 0.2.40: ${JSON.stringify(click)}`);
     }
 });
 
@@ -258,20 +298,122 @@ test("bringBackCulto answers null for what is here, was never here, was made by 
     assert.deepEqual([here(b), b.outbox().length, b.tombstones().length], [null, lines, 1]);
 });
 
+// The console shows the active culto and its setlist: not for a moment without it.
+test("in use here (active, or with a setlist), a culto deleted by a 0.2.40 is whole again before anyone sees it gone", () => {
+    const inUse = {
+        active: (s) => s.call("User", "update", ["local", { active_service_id: ID }]),
+        setlist: (s) => s.call("ServiceItem", "create", [{ serviceId: ID, type: "SONG", title: "Hino" }]),
+    };
+    for (const [how, start] of Object.entries(inUse)) {
+        const [old, b, c] = [old040(), fresh(), fresh()];
+        const net = link(old, b, c);
+        use(b);
+        set(b, { theme_id: "natal", notes: "Santa ceia", worship_team: [{ member_name: "Ana" }] });
+        net.all();
+        start(b);
+        const was = here(b);
+        del(old);
+        const heard = [];
+        b.onChange((e) => heard.push([e.entity, e.type, e.data?.theme_id]));
+        const sent = b.outbox().at(-1).seq;
+        assert.deepEqual(net.send(old, b).failed, 0);
+        assert.deepEqual(heard, [["Service", "update", "natal"]], how);
+        const { updated_date, ...row } = here(b);
+        const { updated_date: before, ...whole } = was;
+        assert.deepEqual(row, whole);
+        assert.ok(updated_date > before);
+        assert.deepEqual(b.outbox(sent).map((l) => [l.entity, l.op, l.id]), [["Service", "upsert", ID]], "and the others hear of it");
+        net.all();
+        for (const s of [old, b, c]) assert.deepEqual([here(s)?.theme_id, here(s)?.notes, here(s)?.startTime], ["natal", "Santa ceia", "18:00"], how);
+    }
+});
+
+test("one that comes into use after its delete was heard is whole again with the next line; one nobody uses, or whose setlist went with it, stays deleted", () => {
+    const [old, b, c] = [old040(), fresh(), fresh()];
+    const net = link(old, b, c);
+    use(b);
+    set(b, { theme_id: "natal" });
+    const item = b.call("ServiceItem", "create", [{ serviceId: ID, title: "Hino" }]);
+    net.all();
+    // The planner of a 0.2.40: the culto, then its items.
+    del(old);
+    old.call("ServiceItem", "delete", [item.id]);
+    net.all();
+    for (const s of [old, b, c]) assert.equal(here(s), null);
+    c.call("User", "update", ["local", { active_service_id: ID }]);
+    net.send(c, b);
+    assert.equal(here(b).theme_id, "natal");
+    net.all();
+    for (const s of [old, b, c]) assert.equal(here(s).theme_id, "natal");
+    // This computer never had it: what the delete's own line says is enough.
+    const s = fresh();
+    s.applyRemote([{ entity: "Service", id: ID, op: "delete", row: null, at: now(), pc: "x", versions: { row: [now(), "x"], fields: {}, read: { "": { title: ["Culto", BORN, "x"], date: ["2026-12-27", BORN, "x"] } } } }]);
+    s.call("ServiceItem", "create", [{ serviceId: ID, title: "Hino" }]);
+    assert.deepEqual(s.applyRemote([{ entity: "Song", id: "s1", op: "upsert", row: { id: "s1", title: "Hino" }, at: now(), pc: "x" }]), { applied: 1, skipped: 0, failed: 0 });
+    assert.equal(here(s).title, "Culto");
+});
+
+test("used again while it has a setlist or is the active one, a deleted culto is whole, not clean", () => {
+    for (const start of [(s) => s.call("ServiceItem", "create", [{ serviceId: ID, title: "Hino" }]), (s) => s.call("User", "update", ["local", { active_service_id: ID }])]) {
+        const s = fresh();
+        use(s);
+        set(s, { theme_id: "natal" });
+        start(s);
+        del(s);
+        assert.deepEqual([use(s).theme_id, here(s).theme_id], ["natal", "natal"]);
+        assert.deepEqual(s.tombstones(), []);
+    }
+});
+
+// The 0.2.40 dropped the newer hour (older than its delete), and then took the
+// old one from the computer that brought the culto back.
+test("a 0.2.40 that deleted a culto hears again of what another computer knew better than the one that brought it back", () => {
+    for (const back of [(c) => c.bringBackCulto(ID), (c) => use(c, culto(), c.stale)]) {
+        const [old, b, c] = [old040(), fresh(), fresh()];
+        const net = link(old, b, c);
+        use(b);
+        set(b, { theme_id: "natal" });
+        net.all();
+        c.stale = now();
+        set(b, { startTime: "19:30", gerar: culto({ startTime: "19:30" }).gerar });
+        del(old);
+        net.send(old, c);
+        back(c);
+        net.send(b, old);
+        net.send(c, old);
+        assert.equal(here(old).startTime, "18:00");
+        net.send(old, b);
+        net.all();
+        net.all();
+        for (const s of [old, b, c]) assert.equal(here(s).startTime, "19:30");
+        assert.deepEqual(here(b), here(c));
+        // Said once: nothing answers it.
+        const lines = [old, b, c].map((s) => s.outbox().length);
+        net.all();
+        assert.deepEqual([old, b, c].map((s) => s.outbox().length), lines);
+    }
+});
+
+test("a 0.2.40 that deleted a culto hears again of an edit of another 0.2.40 that it refused as older than its delete", () => {
+    const [old, other, b] = [old040(), old040(), fresh()];
+    const net = link(old, other, b);
+    use(b);
+    b.call("ServiceItem", "create", [{ serviceId: ID, title: "Hino" }]);
+    net.all();
+    later();
+    on(other, () => other.call("Service", "update", [ID, { notes: "Santa ceia" }]));
+    del(old);
+    net.send(old, b); // in use there: whole again, without the note
+    net.send(other, old);
+    net.send(other, b);
+    net.all();
+    for (const s of [old, other, b]) assert.equal(here(s)?.notes, "Santa ceia");
+});
+
 // The preview runs the same backend; from the network it is a 403 (lan.test.cjs).
 test("the console asks for it through its entity", () => {
     const backend = fs.readFileSync(path.join(__dirname, "..", "..", "src", "api", "backends", "desktop.js"), "utf8");
     assert.match(backend, /name === "Service" \? \{ fromGerar: \(culto, readAt\) => call\(name, "fromGerar", \[culto, readAt\]\) \}/);
-});
-
-test("tombstones: of one entity alone", () => {
-    const s = fresh();
-    s.call("Song", "delete", [s.call("Song", "create", [{ title: "Hino" }]).id]);
-    use(s);
-    del(s);
-    assert.deepEqual(s.tombstones(null, "Service").map((t) => t.id), [ID]);
-    assert.equal(s.tombstones().length, 2);
-    assert.deepEqual(s.tombstones(new Date(Date.now() + 60_000), "Service"), []);
 });
 
 test("not syncing, nothing goes to the outbox; joining sends the culto at its own dates", () => {
