@@ -151,10 +151,11 @@ test("KERYX no celular: a church from before the switch keeps its open Controle"
 // the Controle never opens in the Equipe's place.
 test("a church coming from the Equipe: its door is read by nobody, and the Controle never opens by itself", async () => {
     const at = new Date().toISOString();
+    const expires = Date.now() + 3600000;
     const network = () => ({
         secret: "s", enabled: false, phones: { enabled: true }, remote: { enabled: false, code: "111111", secret: "r" }, team: { enabled: true, code: "222222", secret: "t" },
         devices: [{ id: "c".repeat(16), role: "team", name: "Tablet do louvor", hash: "1".repeat(64), createdAt: at, lastSeen: at, agent: "" }],
-        invites: [{ hash: "2".repeat(64), role: "team", expires: Date.now() + 3600000 }],
+        invites: [{ hash: "2".repeat(64), role: "team", expires }],
     });
     const n = net({ network: network() });
     await n.startIfEnabled();
