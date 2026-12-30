@@ -4,13 +4,14 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
+const os = require("node:os");
 const path = require("node:path");
 const { createStore } = require("./store.cjs");
 const { OWN_DATE_FIELDS } = require("./syncScope.cjs");
 const schema = require("./schema.json");
 
 const quiet = { log: () => {} };
-const fresh = () => createStore({ file: ":memory:", schema, ...quiet });
+const fresh = (file = ":memory:") => createStore({ file, schema, ...quiet });
 const later = () => { for (const t = Date.now(); Date.now() === t;) { /* wait */ } };
 const now = () => { later(); return new Date().toISOString(); };
 const BORN = "2026-10-01T12:00:00.000Z";
@@ -38,9 +39,9 @@ function link(...stores) {
 }
 // A KERYX 0.2.40: no `gerar` columns, and no date of their own in a Service.
 const olds = new Set();
-function old040() {
+function old040(file = ":memory:") {
     const { gerar, gerar_change, ...columns } = schema.entities.Service.columns; // eslint-disable-line no-unused-vars
-    const s = createStore({ file: ":memory:", schema: { entities: { ...schema.entities, Service: { ...schema.entities.Service, columns } } }, ...quiet });
+    const s = createStore({ file, schema: { entities: { ...schema.entities, Service: { ...schema.entities.Service, columns } } }, ...quiet });
     olds.add(s);
     return s;
 }
@@ -199,7 +200,7 @@ test("a culto made by hand keeps today's rule", () => {
     assert.equal(set(a, { startTime: "21:00" }, id).updated_date, before);
 });
 
-test("deleted by a 0.2.40 and used here: it comes back clean on every computer, and what was chosen since stays", () => {
+test("deleted by a 0.2.40 and used here: it comes back as it was planned, with what the GERAR says now, and what was chosen since stays", () => {
     const [old, b, c] = [old040(), fresh(), fresh()];
     const net = link(old, b, c);
     use(b);
@@ -214,17 +215,92 @@ test("deleted by a 0.2.40 and used here: it comes back clean on every computer, 
     const row = use(c, culto({ startTime: "19:30" }));
     const mark = old.tombstones().find((t) => t.id === ID).deleted_at;
     assert.ok(row.updated_date > mark && row.updated_date < here(b).updated_date, "just after the delete, not now");
-    assert.deepEqual([row.theme_id, row.status, row.startTime, row.created_date], [null, "DRAFT", "19:30", BORN]);
+    assert.deepEqual([row.theme_id, row.status, row.startTime, row.created_date], ["antes", "COMPLETED", "19:30", BORN]);
     assert.deepEqual(c.tombstones(), []);
     net.all();
-    for (const s of [old, b, c]) assert.deepEqual([here(s)?.notes, here(s)?.startTime, here(s)?.theme_id], ["depois", "19:30", "antes"], "B's edit holds the row it was made on");
-    // Nobody touched it since: clean everywhere.
+    for (const s of [old, b, c]) assert.deepEqual([here(s)?.notes, here(s)?.startTime, here(s)?.theme_id], ["depois", "19:30", "antes"]);
+    // Deleted everywhere, with nothing chosen since: the same.
     del(old);
     net.all();
     assert.deepEqual([here(b), here(c)], [null, null]);
     use(c, culto({ startTime: "20:00" }));
     net.all();
-    for (const s of [old, b, c]) assert.deepEqual([here(s)?.notes, here(s)?.startTime, here(s)?.theme_id, here(s)?.status], [null, "20:00", null, "DRAFT"]);
+    for (const s of [old, b, c]) assert.deepEqual([here(s)?.notes, here(s)?.startTime, here(s)?.theme_id, here(s)?.status], ["depois", "20:00", "antes", "COMPLETED"]);
+    // One emptied by a person (Esvaziar) stays empty.
+    set(b, { theme_id: "", notes: "", status: "DRAFT" });
+    net.all();
+    del(old);
+    net.all();
+    use(c);
+    net.all();
+    for (const s of [old, b, c]) assert.deepEqual([here(s)?.notes, here(s)?.theme_id, here(s)?.status], ["", "", "DRAFT"]);
+});
+
+// Who uses it again may have heard of the delete alone: the culto is planned, and
+// in use, on a computer whose lines have not arrived (the church, offline).
+test("using a deleted culto again never empties what was planned on a computer not heard of yet", () => {
+    const plan = { theme_id: "natal", background: { kind: "color", value: "#123456" }, notes: "Santa ceia", worship_team: [{ member_name: "Ana", role: "Voz" }], autoplay: true };
+    const planned = (s) => Object.fromEntries(Object.keys(plan).map((f) => [f, here(s)?.[f]]));
+    const sunday = (s) => {
+        s.call("ServiceItem", "create", [{ serviceId: ID, type: "SONG", title: "Hino" }]);
+        s.call("User", "update", ["local", { active_service_id: ID }]);
+    };
+    const whole = (stores, how) => { for (const s of stores) assert.deepEqual([planned(s), here(s).startTime], [plan, "18:00"], how); };
+    // The plan known only there, or by everyone.
+    for (const heard of [false, true]) {
+        const [old, church, home] = [old040(), fresh(), fresh()];
+        const net = link(old, church, home);
+        use(home);
+        net.all();
+        set(church, plan);
+        if (heard) net.all();
+        sunday(church);
+        del(old);
+        net.send(old, home);
+        later();
+        use(home);
+        net.all();
+        whole([old, church, home], `heard: ${heard}`);
+        assert.deepEqual(here(church), here(home));
+    }
+    // The church goes on working on it after the delete, with a theme that came from another computer.
+    {
+        const [old, office, church, home] = [old040(), fresh(), fresh(), fresh()];
+        const net = link(old, office, church, home);
+        use(home);
+        net.all();
+        const { notes, ...rest } = plan;
+        set(office, rest);
+        net.send(office, church);
+        del(old);
+        net.send(old, home);
+        later();
+        use(home);
+        set(church, { notes });
+        sunday(church);
+        net.all();
+        whole([old, office, church, home], "edited after the delete");
+    }
+    // The 0.2.40 that deleted it kept nothing of it, is updated, and uses it there.
+    {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), "keryx-culto-"));
+        const file = path.join(dir, "keryx.db");
+        const [old, church] = [old040(file), fresh()];
+        const before = link(old, church);
+        use(church);
+        before.all();
+        set(church, plan);
+        sunday(church);
+        del(old);
+        old.close();
+        const updated = fresh(file);
+        later();
+        use(updated);
+        link(updated, church).all();
+        whole([updated, church], "updated");
+        updated.close();
+        fs.rmSync(dir, { recursive: true, force: true });
+    }
 });
 
 test("used again on an older reading: the GERAR's columns are the newest anyone here ever knew", () => {
@@ -353,18 +429,6 @@ test("one that comes into use after its delete was heard is whole again with the
     assert.equal(here(s).title, "Culto");
 });
 
-test("used again while it has a setlist or is the active one, a deleted culto is whole, not clean", () => {
-    for (const start of [(s) => s.call("ServiceItem", "create", [{ serviceId: ID, title: "Hino" }]), (s) => s.call("User", "update", ["local", { active_service_id: ID }])]) {
-        const s = fresh();
-        use(s);
-        set(s, { theme_id: "natal" });
-        start(s);
-        del(s);
-        assert.deepEqual([use(s).theme_id, here(s).theme_id], ["natal", "natal"]);
-        assert.deepEqual(s.tombstones(), []);
-    }
-});
-
 // The 0.2.40 dropped the newer hour (older than its delete), and then took the
 // old one from the computer that brought the culto back.
 test("a 0.2.40 that deleted a culto hears again of what another computer knew better than the one that brought it back", () => {
@@ -449,10 +513,11 @@ test("Voltar todos puts the backup's hour back; the GERAR's, written over it, wi
     for (const s of [a, b]) assert.equal(here(s).startTime, "19:30");
 });
 
-test("whatever three computers do to a culto of the GERAR, and in whatever order they hear of it, they end the same", () => {
+test("whatever three computers do to a culto of the GERAR, and in whatever order they hear of it, they end the same, and nothing chosen ends empty", () => {
     let seed = 7;
     const rnd = (n) => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return (seed >> 8) % n; };
     let n = 0;
+    let chosen = new Set();
     const act = (s) => {
         n += 1;
         if (!here(s)) return rnd(2) ? use(s, culto({ startTime: `1${rnd(10)}:0${n % 10}` })) : s.bringBackCulto(ID);
@@ -463,9 +528,12 @@ test("whatever three computers do to a culto of the GERAR, and in whatever order
             () => ({ gerar_change: { what: ["title"], when: String(n) } }),
             () => ({ title: `c${n}`, notes: `n${n}` }),
         ][rnd(5)]();
-        return rnd(5) ? s.call("Service", "update", [ID, patch]) : s.call("Service", "delete", [ID]);
+        if (!rnd(5)) return s.call("Service", "delete", [ID]);
+        for (const f of Object.keys(patch)) chosen.add(f);
+        return s.call("Service", "update", [ID, patch]);
     };
     for (let round = 0; round < 60; round += 1) {
+        chosen = new Set();
         const stores = [fresh(), fresh(), fresh()];
         const waiting = new Map(stores.map((s) => [s, []]));
         const marks = new Map(stores.map((s) => [s, 0]));
@@ -499,6 +567,7 @@ test("whatever three computers do to a culto of the GERAR, and in whatever order
         lasts.applyRemote(stores.flatMap((s) => wire(s.outbox().slice(-1))));
         const seen = [...stores, joined, lasts].map((s) => here(s));
         for (const [i, row] of seen.entries()) assert.deepEqual(row, seen[0], `round ${round}, computer ${i}`);
+        for (const f of seen[0] ? chosen : []) assert.notEqual(seen[0][f], null, `round ${round}, ${f}`);
         // And they would bring it back the same.
         if (!seen[0] && all.length) {
             const back = [...stores, joined].map((s) => s.bringBackCulto(ID));

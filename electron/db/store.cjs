@@ -692,8 +692,10 @@ function storeOver(db, { schema, log }) {
         // each has a version apart from the row's, which an edit of another column
         // leaves alone (advance, on a 0.2.40 too): one click on the second must not
         // make them newer than the first's plan. Only the GERAR's columns are as
-        // new as the reading. One deleted (a KERYX 0.2.40) comes back clean, or
-        // whole while it is in use here.
+        // new as the reading. One deleted (a KERYX 0.2.40) comes back just after
+        // the delete, but its empty columns stay at the event's date: what was
+        // planned here fills them, and what was planned on a computer not heard
+        // of yet (the church, offline, in the middle of it) wins over them.
         fromGerar(entity, def, [culto, readAt]) {
             const { gerar, title, date, startTime, location } = isPlainObject(culto) ? culto : {};
             if (entity !== "Service" || !isPlainObject(gerar) || typeof gerar.id !== "string" || !/^[A-Za-z0-9_-]+$/.test(gerar.id) || !/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new StoreError("Culto do GERAR inválido.", 400);
@@ -701,17 +703,14 @@ function storeOver(db, { schema, log }) {
             const here = getRow(def, id);
             if (here) return here;
             const row = transaction(() => {
-                const whole = cultoInUse(id) && wholeCulto(id);
-                if (whole) return whole;
                 const born = toIso(gerar.created_at) || GERAR_BORN;
                 const gone = versionsHere(entity, id, null).row;
-                const at = gone && gone.at >= born ? justAfter(gone.at) : born;
                 const said = { title: title || "", date, startTime: startTime || "", location: location || "", gerar };
                 const now = new Date().toISOString();
                 const read = toIso(readAt) || born;
                 const blank = Object.fromEntries(Object.entries(def.columns).map(([f, col]) => [f, col.default ?? null]));
-                const fields = Object.fromEntries(Object.keys(blank).map((f) => [f, f in said ? { at: read < now ? read : now, pc: pcId } : { at, pc: "" }]));
-                return bearCulto(def, id, { ...blank, ...said, created_date: born }, { row: { at, pc: pcId }, fields: { ...fields, gerar_change: { at: born, pc: "" } }, read: {} });
+                const fields = Object.fromEntries(Object.keys(blank).map((f) => [f, f in said ? { at: read < now ? read : now, pc: pcId } : { at: born, pc: "" }]));
+                return bearCulto(def, id, { ...blank, ...said, created_date: born }, { row: { at: gone && gone.at >= born ? justAfter(gone.at) : born, pc: pcId }, fields, read: {} });
             });
             emit([event(entity, "create", row)]);
             return row;
@@ -826,7 +825,7 @@ function storeOver(db, { schema, log }) {
     }
 
     // wholeCulto alone, for the tests: the app never asks, one in use comes back
-    // as its delete is heard (applyRemote) or as it is used again (fromGerar).
+    // as its delete is heard (applyRemote), any other as it is used (fromGerar).
     function bringBackCulto(id) {
         const row = transaction(() => wholeCulto(String(id)));
         if (row) emit([event("Service", "create", row)]);
