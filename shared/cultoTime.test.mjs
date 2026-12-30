@@ -66,8 +66,7 @@ test("name and place: trimmed, empty when there is none; no date, no culto", () 
 
 test("the facts kept in the row are the same text on every computer, however the GERAR wrote them", () => {
     const one = cultoFromEvent(EVENT, "Europe/Luxembourg", "https://igreja.example/");
-    const { created_at, ...rest } = EVENT;
-    const two = cultoFromEvent({ created_at: "2026-10-01T12:00:00.123Z", ...rest, date: "2026-12-27T10:00:00+01:00", start_time: "10:00:00", end_time: "11:30", worship_type_id: "x" }, "Europe/Luxembourg", "https://igreja.example");
+    const two = cultoFromEvent({ ...Object.fromEntries(Object.entries(EVENT).reverse()), created_at: "2026-10-01T12:00:00.123Z", date: "2026-12-27T10:00:00+01:00", start_time: "10:00:00", end_time: "11:30", worship_type_id: "x" }, "Europe/Luxembourg", "https://igreja.example");
     assert.equal(JSON.stringify(two), JSON.stringify(one));
     assert.deepEqual(one, {
         title: "Culto de domingo", date: "2026-12-27", startTime: "10:00", location: "Templo",
