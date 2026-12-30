@@ -106,18 +106,23 @@ function createGerarAgenda({ link, store, settings, from, stillLinked = async ()
     function missing(t, events, tz) {
         const read = new Set(events.map((e) => e.id));
         const since = t.nextDay(t.dayOf(there(), tz), -1);
-        return used(t, {}).filter((r) => !read.has(r.gerar.id) && (r.date >= since || t.dayOf(Date.parse(r.gerar.date), tz) >= since));
+        const dayThere = (r) => { const at = Date.parse(r.gerar.date || ""); return Number.isFinite(at) ? t.dayOf(at, tz) : ""; };
+        return used(t, {}).filter((r) => !read.has(r.gerar.id) && (r.date >= since || dayThere(r) >= since));
     }
 
     // ---- Reading ----
+    async function ask(what) {
+        const rows = await link.rest("GET", what);
+        if (!Array.isArray(rows)) throw new Error("resposta que não é uma lista");
+        return rows;
+    }
     async function events() {
         const at = there();
         const day = (ms) => encodeURIComponent(new Date(ms).toISOString());
         const query = `events?select=${COLS.join(",")}&date=gte.${day(at - BACK_DAYS * DAY_MS)}&date=lte.${day(at + AHEAD_DAYS * DAY_MS)}&order=date.asc,id.asc&limit=${PAGE}`;
         const all = new Map();
         for (let page = 0; page < PAGES; page += 1) {
-            const rows = await link.rest("GET", `${query}&offset=${page * PAGE}`);
-            if (!Array.isArray(rows)) throw new Error("resposta que não é uma lista");
+            const rows = await ask(`${query}&offset=${page * PAGE}`);
             for (const e of onlyCols(rows)) all.set(e.id, e);
             // A full page is never the end.
             if (rows.length < PAGE) return sorted(all.values());
@@ -128,8 +133,7 @@ function createGerarAgenda({ link, store, settings, from, stillLinked = async ()
     async function zone(t) {
         const k = kept();
         try {
-            const rows = await link.rest("GET", ZONE);
-            if (!Array.isArray(rows)) throw new Error("resposta que não é uma lista");
+            const rows = await ask(ZONE);
             const tz = rows[0] ? rows[0].church_timezone : (k && k.tz) || TZ;
             if (good(t, tz)) return tz;
         } catch (err) {
@@ -143,9 +147,7 @@ function createGerarAgenda({ link, store, settings, from, stillLinked = async ()
     async function byId(ids) {
         const found = [];
         for (let i = 0; i < ids.length; i += GROUP) {
-            const rows = await link.rest("GET", `events?select=${COLS.join(",")}&id=in.(${ids.slice(i, i + GROUP).map(encodeURIComponent).join(",")})`);
-            if (!Array.isArray(rows)) throw new Error("resposta que não é uma lista");
-            found.push(...rows);
+            found.push(...await ask(`events?select=${COLS.join(",")}&id=in.(${ids.slice(i, i + GROUP).map(encodeURIComponent).join(",")})`));
         }
         return found;
     }
@@ -157,7 +159,7 @@ function createGerarAgenda({ link, store, settings, from, stillLinked = async ()
         const list = await events();
         const tz = await zone(t);
         // An empty list is also what a computer disconnected there gets.
-        if (!mine() || (!list.length && !(await stillLinked()))) return;
+        if (!list.length && !(await stillLinked())) return;
         if (!mine()) return;
         keep(list, tz, at);
         apply(t, list, tz);
@@ -199,18 +201,18 @@ function createGerarAgenda({ link, store, settings, from, stillLinked = async ()
         const device = deviceId();
         const t = await loadTime();
         const k = kept();
-        const fuso = good(t, tz) ? tz : k && k.tz;
-        if (!device || deviceId() !== device || !fuso || !Array.isArray(rows)) return;
+        const zoneNow = good(t, tz) ? tz : k && k.tz;
+        if (!device || deviceId() !== device || !zoneNow || !Array.isArray(rows)) return;
         const fresh = onlyCols(rows);
         if (k) {
             const ids = new Set(fresh.map((e) => e.id));
-            keep(sorted([...k.list.filter((e) => !ids.has(e.id)), ...fresh]), fuso);
+            keep(sorted([...k.list.filter((e) => !ids.has(e.id)), ...fresh]), zoneNow);
         }
-        apply(t, fresh, fuso);
+        apply(t, fresh, zoneNow);
         // A published one that should be near and did not come was cancelled,
         // moved away or deleted: the whole agenda says which, now.
         const at = there();
-        const gone = missing(t, fresh, fuso).some((r) => { const w = t.cultoWindow(r.gerar, fuso); return t.cultoState(r.gerar.status) === "published" && w && w.from <= at && at < w.to; });
+        const gone = missing(t, fresh, zoneNow).some((r) => { const w = t.cultoWindow(r.gerar, zoneNow); return t.cultoState(r.gerar.status) === "published" && w && w.from <= at && at < w.to; });
         if (gone) read();
     }
 

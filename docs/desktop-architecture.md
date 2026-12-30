@@ -1582,6 +1582,9 @@ syncs whenever Drive does. Conflict rule: last edit wins per row
          the same `applyRemote` while it is active or has a setlist here, else
          on its next use: the row just after the delete, the empty columns still
          at the event's date, so a plan not heard of yet wins over them.
+         A computer linked to the GERAR writes those six columns, and only them,
+         when the GERAR says otherwise than the row (gerarAgenda.cjs: every 15
+         minutes, a near culto every 5); the others get it by the sync.
       2. **What the sender does not mention** (an older KERYX): the row moves
          on, that column stays at the version it had, and an earlier change
          that arrives later still fills it. What this version does not know is

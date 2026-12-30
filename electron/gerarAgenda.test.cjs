@@ -58,6 +58,8 @@ function computer(g, { store = createStore({ file: ":memory:", schema, log: () =
     c.said1 = () => c.said.join("\n");
     return c;
 }
+// What a reading nobody waits for takes, in the fake GERAR.
+const settle = async () => { for (let i = 0; i < 30; i += 1) await new Promise((r) => setImmediate(r)); };
 const changed = (row) => row.gerar_change && row.gerar_change.what;
 
 test("two days back to eight weeks ahead, every status, only the columns it needs, with the church's zone", async () => {
@@ -169,15 +171,26 @@ test("Desconectar, or another code, while it reads: nothing is kept of the link 
     const c = computer(g);
     let open;
     g.open = new Promise((r) => { open = r; });
+    const left = computer(g);
+    const alone = left.agenda.read();
     const before = c.agenda.read();
     await new Promise((r) => setImmediate(r));
+    left.data.gerar = {};
     c.data.gerar = { device: { id: "dev-2" } };
     const after = c.agenda.read();
     g.open = null;
     open();
-    await Promise.all([before, after]);
+    await Promise.all([alone, before, after]);
+    assert.deepEqual([left.saved, left.heard], [0, []]);
     assert.equal(c.data.gerarAgenda.device, "dev-2");
     assert.equal(c.saved, 1);
+    // Between the list and the question by id: the culto is left as it was.
+    await c.use("a");
+    g.events = [event("a", 90), event("z", 1)];
+    g.refuse = (p) => { if (p.includes("id=in.")) c.data.gerar = {}; return null; };
+    c.wrote.length = 0;
+    await c.agenda.read();
+    assert.deepEqual([c.wrote, c.row("a").date], [[], "2026-12-27"]);
 });
 
 test("what changes in the GERAR reaches the culto used here, and only what changed; the rest of it is never touched", async () => {
@@ -293,6 +306,7 @@ test("asked by id in groups of fifty, from yesterday on; a past one keeps its la
     await c.agenda.read();
     const asked = g.asked.filter((p) => p.includes("id=in.")).map((p) => p.split("in.(")[1].split(",").length);
     assert.deepEqual(asked, [50, 50, 21]);
+    assert.equal(c.store.call("Service", "list", []).filter((r) => r.gerar.status === "gone").length, 1);
     assert.deepEqual([c.row("velho").gerar.status, c.row("ontem").gerar.status, c.row("ontem").gerar_change], ["published", "gone", null], "a culto that is over gets no notice");
 });
 
@@ -331,9 +345,10 @@ test("the Chat's reading, every five minutes, brings the near ones up to date be
     g.events = [event("a", 0, { status: "cancelled" }), event("b", 7)];
     g.asked.length = 0;
     await c.agenda.near({ rows: [], tz: "Europe/Luxembourg" });
-    await c.agenda.read();
+    await settle();
     assert.deepEqual([c.row("a").gerar.status, changed(c.row("a"))[0], g.asked.filter((p) => p.startsWith("events")).length], ["cancelled", "cancelled", 1]);
     await c.agenda.near({ rows: [], tz: "Europe/Luxembourg" });
+    await settle();
     assert.equal(g.asked.filter((p) => p.startsWith("events")).length, 1, "and not again at each reading");
 });
 
@@ -343,6 +358,9 @@ test("the church's zone: the last one read when it cannot be, never a guess, nev
     g.refuse = (p) => (p.startsWith("app_settings") ? refusal({ status: 403, pg: "42501" }) : null);
     await c.agenda.read();
     assert.equal(c.agenda.view(), null);
+    g.refuse = (p) => (p.startsWith("app_settings") ? { body: {} } : null);
+    await c.agenda.read();
+    assert.equal(c.agenda.view(), null, "not a list is not a church with no zone chosen");
     g.refuse = null;
     g.zones = [{ church_timezone: "America/Sao_Paulo" }];
     await c.agenda.read();
@@ -382,6 +400,18 @@ test("two linked computers that hear each other settle: each change is written, 
     const before = lines();
     for (let i = 0; i < 4; i += 1) await round();
     assert.deepEqual(lines(), before);
+});
+
+test("a row with a broken date does not stop the reading of the others", async () => {
+    const g = fakeGerar([event("a", 0), event("b", 1)]);
+    const c = computer(g);
+    await c.agenda.read();
+    await c.use("a");
+    await c.use("b");
+    c.store.call("Service", "update", ["gerar-a", { date: "", gerar: { ...c.row("a").gerar, date: null } }]);
+    g.events = [event("b", 1, { title: "Dois" })];
+    await c.agenda.read();
+    assert.deepEqual([c.row("b").title, c.said], ["Dois", []]);
 });
 
 test("a disk that refuses one culto never stops the others", async () => {

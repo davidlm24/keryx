@@ -116,6 +116,7 @@ test("a culto made here is offered as well, one with no hour after the others, a
     assert.equal(cultoOffer(list(now, { events: [event("x", "2027-01-03", null)] }), now).key, "gerar-x");
     assert.equal(cultoOffer(list(now, { events: [event("x", "2027-01-03", null), noite] }), now).key, "gerar-n");
     assert.equal(cultoOffer(list(now, { events: [noite], services: [hand("e", "2027-01-03", "19:00")] }), now).key, "e");
+    assert.equal(cultoOffer(list(now, { services: [hand("e", "2027-01-03", "19:00"), used(noite)], activeId: "e" }), now), null, "the active one is as near");
 });
 
 test("a menu never loses today's nor the active one behind the cultos ahead", () => {
@@ -127,6 +128,8 @@ test("a menu never loses today's nor the active one behind the cultos ahead", ()
     // Active far ahead: once, on its own line; active today: among today's.
     const far = cultoMenu(list(at("2027-01-03", "18:30"), { events: [...weeks, noite], services: [used(weeks[12])], activeId: "gerar-w12" }));
     assert.deepEqual([far.active.key, far.next.length, keys(far.next).includes("gerar-w12")], ["gerar-w12", 6, false]);
+    const soon = cultoMenu(list(at("2027-01-03", "18:30"), { events: weeks.slice(0, 2), services: [used(weeks[0])], activeId: "gerar-w0" }));
+    assert.deepEqual([soon.active.key, keys(soon.next)], ["gerar-w0", ["gerar-w1"]]);
     assert.equal(cultoMenu(list(at("2027-01-03", "18:30"), { services: [used(noite)], activeId: "gerar-n" })).active, null);
     // One that will not happen and nobody used stays out; one planned here stays.
     const off = cultoMenu(list(at("2027-01-03", "18:30"), { events: [{ ...weeks[0], status: "cancelled" }, weeks[1]], services: [used({ ...weeks[1], status: "cancelled" })] }));
