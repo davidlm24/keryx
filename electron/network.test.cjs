@@ -233,7 +233,10 @@ function refusing(network) {
     const n = net({}, { settings, createServer: () => lan });
     return { ops: n.ops, info: n.info, saved, did };
 }
-const PHONE = (id, role) => ({ id: id.repeat(16), role, name: `Celular ${id}`, hash: "1".repeat(64), createdAt: new Date().toISOString(), lastSeen: new Date().toISOString(), agent: "" });
+// Seen at the same moment: the list is newest first, and a tick between two
+// of them swapped their order.
+const SEEN = new Date().toISOString();
+const PHONE = (id, role) => ({ id: id.repeat(16), role, name: `Celular ${id}`, hash: "1".repeat(64), createdAt: SEEN, lastSeen: SEEN, agent: "" });
 const OPEN = () => ({ secret: "s", enabled: true, remote: { enabled: true, code: "111111", secret: "r" }, team: { enabled: true, code: "222222", secret: "t" }, devices: [PHONE("a", "control"), PHONE("b", "pulpit"), PHONE("c", "team")] });
 
 test("Desconectar todos, a new code or a door off, with a disk that refuses it: every phone leaves at the first press, then the error (EXT-003)", async () => {
