@@ -6,6 +6,20 @@
 import { filesOfMedia } from "./mediaTakes.js";
 import { setlistFiles, blockWord, goneItems } from "./cultoFiles.js";
 import { outputHealth } from "./outputs.js";
+import { gerarPage } from "./gerarView.js";
+
+// The GERAR on this computer, from its status (useGerar). Only a refused
+// connection is something to fix: with no internet the church has nothing to do
+// here, and Receber off is a choice. Never connected, or not known yet: no row.
+function gerarRow(st) {
+    const row = (more) => ({ id: "gerar", title: "GERAR", ...more });
+    const page = gerarPage(st);
+    if (page === "needs") return row({ ok: false, text: "O GERAR desconectou este computador", action: { kind: "settings", id: "conexoes", label: "Conexões" } });
+    if (page !== "on" && !(page === "offline" && st.error)) return null;
+    if (st.receive === false) return row({ note: true, text: "Este computador não recebe os pedidos" });
+    if (page === "offline") return row({ note: true, text: "Sem contato com o GERAR · o KERYX tenta de novo sozinho" });
+    return row({ ok: true, text: "Os pedidos e o chat chegam neste computador" });
+}
 
 // `outputs` the local outputs (useOutputs: { key, label, open, removed,
 // placement, failure }),
@@ -13,8 +27,10 @@ import { outputHealth } from "./outputs.js";
 // is the shared Setlist, `items` its ServiceItems, `media` the Mídia's rows
 // (decorated: `missing`, `syncing`), `songs`, `pieces` (the avisos) and
 // `materials` the lists its items name, `read` which of them were read, `looks` what else the culto puts on the
-// screens, judged (cultoLooks.js), `bibles` the editions installed here.
-export function readiness({ outputs = [], service = null, shared = false, items = [], media = [], songs = [], pieces = [], materials = [], read = {}, looks = [], bibles = [] } = {}) {
+// screens, judged (cultoLooks.js), `bibles` the editions installed here, `gerar` the
+// GERAR's status on this computer (none = no row).
+// A row is `ok`, a pendência, or a `note`: said, and never counted.
+export function readiness({ outputs = [], service = null, shared = false, items = [], media = [], songs = [], pieces = [], materials = [], read = {}, looks = [], bibles = [], gerar = null } = {}) {
     const rows = [];
     // The state the top bar and Saídas say (outputHealth): a window waiting for
     // its monitor, or one that stopped responding, is open and shows nothing.
@@ -67,7 +83,10 @@ export function readiness({ outputs = [], service = null, shared = false, items 
         ? { id: "biblia", ok: true, title: "Bíblia", text: `${bibles.slice(0, 3).join(", ")}${bibles.length > 3 ? ` e mais ${bibles.length - 3}` : ""} ${bibles.length === 1 ? "instalada" : "instaladas"}` }
         : { id: "biblia", ok: false, title: "Bíblia", text: "Nenhuma instalada neste computador", action: { kind: "bibles", label: "Escolher as Bíblias…" } });
 
-    return { rows, problems: rows.filter((r) => !r.ok).length };
+    const desk = gerarRow(gerar);
+    if (desk) rows.push(desk);
+
+    return { rows, problems: rows.filter((r) => !r.ok && !r.note).length };
 }
 
 // Whether the list opens by itself: from 30 min before the culto's time to

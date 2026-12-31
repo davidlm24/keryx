@@ -81,10 +81,15 @@ function createRemoteRelay({ live, send, log = () => {}, now = Date.now }) {
 
     const command = (action, args, meta = {}) => new Promise((resolve) => {
         const role = relayRole(meta.role);
+        // Nobody's command: neither the console nor the exception sees it.
+        if (!role) {
+            log(`[keryx-remote] ${action} recusado: papel desconhecido`);
+            return resolve({ ok: false, message: M.forbidden, status: PROTOCOL.codes.forbidden, code: "forbidden" });
+        }
         const down = !listening || hung;
         const id = ++seq;
         // Reads (state every few seconds, the library) are not logged.
-        if (!remoteReads(action)) log(`[keryx-remote] ${action} de ${String(meta.ip || "").replace(/^::ffff:/, "")}${role === "team" ? " (equipe)" : role === "pulpit" ? " (púlpito)" : ""}${down ? " (sem o console)" : ""}`);
+        if (!remoteReads(action)) log(`[keryx-remote] ${action} de ${String(meta.ip || "").replace(/^::ffff:/, "")}${role === "pulpit" ? " (púlpito)" : ""}${down ? " (sem o console)" : ""}`);
         if (down) {
             const reply = direct(action, args, role);
             return resolve(reply || busy(M.restarting));

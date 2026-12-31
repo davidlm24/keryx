@@ -97,8 +97,8 @@ export function buildMenus(ctx) {
         // the operator is, on that tab (the balloon's pane, owner 2026-12-26), a gold
         // dot while something came that was not seen there.
         sep,
-        { label: "Pedidos da equipe", icon: "user", dot: unread.pedidos ? "pedidos novos" : undefined, title: "Os pedidos de louvor que a equipe manda pelo celular", onSelect: call("teamTab", "pedidos") },
-        { label: "Chat da equipe", icon: "chat", dot: unread.chat ? "mensagens novas" : undefined, title: "A conversa com a equipe pelo celular", onSelect: call("teamTab", "chat") },
+        { label: "Pedidos da equipe", icon: "user", dot: unread.pedidos ? "pedidos novos" : undefined, title: "Os pedidos que a equipe faz no GERAR", onSelect: call("teamTab", "pedidos") },
+        { label: "Chat da equipe", icon: "chat", dot: unread.chat ? "mensagens novas" : undefined, title: "A conversa com a equipe no GERAR", onSelect: call("teamTab", "chat") },
     ];
 
     // Letra automática (owner 2026-11-10: the items said neither what they
@@ -172,7 +172,7 @@ export function buildMenus(ctx) {
         sep,
         head("Conexões"),
         ...[gerarItem(ctx.gerar, call)].filter(Boolean),
-        { label: "KERYX no celular", icon: "tablet", title: "O Controle e a Equipe pelo celular: conectar um aparelho, os códigos · Configurações › Conexões", onSelect: call("settings", "conexoes") },
+        { label: "KERYX no celular", icon: "tablet", title: "O Controle e o Púlpito pelo celular: conectar um aparelho, o código · Configurações › Conexões", onSelect: call("settings", "conexoes") },
         syncItem(ctx.sync, call),
         { label: "Sincronização", icon: "cloud", title: "Configurações › Sincronização", onSelect: call("settings", "sincronizacao") },
     ];

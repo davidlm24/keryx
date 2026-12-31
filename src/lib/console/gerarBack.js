@@ -22,6 +22,19 @@ export function removeBack(r) {
     return { type: "status", requestId: String(r.external_id), status: "cancelled", note: REMOVED_NOTE };
 }
 
+// What Excluir… asks. `gerar`: the GERAR's status here (useGerar). A computer
+// with no device of its own there (it got the pedido by the sync) queues
+// nothing (gerarOutbox.cjs add), so it never says the GERAR cancels it;
+// "precisa de você" keeps the device, and the queue until a new code.
+export function removeQuestion(r, gerar) {
+    const pedido = r?.kind === "pedido";
+    const whose = r?.side === "operator"
+        ? (pedido ? "O pedido que você anotou" : "A sua mensagem")
+        : `${pedido ? "O pedido" : "A mensagem"} de ${r?.sender || "alguém da equipe"}`;
+    const there = Boolean(removeBack(r) && gerar?.device);
+    return { title: `Excluir ${pedido ? "o pedido" : "a mensagem"}?`, text: `${whose} sai desta lista${there ? " e é cancelado no GERAR" : ""}.` };
+}
+
 // The reply's entry in the queue: idempotent by its client id (the GERAR's
 // send_event_live_message keeps the first one).
 export function replyBack(row, target, clientMessageId) {

@@ -5,14 +5,14 @@
 // process's native question (electron/system.cjs), which also says when
 // something is on air. Pure, tested.
 
-export const codeQuestion = (door) => ({
-    title: `Trocar o código ${door === "team" ? "da Equipe" : "do Controle"}?`,
+export const codeQuestion = () => ({
+    title: "Trocar o código do Controle?",
     text: "Os celulares que digitaram este código saem agora e vão pedir o novo. Os conectados por QR continuam.",
     ok: "Trocar o código", danger: true,
 });
 
-export const dropQuestion = (door) => ({
-    title: `Desconectar todos os aparelhos ${door === "team" ? "da Equipe" : "do Controle"}?`,
+export const dropQuestion = () => ({
+    title: "Desconectar todos os aparelhos do Controle?",
     text: "Os conectados por QR também saem. Para voltar, cada um escaneia um QR novo ou digita o código.",
     ok: "Desconectar todos", danger: true,
 });

@@ -17,14 +17,14 @@ import { countdown, inviteText, whatsappUrl } from "@/lib/console/phoneDevices";
 // the preacher's phone, no code of its own — it sees the slide on air and the
 // next and passes the slides of that item, nothing else (lan.cjs, the
 // contract's pulpit: true). Picking it makes a new QR for that role.
-const DOOR_NAME = { control: "Controle", team: "Equipe", pulpit: "Púlpito" };
+const DOOR_NAME = { control: "Controle", pulpit: "Púlpito" };
 const KIND_WORDS = {
     control: "Muda o que está no ar: slides, Tela preta, Logo e a setlist.",
     pulpit: "Para quem prega: vê o slide no ar e o próximo, e passa os slides. Não envia nada.",
 };
 
-export default function PairDialog({ role: door, url, network, onClose, onPaired, say }) {
-    const [role, setRole] = useState(door);
+export default function PairDialog({ url, network, onClose, onPaired, say }) {
+    const [role, setRole] = useState("control");
     const [ticket, setTicket] = useState(null); // { ticket, path, expires }
     const [status, setStatus] = useState({ state: "starting" });
     const [now, setNow] = useState(Date.now());
@@ -93,7 +93,7 @@ export default function PairDialog({ role: door, url, network, onClose, onPaired
     }, [close]);
     useEffect(() => { setTimeout(() => boxRef.current?.querySelector(".pair-acts .kx-btn")?.focus(), 0); }, [status.state]);
 
-    const name = DOOR_NAME[role] || "Controle";
+    const name = DOOR_NAME[role];
     const link = ticket && url ? `${url}${ticket.path}` : "";
     // A new invite for each click (one per person): its message to WhatsApp
     // (the system's browser) or to the clipboard. Main keeps only its hash.
@@ -122,7 +122,7 @@ export default function PairDialog({ role: door, url, network, onClose, onPaired
             <div className="scrim is-dim confirm-scrim" onClick={close} />
             <div ref={boxRef} className="dialog confirm-dialog pair-dialog" role="dialog" aria-modal="true" aria-label={`Conectar um aparelho · ${name}`}>
                 <div className="rp-head"><Icon name="qr" /><span>Conectar um aparelho · {name}</span></div>
-                {door === "control" && !done && (
+                {!done && (
                     <div className="pair-kind">
                         <Seg value={role} label="Este aparelho é" onChange={pick} options={[["control", "Controle"], ["pulpit", "Púlpito"]]} />
                         <span className="kx-meta">{KIND_WORDS[role]}</span>

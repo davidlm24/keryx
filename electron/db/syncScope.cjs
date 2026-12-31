@@ -18,7 +18,7 @@ const SYNC_ENTITIES = new Set([
     "ProjectionTheme",
     "Service",
     "ServiceItem",
-    // The Equipe's messages and song requests to the operator (Rodada Q):
+    // The team's messages and song requests to the operator (Rodada Q):
     // whichever computer runs the console shows them.
     "ServiceMessage",
     "ServiceTemplate",
@@ -102,7 +102,17 @@ const OWN_DATE_FIELDS = {
     // the ones moved when two shared Setlists are joined (serviceId, the
     // messages' too: joinSetlists.js, the only write of it to a row that exists).
     ServiceItem: ["order", "serviceId"],
+    // What the GERAR says of a culto, kept in step by KERYX (gerar = the event's
+    // facts, gerar_change = what moved): the new hour must not undo a note
+    // written on another computer. ONLY of a culto of the GERAR (ownDates): one
+    // made by hand is renamed and moved by a person, and that is an edit of it.
+    Service: ["title", "date", "startTime", "location", "gerar", "gerar_change"],
 };
+// The id of a culto of the GERAR: this and the event's (shared/cultoTime.mjs).
+const GERAR_CULTO = "gerar-";
+const isGerarCulto = (id, row) => String(id ?? "").startsWith(GERAR_CULTO) || Boolean(row?.gerar?.id);
+// The columns of this row that have a date of their own.
+const ownDates = (entity, id, row) => (entity === "Service" && !isGerarCulto(id, row) ? [] : OWN_DATE_FIELDS[entity] || []);
 // The column of the file those were read from: another file, another still.
 const READ_FROM = { Media: "file_url" };
 
@@ -119,4 +129,4 @@ function syncRow(entity, row) {
     return out;
 }
 
-module.exports = { SYNC_ENTITIES, LOCAL_ENTITIES, ON_EACH_COMPUTER, LOCAL_USER_FIELDS, OWN_DATE_FIELDS, READ_FROM, isSynced, syncRow };
+module.exports = { SYNC_ENTITIES, LOCAL_ENTITIES, ON_EACH_COMPUTER, LOCAL_USER_FIELDS, OWN_DATE_FIELDS, READ_FROM, GERAR_CULTO, isGerarCulto, ownDates, isSynced, syncRow };

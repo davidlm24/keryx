@@ -13,7 +13,8 @@
 //   keryx:network       invoke  { op, args } screens on the church network
 //   keryx:sync          invoke  { op, args } sync between the church's computers (syncControl.cjs)
 //   keryx:gerar         invoke  { op, args } the GERAR on this computer (gerarLink.cjs: status, link, forget,
-//                               setReceive, check); its status comes to every window as the event keryx:gerar
+//                               setReceive, check); its status comes to every window as the event keryx:gerar.
+//                               agenda = its cultos to choose from (gerarAgenda.cjs; event keryx:gerar:agenda)
 //   keryx:lyrics        invoke  { op: search | get | recordings, args } lyrics from the web
 //   keryx:youtube       invoke  { op: check | status | update | download | cancel | list, args } YouTube links:
 //                               may it play here, Baixar para a Mídia (youtube.cjs); each job's

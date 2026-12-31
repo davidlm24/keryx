@@ -5,8 +5,6 @@ import { songBase, lineMarksOf, secondsOf, syncInputFor, marksPatch } from "./so
 import { songToEdit } from "./songDraft.js";
 import { slideToEdit, editSlide } from "./slideEdit.js";
 import { songContent } from "./content.js";
-import { songTextOf } from "./remote.js";
-import { lyricParts } from "../network/remoteView.js";
 import { playbackSummary } from "./videoSound.js";
 
 // DEZ-312 (owner 2026-12-22, mark 23 = A): "//Santo é o Senhor//" is sung.
@@ -27,9 +25,8 @@ test("a song saved while those rows were notes is sung whole, every time on its 
     assert.deepEqual(texts(air.slides), TEXTS);
     assert.deepEqual([air.slides[0].start, air.slides[2].start], [4, 30]);
     assert.ok(air.slides[1].start > 4 && air.slides[1].start < 30);
-    // The Palco and the phone: the words, and how many times as the note.
+    // The Palco: the words, and how many times as the note.
     assert.deepEqual(air.stage.chordedSlides, ["Santo, santo\nSanto é o Senhor\nCantarei // forte", "Aleluia\nAmém // 2x", TEXTS[2]]);
-    assert.deepEqual(lyricParts(songTextOf(lost()))[0].lines.map((l) => [l.text, l.note]), [["Santo, santo", ""], ["Santo é o Senhor", ""], ["Cantarei", "forte"], ["Aleluia", ""], ["Amém", "2x"]]);
 });
 
 test("the editor, Marcar os tempos and Editar este slide open the same slides", () => {

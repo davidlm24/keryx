@@ -16,7 +16,7 @@ export const PANEL_TABS = {
         // was "aviso", the Aviso rápido alone: RENAMED carries old saves.
         { id: "avisos", name: "Avisos", on: true },
         { id: "timers", name: "Timers", on: true },
-        // The Equipe's song requests and the chat with it (PedidosTab.jsx,
+        // The team's song requests and the chat with it (PedidosTab.jsx,
         // ChatTab.jsx). Off since 2026-12-26: their door is the balloon of the
         // top bar, under the Setlist (TeamPane.jsx); here for who wants them in
         // Ferramentas too, its own window above all.

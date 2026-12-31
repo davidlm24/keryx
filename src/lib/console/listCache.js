@@ -43,6 +43,25 @@ export function applyChanges(rows, changes, sort = "") {
     return next;
 }
 
+// Which cultos have an item (usePlannedCultos). `asked`: its query's key now, the
+// cultos last. Read again once per burst, and only when the answer may be another:
+// in a culto that has items, one more, a new order or a note says nothing.
+export function followSetlists(client, asked, subscribe) {
+    const reading = () => client.getQueryState(asked())?.fetchStatus === "fetching";
+    let timer = null;
+    const ask = () => {
+        // Being read now: after it, as in followList below.
+        timer = reading() ? setTimeout(ask, COALESCE_MS) : null;
+        if (!timer) client.invalidateQueries({ queryKey: asked() });
+    };
+    const off = subscribe(({ type, data }) => {
+        if (!asked().at(-1).includes(data?.serviceId)) return;
+        if (type !== "delete" && !reading() && client.getQueryData(asked())?.includes(data.serviceId)) return;
+        timer ??= setTimeout(ask, COALESCE_MS);
+    });
+    return () => { clearTimeout(timer); off(); };
+}
+
 // One subscription per list in a window, however many components read it (the
 // console and the player both call useLibrary: two invalidations were two
 // reads of every table). -> the way out, for the effect's cleanup.

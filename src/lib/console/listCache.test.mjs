@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
-import { applyChanges, followList, COALESCE_MS, MAX_EVENTS } from "./listCache.js";
+import { applyChanges, followList, followSetlists, COALESCE_MS, MAX_EVENTS } from "./listCache.js";
 
 const rows = (...titles) => titles.map((title) => ({ id: title, title }));
 const names = (list) => list && list.map((r) => r.title);
@@ -101,4 +101,68 @@ test("a change while the list is being read is not lost", async () => {
     off();
     watch();
     t.client.clear();
+});
+
+// Which cultos have an item, as usePlannedCultos asks it, over a setlist table.
+function setlists(ids, items, gate = null) {
+    const client = new QueryClient();
+    const heard = new Set();
+    const key = ["console", "plannedCultos", ids];
+    const s = { reads: 0, gate, listeners: () => heard.size, held: () => client.getQueryData(key) };
+    s.say = (type, row) => {
+        items = [...items.filter((it) => it.id !== row.id), ...(type === "delete" ? [] : [row])];
+        heard.forEach((fn) => fn({ type, id: row.id, data: row }));
+    };
+    const off = followSetlists(client, () => key, (fn) => { heard.add(fn); return () => heard.delete(fn); });
+    const watch = new QueryObserver(client, { queryKey: key, queryFn: async () => {
+        s.reads += 1;
+        const now = [...new Set(items.map((it) => it.serviceId))].filter((id) => ids.includes(id));
+        await s.gate;
+        return now;
+    } }).subscribe(() => {});
+    s.stop = () => { off(); watch(); client.clear(); };
+    return s;
+}
+
+test("the setlists are read again only when a culto may have got its first item or lost its last", async () => {
+    const s = setlists(["natal", "vazio"], Array.from({ length: 20 }, (_, i) => ({ id: `n${i}`, serviceId: "natal", order: i })));
+    await wait(20);
+    assert.deepEqual([s.reads, s.held()], [1, ["natal"]]);
+    for (let i = 0; i < 20; i += 1) s.say("update", { id: `n${i}`, serviceId: "natal", order: 20 - i });
+    s.say("create", { id: "n20", serviceId: "natal" });
+    for (let i = 0; i < 6; i += 1) s.say("create", { id: `h${i}`, serviceId: "feito-aqui" });
+    await wait(COALESCE_MS + 30);
+    assert.equal(s.reads, 1, "a new order, one more item, a culto nobody asked about");
+
+    for (let i = 0; i < 6; i += 1) s.say("create", { id: `v${i}`, serviceId: "vazio" });
+    await wait(COALESCE_MS + 30);
+    assert.deepEqual([s.reads, s.held().toSorted()], [2, ["natal", "vazio"]], "once for the six");
+
+    for (let i = 0; i < 6; i += 1) s.say("delete", { id: `v${i}`, serviceId: "vazio" });
+    await wait(COALESCE_MS + 30);
+    assert.deepEqual([s.reads, s.held()], [3, ["natal"]]);
+    s.stop();
+    assert.equal(s.listeners(), 0);
+});
+
+test("an item that comes while the setlists are being read is not lost", async () => {
+    let release;
+    const hold = () => new Promise((done) => { release = done; });
+    const s = setlists(["vazio"], [], hold());
+    const settle = async () => {
+        await wait(COALESCE_MS + 30);
+        s.gate = null;
+        release();
+        await wait(COALESCE_MS + 30);
+        assert.deepEqual(s.held(), ["vazio"]);
+    };
+    s.say("create", { id: "v", serviceId: "vazio" });
+    await settle();
+    // Read again for its last item gone, and another comes before the answer.
+    s.gate = hold();
+    s.say("delete", { id: "v", serviceId: "vazio" });
+    await wait(COALESCE_MS + 30);
+    s.say("create", { id: "w", serviceId: "vazio" });
+    await settle();
+    s.stop();
 });

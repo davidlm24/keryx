@@ -1572,6 +1572,19 @@ syncs whenever Drive does. Conflict rule: last edit wins per row
          sings it.
          So is the list it is in (`serviceId`, a message's too): only the join
          of two shared Setlists writes it to a row that exists.
+         A culto that comes from the GERAR has the GERAR's columns that way too
+         (title, date, startTime, location, `gerar`, `gerar_change`), and no other
+         culto does (`ownDates`). It is one row per event, `gerar-<event id>`,
+         made by its first use (`fromGerar`) at the event's own date, with those
+         columns at the reading's and the empty ones at nobody's (`[at, ""]`):
+         each apart from the row's, so an edit of another column leaves it there.
+         Deleted (a 0.2.40), it keeps all its columns in `_read`: whole again in
+         the same `applyRemote` while it is active or has a setlist here, else
+         on its next use: the row just after the delete, the empty columns still
+         at the event's date, so a plan not heard of yet wins over them.
+         A computer linked to the GERAR writes those six columns, and only them,
+         when the GERAR says otherwise than the row (gerarAgenda.cjs: every 15
+         minutes, a near culto every 5); the others get it by the sync.
       2. **What the sender does not mention** (an older KERYX): the row moves
          on, that column stays at the version it had, and an earlier change
          that arrives later still fills it. What this version does not know is

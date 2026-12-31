@@ -30,7 +30,7 @@ function each(...steps) {
 // The same for a press that opens: `then` waits for the next press when the
 // settings file was read only inside the first step (503, settings.cjs). Its
 // own values are in force, and none of the rest of a refused press may open a
-// door over them (Celulares off keeps each door's own switch on).
+// door over them (Celulares off keeps the Controle's own switch on).
 function opening(first, then) {
     let late = false;
     each(() => { try { first(); } catch (err) { late = err.status === 503; throw err; } }, () => { if (!late) then(); });
@@ -43,7 +43,7 @@ function builtAt() {
 
 // The bell's note when wrong codes closed a sign-in (lan.cjs, SEC-006).
 const WRONG_CODES = {
-    phones: { title: "Muitos códigos errados no KERYX no celular", body: "Por 10 minutos ninguém entra digitando o código; quem já entrou continua. Se não foi alguém da equipe, troque o código em Configurações › Conexões.", action: "settings:conexoes" },
+    phones: { title: "Muitos códigos errados no KERYX no celular", body: "Por 10 minutos ninguém entra digitando o código; quem já entrou continua. Se não foi alguém da igreja, troque o código em Configurações › Conexões.", action: "settings:conexoes" },
     pin: { title: "Muitos PINs errados nas telas na rede", body: "Por 10 minutos nenhuma tela entra digitando o PIN; as conectadas continuam. Se não foi alguém da igreja, gere um PIN novo em Configurações › Telas na rede.", action: "settings:rede" },
 };
 
@@ -87,20 +87,16 @@ function createNetwork({ store, live, settings, distDir, mediaDir, bundledDir, l
     // the key that signs the phones' cookie.
     const remote = () => config().remote || {};
     const saveRemote = (patch) => save({ remote: { ...remote(), ...patch } });
-    // The Equipe's ("network".team, Rodada Q): the same shape, its own code
-    // and key. The two codes are never the same (the code decides the role).
-    const team = () => config().team || {};
-    const saveTeam = (patch) => save({ team: { ...team(), ...patch } });
-    const codeOtherThan = (other) => { let code; do code = newRemoteCode(); while (code === other); return code; };
-    const openRemote = () => saveRemote({ enabled: true, code: remote().code || codeOtherThan(team().code), secret: remote().secret || newRemoteSecret() });
-    const openTeam = () => saveTeam({ enabled: true, code: team().code || codeOtherThan(remote().code), secret: team().secret || newRemoteSecret() });
+    const openRemote = () => saveRemote({ enabled: true, code: remote().code || newRemoteCode(), secret: remote().secret || newRemoteSecret() });
     // "KERYX no celular" (owner 2026-10-27): one main switch ("network".phones)
-    // over the two doors, each keeping its own. Never set = on, so a church
-    // from before keeps its doors; shown on only while a door is open.
-    const phonesOn = () => config().phones?.enabled !== false && Boolean(remote().enabled || team().enabled);
+    // over the Controle's door, which keeps its own. Never set = on, so a
+    // church from before keeps its door; shown on only while it is open.
+    // The Equipe's ("network".team, until 2026-12-30) stays in the file and
+    // nobody reads it: the Controle never opens in its place.
+    const phonesOn = () => config().phones?.enabled !== false && Boolean(remote().enabled);
     const savePhones = (enabled) => save({ phones: { enabled } });
-    const openWhenNone = () => { if (!remote().enabled && !team().enabled) opening(openRemote, openTeam); };
-    // The steps that close these doors' open connections (each).
+    const openWhenNone = () => { if (!remote().enabled) openRemote(); };
+    // The steps that close these roles' open connections (each).
     const shut = (...roles) => roles.map((role) => () => lan.dropRemotes(role));
     let lastError = "";
 
@@ -129,7 +125,6 @@ function createNetwork({ store, live, settings, distDir, mediaDir, bundledDir, l
             phones: { enabled: phonesOn() },
             // Never the code itself (revealRemoteCode, on demand).
             remote: { enabled: Boolean(remote().enabled), hasCode: Boolean(remote().code) },
-            team: { enabled: Boolean(team().enabled), hasCode: Boolean(team().code) },
             error: lastError,
             urls: running ? lanAddresses().map((a) => ({ name: a.name, url: `http://${a.address}:${boundPort}` })) : [],
             clients: lan.clients(),
@@ -163,11 +158,11 @@ function createNetwork({ store, live, settings, distDir, mediaDir, bundledDir, l
                 }
                 return info();
             },
-            // The main switch: off signs every phone out and keeps each door's
-            // choice and code; on opens both doors when neither was open.
+            // The main switch: off signs every phone out and keeps the Controle's
+            // choice and code; on opens the Controle when it was closed.
             setPhones: async (_event, enabled) => {
                 if (enabled) opening(() => savePhones(true), openWhenNone);
-                else each(() => savePhones(false), ...shut("control", "pulpit", "team"));
+                else each(() => savePhones(false), ...shut("control", "pulpit"));
                 logger.info(`[keryx-lan] KERYX no celular ${enabled ? "ligado" : "desligado"}`);
                 return info();
             },
@@ -182,31 +177,18 @@ function createNetwork({ store, live, settings, distDir, mediaDir, bundledDir, l
             },
             // A new code signs out the phones that typed the old one; the
             // phones paired by QR stay (M1 = A: the code is for newcomers).
-            newRemoteCode: async () => { each(() => saveRemote({ code: codeOtherThan(team().code), secret: newRemoteSecret() }), ...shut("control")); return info(); },
+            newRemoteCode: async () => { each(() => saveRemote({ code: newRemoteCode(), secret: newRemoteSecret() }), ...shut("control")); return info(); },
             // Desconectar todos: the paired phones go too (the panic button).
             // The Púlpitos are the Controle's card's too: they go with it.
             disconnectRemotes: async () => { each(() => saveRemote({ secret: newRemoteSecret() }), () => devices.removeRole("control"), () => devices.removeRole("pulpit"), ...shut("control", "pulpit")); return info(); },
             revealRemoteCode: async () => ({ code: remote().code || "" }),
-            // The Equipe (Rodada Q): the same four, on its own code and key;
-            // changing one never signs the other's phones out.
-            setTeam: async (_event, enabled) => {
-                if (enabled) opening(openTeam, () => savePhones(true));
-                else each(() => saveTeam({ enabled: false }), ...shut("team"));
-                logger.info(`[keryx-lan] equipe ${enabled ? "ligada" : "desligada"}`);
-                return info();
-            },
-            newTeamCode: async () => { each(() => saveTeam({ code: codeOtherThan(remote().code), secret: newRemoteSecret() }), ...shut("team")); return info(); },
-            disconnectTeam: async () => { each(() => saveTeam({ secret: newRemoteSecret() }), () => devices.removeRole("team"), ...shut("team")); return info(); },
-            // Conectar um aparelho… (owner 2026-11-08): a ticket for one door,
+            // Conectar um aparelho… (owner 2026-11-08): a ticket for one role,
             // its link for the QR (the console puts the address in front),
             // what became of it, and the paired phones' Renomear/Desconectar.
             pairStart: async (_event, { role, invite = false } = {}) => {
                 // The Púlpito pairs from the Controle's card (no code of its own).
-                const door = role === "team" ? "team" : role === "control" || role === "pulpit" ? "remote" : "";
-                if (!door) throw Object.assign(new Error("Porta desconhecida."), { status: 400 });
-                if (!(config().phones?.enabled !== false && (door === "team" ? team() : remote()).enabled)) {
-                    throw Object.assign(new Error(door === "team" ? "Ligue a Equipe primeiro." : "Ligue o Controle primeiro."), { status: 409 });
-                }
+                if (role !== "control" && role !== "pulpit") throw Object.assign(new Error("Porta desconhecida."), { status: 400 });
+                if (!phonesOn()) throw Object.assign(new Error("Ligue o Controle primeiro."), { status: 409 });
                 const t = devices.ticket(role, { invite: Boolean(invite) });
                 return { ticket: t.ticket, role: t.role, expires: t.expires, invite: Boolean(t.invite), path: `/lan/pair?t=${t.ticket}` };
             },
@@ -231,7 +213,6 @@ function createNetwork({ store, live, settings, distDir, mediaDir, bundledDir, l
                 if (d) logger.info(`[keryx-lan] aparelho desconectado: ${d.name}`);
                 return info();
             },
-            revealTeamCode: async () => ({ code: team().code || "" }),
             // KERYX no celular's firewall line (owner 2026-10-30, F = A):
             // read when the section opens; the rule is added only from the
             // operator's click, elevated (Windows asks).

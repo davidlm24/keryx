@@ -59,7 +59,7 @@ test("Juntar em uma: the newest stays; setlists, templates and history point at 
     assert.deepEqual(plan.items, [{ id: "i1", patch: { contentId: "new" } }]);
     assert.deepEqual(plan.templates, [{ id: "t1", patch: { items: [{ type: "SONG", contentId: "new", title: "Hino" }, { type: "TEXT", title: "Avisos" }] } }]);
     assert.deepEqual(plan.history, [{ id: "h1", patch: { song_id: "new" } }]);
-    assert.deepEqual(plan.messages, [{ id: "m1", patch: { songId: "new" } }], "a pedido of the Equipe too");
+    assert.deepEqual(plan.messages, [{ id: "m1", patch: { songId: "new" } }], "a pedido too");
     assert.equal(plan.patch, null, "nothing the other had that this one lacks");
     assert.deepEqual(plan.lost, []);
     assert.equal(mergeText(plan, "01/10"), "Fica a mais recente (01/10). As setlists e os modelos de culto passam a usar ela, e a outra cópia é excluída.");

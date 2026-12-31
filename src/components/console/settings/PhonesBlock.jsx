@@ -14,37 +14,22 @@ import PairDialog from "./PairDialog";
 // How long Mostrar código keeps the code on screen.
 const SHOW_MS = 30000;
 
-// The two doors a phone enters by (electron/network.cjs, lan.cjs): the same
-// address, the phone picks Controle or Equipe and types that side's code,
-// and the server checks it against that side alone. Each has its own switch,
-// code and key: changing one signs out only the phones that used it.
-const DOORS = {
-    // Controle: a phone on the church Wi-Fi that conducts the service —
-    // slides, Tela preta, Logo, the Setlist, a Bíblia reference, Encerrar
-    // (held down). The console runs what it asks as its own keys would
-    // (useRemote.js).
-    control: {
-        key: "remote", k: "Controle", icon: "monitor",
-        ops: { set: "setRemote", reveal: "revealRemoteCode", code: "newRemoteCode", drop: "disconnectRemotes" },
-        switchLabel: "Ligar o Controle",
-        on: "Controle ligado: no celular, escolha Controle e digite o código.", off: "Controle desligado.",
-        none: "Desligado · nenhum celular pode mexer nas telas",
-        what: "Muda o que está no ar: slides, Tela preta, Logo, a setlist, versículos e Encerrar (segurando o botão). Com as telas travadas, nada novo vai ao ar. O que o celular põe no ar aparece aqui no console.",
-    },
-    // The Equipe: the worship team's phones (TEAM_TABS): the chat with the
-    // song requests, the library and the Setlist to read. Never the air nor
-    // the setlist (lan.cjs refuses it, not only the phone).
-    team: {
-        key: "team", k: "Equipe", icon: "user",
-        ops: { set: "setTeam", reveal: "revealTeamCode", code: "newTeamCode", drop: "disconnectTeam" },
-        switchLabel: "Ligar a Equipe",
-        on: "Equipe ligada: no celular, escolha Equipe e digite o código da equipe.", off: "Equipe desligada.",
-        none: "Desligada · nenhum celular da equipe entra",
-        what: "Para a equipe de louvor: o chat com os pedidos, a biblioteca (letras, vídeos e áudios) e a setlist. Só lê: nunca mexe no ar.",
-    },
+// The Controle, the one door a phone enters by (electron/network.cjs,
+// lan.cjs): a phone on the church Wi-Fi that conducts the service — slides,
+// Tela preta, Logo, the Setlist, a Bíblia reference, Encerrar (held down).
+// The console runs what it asks as its own keys would (useRemote.js). Its own
+// switch, code and key: a new code signs out only the phones that typed it.
+// The Púlpito's phones live in this card, paired by QR.
+const DOOR = {
+    k: "Controle", icon: "monitor",
+    ops: { set: "setRemote", reveal: "revealRemoteCode", code: "newRemoteCode", drop: "disconnectRemotes" },
+    switchLabel: "Ligar o Controle",
+    on: "Controle ligado: digite o código no celular.", off: "Controle desligado.",
+    none: "Desligado · nenhum celular pode mexer nas telas",
+    what: "Muda o que está no ar: slides, Tela preta, Logo, a setlist, versículos e Encerrar (segurando o botão). Com as telas travadas, nada novo vai ao ar. O que o celular põe no ar aparece aqui no console.",
 };
 
-const phonesOf = (info, role) => (info.clients || []).filter((cl) => cl.screen === "/Remote" && (!role || (cl.role || "control") === role));
+const phonesOf = (info) => (info.clients || []).filter((cl) => cl.screen === "/Remote");
 
 // One network call: the toast says the outcome, the info that comes back
 // redraws the section.
@@ -101,8 +86,6 @@ function FirewallLine({ c, network }) {
     );
 }
 
-// One door's card: its switch, its code (shown on demand, renewed) and the
-// phones that entered by it.
 // One phone paired by QR (owner 2026-11-08, mockup board 1): its dot (green
 // while connected now), its name and when it was seen; ⋯ or a right click
 // opens Renomear… and Desconectar….
@@ -120,9 +103,10 @@ function DeviceRow({ device, onMenu }) {
     );
 }
 
-function Door({ c, network, info, setInfo, role, url, askText }) {
-    const d = DOORS[role];
-    const state = info[d.key] || { enabled: false, hasCode: false };
+// The Controle's card: its switch, its code (shown on demand, renewed) and
+// the phones that entered by it.
+function Door({ c, network, info, setInfo, url, askText }) {
+    const state = info.remote || { enabled: false, hasCode: false };
     const [run, busy] = useRun(c, network, setInfo);
     const [code, setCode] = useState("");
     useEffect(() => {
@@ -132,21 +116,21 @@ function Door({ c, network, info, setInfo, role, url, askText }) {
     }, [code]);
     const reveal = async () => {
         if (code) { setCode(""); return; }
-        const data = await run(d.ops.reveal);
+        const data = await run(DOOR.ops.reveal);
         if (data?.code) setCode(data.code);
     };
-    const phones = phonesOf(info, role);
-    const paired = devicesOf(info, role);
-    const byCode = codePhonesOf(info, role);
+    const phones = phonesOf(info);
+    const paired = devicesOf(info);
+    const byCode = codePhonesOf(info);
     const [pairing, setPairing] = useState(false);
     const confirmAsk = useConfirm();
     const newCode = async () => {
-        if (!(await confirmAsk(codeQuestion(role)))) return;
-        await run(d.ops.code, undefined, "Código novo. Esses celulares precisam digitá-lo de novo.");
+        if (!(await confirmAsk(codeQuestion()))) return;
+        await run(DOOR.ops.code, undefined, "Código novo. Esses celulares precisam digitá-lo de novo.");
         setCode("");
     };
     const dropAll = async () => {
-        if (await confirmAsk(dropQuestion(role))) await run(d.ops.drop, undefined, "Aparelhos desconectados. Para voltar, cada um escaneia um QR novo ou digita o código.");
+        if (await confirmAsk(dropQuestion())) await run(DOOR.ops.drop, undefined, "Aparelhos desconectados. Para voltar, cada um escaneia um QR novo ou digita o código.");
     };
     const menu = useContextMenu();
     const rename = async (dv) => {
@@ -167,16 +151,16 @@ function Door({ c, network, info, setInfo, role, url, askText }) {
     };
     const head = (
         <>
-            <Icon name={d.icon} />
-            <span className="cfg-door-t">{d.k}</span>
-            <Switch on={state.enabled} small disabled={busy} label={d.switchLabel} onChange={(on) => run(d.ops.set, on, on ? d.on : d.off)} />
+            <Icon name={DOOR.icon} />
+            <span className="cfg-door-t">{DOOR.k}</span>
+            <Switch on={state.enabled} small disabled={busy} label={DOOR.switchLabel} onChange={(on) => run(DOOR.ops.set, on, on ? DOOR.on : DOOR.off)} />
         </>
     );
     return (
-        <section className="cfg-door" aria-label={d.k}>
-            {/* Each k written out: the settings search finds them by it (settingsSearch.js). */}
-            {role === "team" ? <CfgKey k="Equipe" className="cfg-door-h">{head}</CfgKey> : <CfgKey k="Controle" className="cfg-door-h">{head}</CfgKey>}
-            <span className="kx-meta">{state.enabled ? d.what : d.none}</span>
+        <section className="cfg-door" aria-label={DOOR.k}>
+            {/* The k written out: the settings search finds it by it (settingsSearch.js). */}
+            <CfgKey k="Controle" className="cfg-door-h">{head}</CfgKey>
+            <span className="kx-meta">{state.enabled ? DOOR.what : DOOR.none}</span>
             {state.enabled && (
                 <div className="frm">
                     <FormRow k="Código">
@@ -187,25 +171,24 @@ function Door({ c, network, info, setInfo, role, url, askText }) {
                 </div>
             )}
             {state.enabled && (
-                <div className="cfg-devs" aria-label={`Aparelhos do ${d.k}`}>
+                <div className="cfg-devs" aria-label={`Aparelhos do ${DOOR.k}`}>
                     <span className="kx-meta cfg-devs-h">Aparelhos · {paired.length}</span>
                     {paired.map((dv) => <DeviceRow key={dv.id} device={dv} onMenu={deviceMenu(dv)} />)}
                     <span className="kx-meta cfg-devs-code"><Icon name="lock" />{codeLine(byCode)}</span>
-                    {/* The settings search jumps here (settingsSearch.js): the Controle's comes first. */}
+                    {/* The settings search jumps here (settingsSearch.js). */}
                     <CfgKey k="Conectar um aparelho" className="cfg-devs-acts">
                         <Btn kind="brand" disabled={busy || !url} title={url ? "" : "Primeiro ligue as telas em Configurações › Telas na rede"} onClick={() => setPairing(true)}><Icon name="qr" />Conectar um aparelho…</Btn>
                         <Btn disabled={busy || (!phones.length && !paired.length)} onClick={dropAll}>Desconectar todos…</Btn>
                     </CfgKey>
                 </div>
             )}
-            {pairing && <PairDialog role={role} url={url} network={network} say={c.say} onClose={() => setPairing(false)} onPaired={() => network.call("info").then((res) => res?.data && setInfo(res.data)).catch(() => {})} />}
+            {pairing && <PairDialog url={url} network={network} say={c.say} onClose={() => setPairing(false)} onPaired={() => network.call("info").then((res) => res?.data && setInfo(res.data)).catch(() => {})} />}
         </section>
     );
 }
 
-// KERYX no celular (owner 2026-10-27, one group for the Controle and the
-// Equipe): the main switch, the one address and its QR code, then the two
-// doors side by side, either of which can stay off.
+// KERYX no celular (owner 2026-10-27): the main switch, the one address and
+// its QR code, then the Controle's card.
 export default function PhonesBlock({ c, network, info, setInfo, url, askText = null }) {
     const [run, busy] = useRun(c, network, setInfo);
     const on = Boolean(info.phones?.enabled);
@@ -215,7 +198,7 @@ export default function PhonesBlock({ c, network, info, setInfo, url, askText = 
         <CfgGroup id="rede.celular" k="KERYX no celular" summary={phonesSummary(info, phones.length)}>
             <div className="frm">
                 <FormRow k="Celulares">
-                    <Switch on={on} disabled={busy} label="Ligar o KERYX no celular" onChange={(next) => run("setPhones", next, next ? "KERYX no celular ligado: abra o endereço no celular, escolha Controle ou Equipe e digite o código." : "KERYX no celular desligado. Os celulares conectados saíram.")} />
+                    <Switch on={on} disabled={busy} label="Ligar o KERYX no celular" onChange={(next) => run("setPhones", next, next ? "KERYX no celular ligado: abra o endereço no celular e digite o código." : "KERYX no celular desligado. Os celulares conectados saíram.")} />
                     <span className={on ? "kx-prev" : "kx-meta"}>
                         {on ? `Ligado · ${phones.length} ${phones.length === 1 ? "celular conectado" : "celulares conectados"}` : "Desligado · nenhum celular entra"}
                     </span>
@@ -227,7 +210,7 @@ export default function PhonesBlock({ c, network, info, setInfo, url, askText = 
                     <div className="cfg-qr-list">
                         <span className="kx-meta">No celular, abra:</span>
                         <div className="cfg-url"><code className="is-main">{address}</code><Icon name="tablet" /></div>
-                        <span className="kx-meta">Um endereço só: no celular a pessoa escolhe Controle ou Equipe e digita o código daquele.</span>
+                        <span className="kx-meta">No celular, a pessoa digita o código do Controle.</span>
                     </div>
                 </div>
             )}
@@ -236,10 +219,9 @@ export default function PhonesBlock({ c, network, info, setInfo, url, askText = 
             {on && (
                 <>
                     <div className="cfg-doors">
-                        <Door c={c} network={network} info={info} setInfo={setInfo} role="control" url={info.running ? url : ""} askText={askText} />
-                        <Door c={c} network={network} info={info} setInfo={setInfo} role="team" url={info.running ? url : ""} askText={askText} />
+                        <Door c={c} network={network} info={info} setInfo={setInfo} url={info.running ? url : ""} askText={askText} />
                     </div>
-                    <div className="listhead"><span className="kx-meta">Cada código tem 6 números, pedidos uma vez em cada celular. Os dois nunca são iguais e não são o PIN das telas. Trocar um código desconecta só quem o digitou; os aparelhos conectados por QR continuam. Se o endereço deste computador mudar, eles escaneiam de novo: reserve o IP dele no roteador.</span></div>
+                    <div className="listhead"><span className="kx-meta">O código tem 6 números, pedidos uma vez em cada celular, e não é o PIN das telas. Trocar o código desconecta só quem o digitou; os aparelhos conectados por QR continuam. Se o endereço deste computador mudar, eles escaneiam de novo: reserve o IP dele no roteador.</span></div>
                 </>
             )}
         </CfgGroup>

@@ -84,3 +84,10 @@ test("duplicateFields: how the culto runs and looks, on the new day", () => {
     assert.deepEqual(got, { startTime: "18:00", location: "Templo", service_type: "culto", background: { kind: "color", value: "#000" }, theme_id: "t1", worship_team: [{ member_name: "Ana" }], autoplay: true, title: "Culto de 26/10", date: "2026-10-26" });
     assert.deepEqual(duplicateFields(null, { title: "T", date: "2026-10-26" }), { title: "T", date: "2026-10-26" });
 });
+
+// The copy is a new culto of the KERYX's own: with the event's facts in it,
+// the GERAR would go on renaming and moving it.
+test("duplicating a culto of the GERAR never copies what ties it to the event", () => {
+    const src = { id: "gerar-e1", title: "Domingo", date: "2026-12-27", startTime: "18:00", location: "Templo", theme_id: "t1", gerar: { id: "e1", from: "https://g" }, gerar_change: { what: ["startTime"] } };
+    assert.deepEqual(duplicateFields(src, { title: "Culto de 03/01", date: "2027-01-03", startTime: "19:00" }), { title: "Culto de 03/01", date: "2027-01-03", startTime: "18:00", location: "Templo", theme_id: "t1" });
+});

@@ -64,7 +64,7 @@ export default function PulpitView({ live, state, stale, cmd, onUpdate }) {
             {v.next && <p className="rm-pul-next">{v.next}</p>}
             <div className="rm-pul-btns">
                 {/* A refusal sits right above the arrows, never over them (desktop:dev 2026-12-01). */}
-                <Toast toast={cmd.toast} onClose={cmd.closeToast} canUndo={false} docked />
+                <Toast toast={cmd.toast} onClose={cmd.closeToast} canUndo={false} />
                 <Cmd c={c} action="prev" disabled={!v.arrows} className="rm-pul-b" label="Slide anterior"><Icon name="chevron-left" size={26} />Anterior</Cmd>
                 <Cmd c={c} action="next" disabled={!v.arrows} className="rm-pul-b is-go" label="Próximo slide">Próximo<Icon name="chevron-right" size={26} /></Cmd>
             </div>

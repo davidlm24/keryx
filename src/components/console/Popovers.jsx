@@ -811,7 +811,7 @@ export function Notifications({ open, setOpen, notes, update, onAction, onDismis
     return (
         <div ref={box} className="pop kx-pop notifs" style={{ left: anchor?.left ?? 6, top: "var(--pop-top)", width: anchor?.width ?? 360, maxHeight: "calc(100vh - var(--pop-top) - 16px)", overflow: "auto" }} role="dialog" aria-label="Notificações">
             <div className="kx-menu-h"><span className="kx-section">Notificações</span><span style={{ flex: 1 }} />{notes.length > 0 && <Btn small onClick={onClear}>Limpar</Btn>}</div>
-            {!notes.length && <div className="kx-menu-h"><span className="kx-meta">Nada por aqui. Atualizações, pedidos da equipe, downloads e avisos de backup aparecem aqui.</span></div>}
+            {!notes.length && <div className="kx-menu-h"><span className="kx-meta">Nada por aqui. Atualizações, downloads e avisos de backup aparecem aqui.</span></div>}
             {notes.map((n) => {
                 const act = n.action === "update" ? (hasUpdate(update) ? "update" : null) : n.action;
                 return (

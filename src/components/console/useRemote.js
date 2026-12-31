@@ -8,7 +8,6 @@ import { installedVersions } from "@/lib/bibleText";
 import { getPrefs } from "@/hooks/useUser";
 import { useOutputPref } from "@/hooks/useOutputPref";
 import { pagesProgressOf } from "@/hooks/usePagesBackfill";
-import { youtubeTitle } from "@/lib/console/youtubeTitle";
 import { moveToIndex } from "@/lib/console/dropOrder";
 import { placesOf, savePlaces } from "@/lib/console/setlistOrder";
 
@@ -19,7 +18,7 @@ const STAGES = { song: stageFromSong, media: stageFromMedia, piece: stageFromPie
 // (remoteRunner.js) with the console's latest state — this render's lists
 // through a ref, what is on air from the live client itself — and each
 // answer goes back to the phone.
-export function useRemote({ c, data, service, items, kept, rows, prefs, playerPick, sendStage, buildStage, referenceVerses, messages, ensureService, addPassage, addToSetlist, alertLeft }) {
+export function useRemote({ c, data, service, items, kept, rows, prefs, playerPick, sendStage, buildStage, referenceVerses, ensureService, addPassage, addToSetlist, alertLeft }) {
     // The KERYX version (state.app: a change reloads the phone's page).
     const app = useRef("");
     // What the Projeção does not receive covers no slide there (coveredStep).
@@ -51,8 +50,8 @@ export function useRemote({ c, data, service, items, kept, rows, prefs, playerPi
         // The culto's Avançar sozinho, written without a toast of its own (the runner says it).
         // No list yet: the shared Setlist is made first (consoleSetlist.js).
         setAutoplay: async (on) => keryx.entities.Service.update(service?.id || await ensureService(), { autoplay: Boolean(on) }),
-        // Rodada Q: setlist.add (the plan, never the air) and the Equipe's messages.
-        addToSetlist, addPassage, ensureService, messages,
+        // Rodada Q: setlist.add (the plan, never the air).
+        addToSetlist, addPassage,
         // The phone's Setlist dragged a row (vistoria 07/11): the rows
         // renumbered as the Setlist panel's drop does (Rundown.jsx).
         moveItem: async (id, to) => {
@@ -62,9 +61,6 @@ export function useRemote({ c, data, service, items, kept, rows, prefs, playerPi
             if (next === items) return;
             await savePlaces(keryx.entities.ServiceItem, placesOf(next));
         },
-        createMessage: (fields) => keryx.entities.ServiceMessage.create(fields),
-        // A link-only pedido is named by YouTube's oEmbed (electron/youtube.cjs check).
-        youtubeTitle: (url) => youtubeTitle(url, 5000),
     };
     useEffect(() => {
         const remote = window.keryxDesktop?.remote;

@@ -1,19 +1,21 @@
-// The Pedidos and Chat tabs (Rodada Q, PR2; S12 = B, S14 = A): the Equipe's
-// chat and song requests of the culto (ServiceMessage rows, made by the
-// controle remoto's runner or synced from another computer) and the
+// The Pedidos and Chat tabs (Rodada Q, PR2; S12 = B, S14 = A): the team's
+// chat and song requests of the culto (ServiceMessage rows, brought from the
+// GERAR or synced from another computer; the ones of before 2026-12-30 may be
+// from the Equipe's phones) and the
 // operator's own (side "operator": a reply in the Chat, a pedido noted with
 // Novo pedido, written by the console through the store). Pure: the tabs,
 // the console's toast and the tabs' unread dots read it. Every text here
-// came from a phone or a field: the tabs render it as plain text, never as
+// came from the GERAR or a field: the tabs render it as plain text, never as
 // HTML.
-import PROTOCOL from "../../../shared/remoteProtocol.json" with { type: "json" };
 import { fold } from "../bibleSearch.js";
 import { mediaIcon, mmss } from "./libraryRows.js";
 import { getYouTubeId, getYouTubeThumbnail } from "../../utils/youtube.js";
 import { linkNote, youtubeLink } from "../youtubeLinks.js";
 import { GERAR_MUSIC, GERAR_CATEGORY, oneGerarCopy } from "./gerarImport.js";
+import { PEDIDO_MAX } from "./pedidoMax.js";
 
-const REQ = PROTOCOL.actions["request.send"].args;
+// The maxLength of the fields of Novo pedido and of the Chat.
+export { PEDIDO_MAX };
 
 // A row is fresh for the toast this long after it was sent (a row that
 // arrives later, by the sync after a pause, is listed but says nothing).
@@ -27,7 +29,7 @@ export const messagesInOrder = (rows = []) => oneGerarCopy(rows.slice().sort((a,
 
 export const isPedido = (r) => r?.kind === "pedido";
 export const isDone = (r) => r?.status === "done";
-// Written on the console ("" or team = a phone of the Equipe, rows of before too).
+// Written on the console ("" or team = the team: the GERAR, or a phone of before).
 export const isOperator = (r) => r?.side === "operator";
 export const OPERATOR = "Operador";
 
@@ -85,7 +87,7 @@ export function freshMessages(rows = [], told = new Set(), now = Date.now()) {
     return messagesInOrder(rows).filter((r) => r?.id && !isOperator(r) && !told.has(r.id) && Math.abs(now - ms(r)) <= FRESH_MS);
 }
 
-// A tab's dot and the balloon's number: the rows of the Equipe sent after the
+// A tab's dot and the balloon's number: the rows of the team sent after the
 // last one the operator saw (`seen`, an ISO time; none = everything is new).
 export const unreadCount = (rows = [], seen = "") => rows.filter((r) => !isOperator(r) && at(r) > String(seen || "")).length;
 
@@ -193,17 +195,17 @@ const clip = (value, max) => String(value ?? "").replace(/\s+/g, " ").trim().sli
 // The operator's message in the Chat tab -> the ServiceMessage's fields
 // (no serviceId: the console adds it), or null when there is nothing to send.
 export function operatorChat(text, sentAt = new Date().toISOString()) {
-    const t = String(text ?? "").trim().slice(0, PROTOCOL.limits.requestText);
+    const t = String(text ?? "").trim().slice(0, PEDIDO_MAX.chat);
     if (!t) return null;
     return { kind: "chat", side: "operator", sender: OPERATOR, text: t, status: "open", sentAt };
 }
 
-// A pedido the operator notes (Novo pedido; the phone's fields and limits:
+// A pedido the operator notes (Novo pedido; its limits are PEDIDO_MAX:
 // quem canta, o louvor — from the library or typed —, a note). songId only
 // when that song is in the library; mediaId (S15) only when that video or
 // audio is in the Mídia, and never beside a songId. `media`: the console's
 // Mídia rows. -> { fields } | { error, message }
-// A YouTube link (owner 2026-11-10, as the phone's sheet): kept only as the
+// A YouTube link (owner 2026-11-10): kept only as the
 // URL rebuilt from its id (youtubeLink); a link that is not YouTube's is an
 // error. With a link the louvor may be left empty: its name is `linkTitle`
 // (YouTube's title, which the form asks for), else "Vídeo do YouTube".
@@ -211,26 +213,24 @@ export function operatorPedido({ singer, song, songId, mediaId, note, link, link
     const typed = String(link ?? "").trim();
     const yt = typed ? youtubeLink(typed) : null;
     if (typed && !yt) return { error: "link", message: "Esse link não é do YouTube." };
-    const title = clip(song, REQ.song.max) || (yt ? clip(linkTitle, REQ.song.max) || "Vídeo do YouTube" : "");
+    const title = clip(song, PEDIDO_MAX.song) || (yt ? clip(linkTitle, PEDIDO_MAX.song) || "Vídeo do YouTube" : "");
     if (!title) return { error: "song", message: "Escreva o louvor, escolha da biblioteca ou cole um link do YouTube." };
     const fields = { kind: "pedido", side: "operator", sender: OPERATOR, song: title, status: "open", sentAt };
     if (yt) fields.link = yt;
-    const who = clip(singer, REQ.singer.max);
+    const who = clip(singer, PEDIDO_MAX.singer);
     if (who) fields.singer = who;
-    const obs = String(note ?? "").trim().slice(0, REQ.note.max);
+    const obs = String(note ?? "").trim().slice(0, PEDIDO_MAX.note);
     if (obs) fields.text = obs;
     if (songId && songs.some((s) => s.id === songId)) fields.songId = songId;
     else if (mediaId && pedidoMediaKind(media.find((m) => m.id === mediaId))) fields.mediaId = mediaId;
     return { fields };
 }
-// The fields' maxLength in the Novo pedido form, the contract's.
-export const PEDIDO_MAX = { singer: REQ.singer.max, song: REQ.song.max, note: REQ.note.max, link: REQ.link.max, chat: PROTOCOL.limits.requestText };
 
 // What a pedido gives the ServiceItem it becomes (its + Setlist, S13 = A):
 // who sings, and its note as the item's notes.
 export function pedidoItem(r) {
     if (!isPedido(r)) return {};
-    const who = clip(r.singer, REQ.singer.max);
+    const who = clip(r.singer, PEDIDO_MAX.singer);
     const note = String(r.text || "").trim();
     return { ...(who ? { requested_by: who } : {}), ...(note ? { notes: note } : {}) };
 }
@@ -239,7 +239,7 @@ export function pedidoItem(r) {
 // which addStageToSetlist lays on the ServiceItem it makes.
 export const withPedido = (stage, r) => (stage ? { ...stage, extra: pedidoItem(r) } : null);
 // A pedido's YouTube link as the stage wants it: the url and the title the
-// card says (the phone's name, or the one the console took from YouTube).
+// card says (the name it came with, or the one the console took from YouTube).
 // -> { url, title } | null (no link).
 export function pedidoYouTube(r) {
     if (!r?.link) return null;

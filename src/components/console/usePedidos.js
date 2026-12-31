@@ -2,11 +2,11 @@ import { useEffect, useRef, useState } from "react";
 import { freshMessages, messageSay, unreadCount, newestAt, pedidosOf, chatOf, isPedido, tabOf } from "@/lib/console/pedidos";
 import { chatSeen, chatUnread, messagePlace, placeWords } from "@/lib/console/gerarCulto";
 
-// What the console says when the Equipe writes (Rodada Q, PR2), mounted once
+// What the console says when the team writes (Rodada Q, PR2), mounted once
 // in Console.jsx (never in /Janela; a Ferramentas panel in a window of its own uses
-// only its dots, useSeenTabs below). The runner's chat.send / request.send
-// are quiet: the toast comes from here, from the culto's ServiceMessage rows,
-// so a pedido synced from another computer is said too, and never twice —
+// only its dots, useSeenTabs below). The toast comes from the culto's
+// ServiceMessage rows (the GERAR's, useGerarImport.js), so a pedido synced
+// from another computer is said too, and never twice —
 // the ids said live in this window's sessionStorage, so a reload does not
 // repeat them, and only a row sent in the last 2 minutes is said at all.
 // What the operator wrote never makes a toast or a dot. The toast's Ver opens

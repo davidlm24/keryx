@@ -112,6 +112,10 @@ const gerarListeners = new Set();
 ipcRenderer.on("keryx:gerar", (_event, status) => {
     for (const listener of gerarListeners) listener(status);
 });
+const gerarAgendaListeners = new Set();
+ipcRenderer.on("keryx:gerar:agenda", (_event, agenda) => {
+    for (const listener of gerarAgendaListeners) listener(agenda);
+});
 // What the GERAR sends, for the console to write (gerarInbox.cjs); one
 // listener answers.
 let gerarImporter = null;
@@ -365,6 +369,11 @@ contextBridge.exposeInMainWorld("keryxDesktop", {
         onStatus(listener) {
             gerarListeners.add(listener);
             return () => gerarListeners.delete(listener);
+        },
+        // The GERAR's cultos to choose from (gerarAgenda.cjs), as the op "agenda" returns them.
+        onAgenda(listener) {
+            gerarAgendaListeners.add(listener);
+            return () => gerarAgendaListeners.delete(listener);
         },
         // The console writes what the GERAR sends: listener(items) -> [{ key, id }].
         onImport(listener) {

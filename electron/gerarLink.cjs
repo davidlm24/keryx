@@ -12,13 +12,17 @@
 // Everything here goes OUT (fetch); nothing listens. States:
 //   off        no session here (never connected, or forgotten)
 //   connecting a code is being traded
-//   on         the GERAR answered the last touch
+//   on         the GERAR answered the last heartbeat
 //   offline    the GERAR could not be reached (tried again on a backoff)
 //   needs      "precisa de você": the GERAR refused the session
 //              (invalid_grant) or this device (42501 from touch_keryx_device,
-//              an administrator disconnected it there: the refresh may still
-//              work, so the 42501 is the sign). NOTHING is tried again until
-//              a new code (no loop); the bell says so once (D4 = A).
+//              or its own row revoked or gone: an administrator disconnected
+//              it there, and the refresh may still work). NOTHING is tried
+//              again until a new code (no loop); the bell says so once (D4 = A).
+//
+// A touch says more than "still here": for 5 minutes the GERAR tells the team
+// that this computer is the desk (last_seen_at). So with Receber os pedidos off
+// the heartbeat only reads this computer's own row, which moves nothing there.
 //
 // settings.json "gerar" (this computer's, never synced):
 //   { device: { id, name }, refresh: <sealed>, receive, linkedAt, lastSeen,
@@ -30,8 +34,9 @@ const KEY = "gerar";
 const KEEP = ["outbox", "msgCursor", "files", "filesAgain", "filesFailed"];
 const BELL = "gerar";
 const CODE_RE = /^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{3}-?[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{3}$/;
-// The heartbeat (touch_keryx_device keeps last_seen_at for the GERAR's admin).
-const TOUCH_MS = 5 * 60 * 1000;
+// The heartbeat: under the 5 minutes a touch lasts in the GERAR, or its "Mesa
+// conectada" went out at each beat.
+const TOUCH_MS = 4 * 60 * 1000;
 // Unreachable: tried again on this backoff, never faster.
 const RETRY_MS = [15000, 30000, 60000, 120000, 300000];
 const TIMEOUT_MS = 20000;
@@ -286,8 +291,21 @@ function createGerarLink({ settings, protect, config, fetchImpl = globalThis.fet
     }
     const rpc = (name, args = {}) => rest("POST", `rpc/${name}`, { body: args });
 
-    // A call that did not get through while "on": the touch finds out now, not
-    // in five minutes, so the Chat says "Sem internet" while it is true.
+    // Is this computer still in the GERAR? Its own row there, the only one it
+    // reads, not revoked. No touch: asking never makes it the desk. No contact
+    // throws, as `rest` does, and an answer that is no list of rows is that too:
+    // "revoked" asks the church for a new code.
+    async function stillLinked() {
+        const mine = gen;
+        const id = String((read().device || {}).id || "");
+        const rows = await rest("GET", "keryx_devices?select=id,revoked_at");
+        if (mine !== gen) throw stale();
+        if (!Array.isArray(rows)) throw fail("O GERAR não respondeu.", 503, "offline");
+        return rows.some((r) => r && String(r.id) === id && !r.revoked_at);
+    }
+
+    // A call that did not get through while "on": the heartbeat finds out now,
+    // not in four minutes, so the Chat says "Sem internet" while it is true.
     function lostContact(mine) {
         if (mine === gen && state === "on" && !stopped) schedule(0);
     }
@@ -319,12 +337,18 @@ function createGerarLink({ settings, protect, config, fetchImpl = globalThis.fet
         throw fail(said || "O GERAR recusou o arquivo.", res.status, "http");
     }
 
-    // touch_keryx_device: the sign of life, and THE test of revocation.
+    // The sign of life, and THE test of revocation: a touch where the pedidos
+    // arrive (the desk), only a question where Receber is off. One still on its
+    // way when another call hears the refusal changes nothing, whatever it
+    // answers: only a new code leaves precisa de você.
     async function touch() {
         const mine = gen;
+        const late = () => mine !== gen || Boolean(read().needs);
         try {
-            const seen = await rpc("touch_keryx_device", {});
-            if (mine !== gen) return false;
+            const desk = read().receive !== false;
+            const seen = desk ? await rpc("touch_keryx_device", {}) : await stillLinked();
+            if (late()) return false;
+            if (seen === false) { needs("revoked"); return false; }
             tries = 0;
             write({ lastSeen: typeof seen === "string" ? seen : new Date(now()).toISOString() });
             setState("on");
@@ -332,8 +356,7 @@ function createGerarLink({ settings, protect, config, fetchImpl = globalThis.fet
             schedule(TOUCH_MS);
             return true;
         } catch (err) {
-            if (mine !== gen) return false;
-            if (err.code === "needs") return false;
+            if (late() || err.code === "needs") return false;
             if (err.pg === "42501") { needs("revoked"); return false; }
             if (err.code === "offline" || err.status >= 500) { unreachable(err); return false; }
             log(`[gerar] touch: ${err.status} ${err.pg || ""} ${err.message}`);
@@ -436,7 +459,8 @@ function createGerarLink({ settings, protect, config, fetchImpl = globalThis.fet
         },
         setReceive({ on } = {}) {
             if (!read().device) throw fail("Conecte este computador ao GERAR primeiro.", 409);
-            try { write({ receive: Boolean(on) }, "set"); } finally { told(); }
+            // On, this computer is the desk now, not at the next heartbeat.
+            try { write({ receive: Boolean(on) }, "set"); } finally { told(); if (on) beat(); }
             return status();
         },
         // Buscar agora (and the network back): one touch now, whatever the backoff.
@@ -461,6 +485,7 @@ function createGerarLink({ settings, protect, config, fetchImpl = globalThis.fet
         rest,
         storage,
         token,
+        stillLinked,
         skew: () => skew,
         // A refusal of the GERAR as precisa de você (gerarInbox: a 42501 on a
         // read means this device was disconnected there).

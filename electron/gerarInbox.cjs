@@ -2,8 +2,8 @@
 // 2; the brief's "Escopo no KERYX", item 2): its requests and its chat,
 // brought down while this computer is connected (gerarLink.cjs) and
 // "Receber os pedidos" is on, and handed to the console, which writes them
-// as ServiceMessage rows in the culto it shows (as the phones' do;
-// src/lib/console/gerarImport.js translates them).
+// as ServiceMessage rows in the culto it shows
+// (src/lib/console/gerarImport.js translates them).
 //
 // Everything goes out: a catch-up when the connection is on (and on the
 // reserve, every RESERVE_MS), then the GERAR's Realtime (postgres_changes on

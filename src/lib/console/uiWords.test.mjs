@@ -6,7 +6,6 @@ import { fileURLToPath } from "node:url";
 import { buildMenus } from "./menuBar.js";
 import { MODULES } from "./layoutChoices.js";
 import { PANEL_TABS } from "./panelTabs.js";
-import { TEAM_TABS } from "../network/remoteView.js";
 
 // The words on screen, read from the sources (audit 2026-12-21: names of
 // buttons that moved, pt-PT forms, English words). Comments do not count; a
@@ -75,14 +74,13 @@ test("a message that names a menu or a tab names one that is there (DEZ-237)", (
 });
 
 test("what the console promises about the phones is what they have (DEZ-238)", () => {
-    const team = /team: \{[\s\S]*?what: "([^"]+)"/.exec(read("src/components/console/settings/PhonesBlock.jsx"))[1].toLowerCase();
-    const index = /"Equipe", "([^"]+)"/.exec(read("src/lib/console/settingsSearch.js"))[1].toLowerCase();
-    for (const [, label] of TEAM_TABS) {
-        assert.ok(team.includes(label.toLowerCase()), `the card: ${label}`);
-        assert.ok(index.includes(label.toLowerCase()), `the search: ${label}`);
-    }
-    if (!TEAM_TABS.some(([, label]) => label === "Bíblia")) assert.doesNotMatch(`${team} ${index}`, /bíblia/);
-    assert.deepEqual(said([[/Cada comando aparece aqui/, "only what goes on air says so (the others are quiet, remoteRunner.js)"]]), []);
+    assert.deepEqual(said([
+        [/Cada comando aparece aqui/, "only what goes on air says so (the others are quiet, remoteRunner.js)"],
+        // The worship team has no phone in KERYX since 2026-12-30: its pedidos
+        // and chat are the GERAR's.
+        [/(?:celular(?:es)?|código|Setlist|porta) da equipe|equipe (?:\p{L}+ ){0,2}pelo celular/iu, "the team is in the GERAR"],
+        [/(?:Controle|código) (?:e|ou) (?:a |o d[ae] )?Equipe|Entrar como|vêm pelo celular/, "the phones are the Controle and the Púlpito"],
+    ]), []);
 });
 
 // "Guardar no culto…" is the owner's label (Setlist compartilhada, U3).

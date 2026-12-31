@@ -859,10 +859,16 @@ function churchInABox(mediaDir) {
             standby_background: file("Service.standby_background", ".jpg"),
             // Setlist automática (Rodada N2): the switch and the pause travel with the culto.
             autoplay: true, autoplay_gap: 3,
+        },
+        // One of the GERAR (Service.fromGerar): the event's facts and what changed there travel with it.
+        {
+            id: "gerar-5e0c4c1a-1111-4222-8333-444455556666", title: "Culto de Natal", date: "2026-12-24", startTime: "20:00", location: "Templo",
+            gerar: { from: "https://igreja.example", id: "5e0c4c1a-1111-4222-8333-444455556666", title: "Culto de Natal", date: "2026-12-24T19:00:00.000Z", start_time: "20:00", end_time: null, location: "Templo", status: "published", series_id: null, created_at: "2026-10-01T12:00:00.000Z" },
+            gerar_change: { what: ["startTime"], from: { startTime: "19:00" }, to: { startTime: "20:00" }, when: "2026-12-20T10:00:00.000Z" },
         }],
         // requested_by: who sings, when the item came from a pedido (Rodada Q, S13).
         ServiceItem: [{ serviceId: ids.service, order: 1, type: "SONG", title: "Grande é o Senhor", contentId: ids.song, end_action: "loop", requested_by: "Ana" }],
-        // The Equipe's chat and a song request (Rodada Q): only text, no file;
+        // The team's chat and a song request (Rodada Q): only text, no file;
         // the operator's answer and the pedido it noted carry side (S12/S14).
         ServiceMessage: [
             { serviceId: ids.service, kind: "chat", sender: "Marcos", text: "O baixo vai atrasar uns 5 minutos.", status: "open", sentAt: "2026-10-25T21:52:00.000Z" },

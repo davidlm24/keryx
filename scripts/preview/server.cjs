@@ -38,9 +38,10 @@
 //   GET  /media/<file>         the preview's media folder; /media/bundled/ is resources/
 //   POST /api/remote           the controle remoto's command (the /Remote tab),
 //                              checked as electron/lan.cjs checks it, run by
-//                              the console tab listening on (a cookie
-//                              keryx_role=team makes the tab the Equipe's (pulpit: the Púlpito's)
-//                              phone, Rodada Q: the preview has no codes):
+//                              the console tab listening on. The preview has
+//                              no codes: no cookie = the Controle, a cookie
+//                              keryx_role=pulpit the Púlpito's phone, any
+//                              other value refused (403)
 //   GET  /__keryx/remote-events  Server-Sent Events: "remote" commands, to the
 //                              console tab that connected last
 //   POST /__keryx/remote-result  { id, ok, message, status, code, data }: its answer
@@ -162,8 +163,9 @@ async function createPreviewServer({ dataDir = defaultDataDir(), bundledDir = pa
     const pending = new Map();
     let seq = 0;
     async function handleRemote(req, res) {
-        const asked = /(?:^|;\s*)keryx_role=(team|pulpit)(?:;|$)/.exec(String(req.headers.cookie || ""));
-        const role = asked ? asked[1] : "control";
+        // No cookie = the Controle; a role nobody knows is refused, as in lan.cjs.
+        const asked = /(?:^|;\s*)keryx_role=([^;]*)/.exec(String(req.headers.cookie || ""));
+        const role = asked ? asked[1].trim() : "control";
         let command;
         try {
             command = remoteCommand(JSON.parse((await readBody(req, PROTOCOL.limits.bodyBytes)).toString("utf8") || "{}"), role);
