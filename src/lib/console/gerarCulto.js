@@ -8,48 +8,14 @@
 // the main process (electron/gerarCultos.cjs). Pure, tested.
 import { gerarPage } from "./gerarView.js";
 import { gerarEvent } from "./gerarImport.js";
+import { dayOf, nextDay, hhmm, formatIn, cultoWindow } from "../../../shared/cultoTime.mjs";
 
-const HOUR = 3600000;
-const HOURS_AFTER = 3;
+export { cultoWindow };
 // The Mesa hides nothing else: whoever is on the team of a culto not published
 // yet writes in it (gerarCultos.cjs reads by the same rule).
 const HIDDEN = new Set(["cancelled"]);
 // Before publication (PRE_PUBLISH_SERVICE_STATUSES in the GERAR).
 const UNPUBLISHED = new Set(["draft", "planning"]);
-
-// ---- The church's wall clock ----
-const parts = (at, tz, options) => Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: tz, ...options }).formatToParts(at).map((p) => [p.type, p.value]));
-const dayOf = (at, tz) => { const p = parts(at, tz, { year: "numeric", month: "2-digit", day: "2-digit" }); return `${p.year}-${p.month}-${p.day}`; };
-const nextDay = (day, n) => dayOf(Date.parse(`${day}T00:00:00Z`) + n * 24 * HOUR, "UTC");
-const offsetOf = (at, tz) => {
-    const p = parts(at, tz, { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" });
-    return Date.parse(`${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}:${p.second}Z`) - Math.floor(at / 1000) * 1000;
-};
-// "2026-12-24", "20:00" there -> the instant (ms). Twice: the night the
-// clocks change, the first guess may be on the other side.
-const instantOf = (day, time, tz) => {
-    const wall = Date.parse(`${day}T${time}:00Z`);
-    const guess = wall - offsetOf(wall, tz);
-    return wall - offsetOf(guess, tz);
-};
-const hhmm = (v) => { const m = /^\s*(\d{1,2}):(\d{2})/.exec(String(v || "")); return m ? `${m[1].padStart(2, "0")}:${m[2]}` : null; };
-
-// When a culto is near: { from, to } (ms), or null (no date). `date` is the
-// instant it starts; `start_time` only says its hour is known, `end_time` is
-// the one source of its end (missing = it ends as it starts; before the start
-// = the day after); with no hour known it ends with its day.
-export function cultoWindow(culto, tz) {
-    const start = Date.parse(culto?.date || "");
-    if (!Number.isFinite(start)) return null;
-    const day = dayOf(start, tz);
-    let end = start;
-    if (!hhmm(culto.start_time)) end = instantOf(nextDay(day, 1), "00:00", tz);
-    else if (hhmm(culto.end_time)) {
-        end = instantOf(day, hhmm(culto.end_time), tz);
-        if (end < start) end = instantOf(nextDay(day, 1), hhmm(culto.end_time), tz);
-    }
-    return { from: instantOf(nextDay(day, -1), "00:00", tz), to: end + HOURS_AFTER * HOUR };
-}
 
 // The cultos near now, the earliest first.
 export function cultosNear(list, now, tz) {
@@ -75,6 +41,13 @@ export function pickCulto(list, now, tz, chosen = null) {
     return { culto, near };
 }
 
+const piece = (at, tz, options) => formatIn("pt-BR", tz, options).format(at).replace(".", "");
+// "Sáb, 21 de nov"; `year` adds "de 2027".
+export function dayWords(at, tz, year = false) {
+    const week = piece(at, tz, { weekday: "short" });
+    return `${week.charAt(0).toUpperCase()}${week.slice(1)}, ${piece(at, tz, { day: "numeric" })} de ${piece(at, tz, { month: "short" })}${year ? ` de ${piece(at, tz, { year: "numeric" })}` : ""}`;
+}
+
 // "hoje, 10:00" · "amanhã, 18:30" · "Sáb, 21 de nov, 20:00"; with no hour
 // known, only the day.
 export function cultoWhen(culto, now, tz) {
@@ -82,11 +55,9 @@ export function cultoWhen(culto, now, tz) {
     if (!Number.isFinite(at)) return "";
     const day = dayOf(at, tz);
     const today = dayOf(now, tz);
-    const piece = (options) => new Intl.DateTimeFormat("pt-BR", { timeZone: tz, ...options }).format(at).replace(".", "");
-    const week = piece({ weekday: "short" });
     const word = day === today ? "hoje" : day === nextDay(today, 1) ? "amanhã" : day === nextDay(today, -1) ? "ontem"
-        : `${week.charAt(0).toUpperCase()}${week.slice(1)}, ${piece({ day: "numeric" })} de ${piece({ month: "short" })}`;
-    return hhmm(culto.start_time) ? `${word}, ${piece({ hour: "2-digit", minute: "2-digit", hour12: false })}` : word;
+        : dayWords(at, tz);
+    return hhmm(culto.start_time) ? `${word}, ${piece(at, tz, { hour: "2-digit", minute: "2-digit", hour12: false })}` : word;
 }
 
 // ---- The conversation ----

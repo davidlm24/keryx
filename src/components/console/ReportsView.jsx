@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { keryx } from "@/api/keryxClient";
 import Icon from "./Icon";
 import { Panel, Btn, Field, Seg, WinBar } from "./kx";
+import { usePlannedCultos } from "./useConsoleData";
 import { PERIODS, periodStart, topSongs, playsByCategory, servicesInPeriod, ccliReport, ccliText, ccliCsv, emptySay } from "@/lib/console/reports";
 import { localDate } from "@/lib/console/serviceDefaults";
 
@@ -48,7 +49,8 @@ export default function ReportsView({ c, onClose, escRef }) {
     const since = useMemo(() => periodStart(period), [period]);
     const top = useMemo(() => topSongs(history, since), [history, since]);
     const cats = useMemo(() => playsByCategory(history, songs, since), [history, songs, since]);
-    const months = useMemo(() => servicesInPeriod(services, since), [services, since]);
+    const held = usePlannedCultos(services, history);
+    const months = useMemo(() => servicesInPeriod(held, since), [held, since]);
     const maxServices = months.reduce((max, m) => Math.max(max, m.count), 1);
     const ccli = useMemo(() => ccliReport(songs, history, since), [songs, history, since]);
     const plays = useMemo(() => history.filter((h) => !since || String(h.played_at || "") >= since), [history, since]);

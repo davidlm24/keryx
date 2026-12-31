@@ -39,6 +39,7 @@ const { createDriveStore } = require("./syncStore/drive.cjs");
 const { formatSize } = require("./mediaImport.cjs");
 const { updateRemoved, joinDrive } = require("./syncPairing.cjs");
 const { diskIsFull } = require("./db/dbErrors.cjs");
+const { isGerarCulto } = require("./db/syncScope.cjs");
 
 const KEY = "sync";
 // The bell's one entry for the sync (notifications.cjs keeps one per key).
@@ -360,11 +361,13 @@ function createSyncControl({ store, mediaDir, settings, protect, describe = () =
     // deleted it: the pointer goes, as when it is deleted in the planner. The
     // consoles see that it is gone and show the shared Setlist; the Pastor and
     // the Palco cannot look a culto up, and listed an empty one. Only one known
-    // to be deleted: one merely not here may still be on its way.
+    // to be deleted: one merely not here may still be on its way. Never one of
+    // the GERAR: deleted by a KERYX 0.2.40, the store has it whole again already
+    // (applyRemote), or, with nothing known of it here, another computer brings it.
     function dropDeletedCulto() {
         try {
             const id = store.call("User", "get", ["local"]).active_service_id;
-            if (!id || store.call("Service", "filter", [{ id }]).length) return;
+            if (!id || isGerarCulto(id) || store.call("Service", "filter", [{ id }]).length) return;
             if (store.tombstones().some((t) => t.entity === "Service" && t.id === id)) store.call("User", "update", ["local", { active_service_id: "" }]);
         } catch (err) {
             log(`[keryx-sync] culto ativo: ${err.message}`);

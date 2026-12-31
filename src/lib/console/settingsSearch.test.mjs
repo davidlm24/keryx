@@ -71,6 +71,8 @@ test("search: accents and case do not matter, every word must match", () => {
     assert.ok(labels("tocar junto").includes("Entre áudios e vídeos"));
     assert.ok(labels("FUNDO de espera").includes("Qualquer outro culto"), "the old name still finds the wallpaper's fallback row");
     assert.ok(labels("papel de parede").some((l) => l === "Qualquer outro culto"), "the new word finds it too");
+    for (const q of ["equipe", "código da equipe", "mensagem", "mensagens", "banda", "pedido"]) assert.ok(labels(q).includes("GERAR"), `the Equipe's own entry is gone: ${q}`);
+    assert.ok(["Controle", "Conectar um aparelho"].every((row) => labels("pulpito").includes(row)));
     assert.deepEqual(labels("pin"), ["PIN"]);
     assert.deepEqual(labels(""), []);
     assert.deepEqual(labels("x"), [], "one letter is not a search");

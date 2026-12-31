@@ -546,7 +546,7 @@ function createLanServer({ distDir, mediaDir, bundledDir, store, live = null, ge
         if (form.get("role") === "team") return res.writeHead(303, { Location: TEAM_LEFT_PATH }).end();
         if (!remoteOn()) return html(res, 404, notFoundPage);
         if (tooMany(key)) return html(res, 429, codePage("Muitas tentativas. Aguarde um minuto."));
-        const { remote } = getConfig();
+        const { remote, team } = getConfig();
         if (budgets.phones.closed(remote.code)) return html(res, 429, codePage("Muitas tentativas. Aguarde 10 minutos ou peça um QR no computador."));
         if (safeEqual(form.get("code") || "", remote.code)) {
             attempts.delete(key);
@@ -554,6 +554,10 @@ function createLanServer({ distDir, mediaDir, bundledDir, store, live = null, ge
             return res.writeHead(303, { Location: REMOTE_PATH, "Set-Cookie": [phoneCookie(REMOTE_COOKIE, remoteToken(remote)), phoneCookie(TEAM_COOKIE, ""), phoneCookie(SIDE_COOKIE, "control")] }).end();
         }
         missed(key);
+        // The Equipe's old code, typed by a phone with nothing of hers left: no
+        // guess, so the church's first culto after the update never closes the
+        // sign-in for the Controle. It goes where the others of hers do.
+        if (team?.code && safeEqual(form.get("code") || "", team.code)) return res.writeHead(303, { Location: TEAM_LEFT_PATH }).end();
         wrong("phones", req.socket.remoteAddress, remote.code);
         return html(res, 401, codePage("Código incorreto."));
     }

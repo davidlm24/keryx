@@ -53,8 +53,8 @@ export const SETTINGS_INDEX = [
     e("rede", "Endereços", "o endereço de cada tela, com QR code, para abrir no tablet ou na TV", ["endereço", "url", "link", "qr", "qr code", "ip", "copiar"]),
     e("rede", "Transmissão", "a legenda da transmissão ao vivo (OBS): cor, tamanho e posição da faixa", ["obs", "live", "legenda", "faixa", "transmissão", "youtube"], { target: "Ligar telas na rede" }),
     e("conexoes", "KERYX no celular", "um endereço para os celulares, com o código do Controle", ["celular", "celulares", "Celulares", "telefone", "QR", "Código", "Conectados", "desconectar", "Trocar o código"]),
-    e("conexoes", "Controle", "o controle remoto: um celular conduz o culto (slides, Tela preta, setlist, Bíblia)", ["controle remoto", "remoto", "celular", "telefone", "palco", "pregador", "Código", "Conectados", "desconectar", "Trocar o código"]),
-    e("conexoes", "Conectar um aparelho", "parear um celular por QR: ele fica conectado, sem digitar o código, e sai sozinho pelo Desconectar", ["QR", "parear", "pareamento", "aparelho", "aparelhos", "celular", "salvar o celular", "Desconectar", "Renomear"]),
+    e("conexoes", "Controle", "o controle remoto: um celular conduz o culto (slides, Tela preta, setlist, Bíblia)", ["controle remoto", "remoto", "celular", "telefone", "palco", "pregador", "púlpito", "Código", "Conectados", "desconectar", "Trocar o código"]),
+    e("conexoes", "Conectar um aparelho", "parear um celular por QR: ele fica conectado, sem digitar o código, e sai sozinho pelo Desconectar", ["QR", "parear", "pareamento", "púlpito", "aparelho", "aparelhos", "celular", "salvar o celular", "Desconectar", "Renomear"]),
     e("rede", "PIN", "o código que os aparelhos pedem para entrar; Mostrar PIN", ["senha", "código", "proteger", "mostrar pin", "esqueci"]),
     e("rede", "Telas conectadas pela rede", "os aparelhos conectados agora", ["aparelhos", "conectados"]),
 
@@ -107,7 +107,7 @@ export const SETTINGS_INDEX = [
     e("console", "Iniciar com o Windows", "abrir o KERYX quando o computador liga", ["windows", "iniciar", "ligar", "automático", "inicialização"]),
     e("console", "Atalhos", "as teclas do console: Enter, setas, B, L, C, Esc", ["teclado", "teclas", "atalho", "enter", "esc"]),
 
-    e("conexoes", "GERAR", "os pedidos e o chat dos cultos do GERAR no painel Ferramentas; o estado da conexão deste computador", ["gerar", "planejamento", "escala", "pedidos", "chat", "mesa", "conectar", "desconectar", "precisa de você", "conexão"]),
+    e("conexoes", "GERAR", "os pedidos e o chat da equipe, em Pedidos e chat (o balão ao lado da nuvem); o estado da conexão deste computador", ["gerar", "planejamento", "escala", "equipe", "código", "músicos", "banda", "pedido", "pedidos", "chat", "mensagem", "mensagens", "mesa", "conectar", "desconectar", "precisa de você", "conexão"]),
     e("conexoes", "Código do GERAR", "o código de uso único que um administrador do GERAR gera para este computador", ["código", "vincular", "conectar", "gerar"]),
     e("conexoes", "Receber os pedidos", "receber os pedidos do GERAR neste computador; os outros recebem pela Sincronização", ["receber", "pedidos", "gerar", "neste computador", "computador do operador"]),
     e("conexoes", "Andamento", "o último contato com o GERAR e Buscar agora", ["andamento", "buscar agora", "último contato", "sem internet"]),
