@@ -298,12 +298,18 @@ const EMPTY_CULTO = Object.freeze({
 
 // The cultos with something of them here. One of the GERAR that was emptied, or
 // only opened, stays in the lists, but it has nothing to copy and was no culto
-// of its month: as one made here, which is gone once it is excluded. `items`:
-// the setlists' items; `sent`: the songs sent in them (SongHistory).
+// of its month: as one made here, which is gone once it is excluded. `sent`: the
+// songs sent in them (SongHistory); `held`: which of unsureCultos have an item.
 const blank = (v) => v === null || v === undefined || v === "" || (Array.isArray(v) && !v.length);
-export function plannedCultos(services, items, sent = []) {
-    const held = new Set([...items.map((it) => it.serviceId), ...sent.map((h) => h.service_id)]);
-    return services.filter((s) => !isGerarCulto(s.id) || held.has(s.id) || Object.entries(EMPTY_CULTO).some(([k, v]) => !blank(s[k]) && s[k] !== v));
+const untouched = (s) => Object.entries(EMPTY_CULTO).every(([k, v]) => blank(s[k]) || s[k] === v);
+export function plannedCultos(services, held, sent) {
+    const out = new Set(unsureCultos(services, sent).filter((id) => !held.includes(id)));
+    return services.filter((s) => !out.has(s.id));
+}
+// The ones only their setlist can tell: the ids to ask the items of.
+export function unsureCultos(services, sent = []) {
+    const used = new Set(sent.map((h) => h.service_id));
+    return services.filter((s) => isGerarCulto(s.id) && !used.has(s.id) && untouched(s)).map((s) => s.id);
 }
 
 // Excluir culto (Planejar o culto): the culto first, so one that is refused

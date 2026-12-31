@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { NOUNS, nameList, serviceName, itemsUsing, setlistLines, templateLines, templatesWithout, versionLines, themeLines, noDefaultLeft, bulkDeleteQuestion, renumberPlan, deletedSay, backgroundQuestion, backgroundSay, backgroundAction, backgroundRemoval, prefsAfterDelete, takenOutSay, deleteCulto, plannedCultos } from "./bulkDelete.js";
+import { NOUNS, nameList, serviceName, itemsUsing, setlistLines, templateLines, templatesWithout, versionLines, themeLines, noDefaultLeft, bulkDeleteQuestion, renumberPlan, deletedSay, backgroundQuestion, backgroundSay, backgroundAction, backgroundRemoval, prefsAfterDelete, takenOutSay, deleteCulto, plannedCultos, unsureCultos } from "./bulkDelete.js";
 import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
@@ -290,7 +290,9 @@ test("a culto of the GERAR that was emptied, or only opened, is not what Duplica
     const { servicesInPeriod } = await import("./reports.js");
     const use = (id, date) => store.call("Service", "fromGerar", [{ title: `Culto ${id}`, date, startTime: "10:00", location: "Templo", gerar: { id, created_at: "2026-10-01T12:00:00Z" } }, "2026-12-01T10:00:00Z"]);
     const item = (serviceId) => store.call("ServiceItem", "create", [{ serviceId, title: "Hino", type: "SONG" }]);
-    const planned = (sent) => plannedCultos(store.call("Service", "list", []), store.call("ServiceItem", "list", []), sent);
+    // As the hook does: the items of the ones their own columns say nothing of.
+    const unsure = (sent) => unsureCultos(store.call("Service", "list", []), sent);
+    const planned = (sent) => plannedCultos(store.call("Service", "list", []), store.call("ServiceItem", "filter", [{ serviceId: { $in: unsure(sent) } }]).map((it) => it.serviceId), sent);
     const said = (sent) => [lastService(planned(sent), "2026-12-30").title, servicesInPeriod(planned(sent), null, new Date(2026, 11, 30, 12)).at(-1).count];
     const hand = store.call("Service", "create", [{ title: "À mão", date: "2026-12-20" }]);
     use("e1", "2026-12-27");
@@ -303,16 +305,22 @@ test("a culto of the GERAR that was emptied, or only opened, is not what Duplica
     for (const patch of [{ status: "COMPLETED" }, { theme_id: "natal" }, { worship_team: [{ member_name: "Ana" }] }]) {
         store.call("Service", "update", ["gerar-e1", patch]);
         assert.deepEqual(said(), ["Culto e1", 2], JSON.stringify(patch));
+        assert.deepEqual(unsure(), [], "the row says it: its items are not asked for");
         store.call("Service", "update", ["gerar-e1", { status: "DRAFT", theme_id: "", worship_team: [] }]);
         assert.deepEqual(said(), ["À mão", 1]);
     }
     assert.equal(said([{ service_id: "gerar-e1" }])[1], 2);
+    assert.deepEqual([unsure(), unsure([{ service_id: "gerar-e1" }])], [["gerar-e1"], []], "never one made here");
     assert.ok(planned().some((s) => s.id === hand.id));
     // Both doors of Duplicar and the chart read them.
     const read = (name) => fs.readFileSync(new URL(`../../components/console/${name}`, import.meta.url), "utf8");
     assert.match(read("ServicePlanner.jsx"), /lastService\(planned, today\(\)\)/);
     assert.match(read("ServicePlanner.jsx"), /const previous = planned\.filter\(/);
     assert.match(read("ReportsView.jsx"), /servicesInPeriod\(held, since\)/);
+    // In a window of its own nobody else hears the items, and under "serviceItems" each one changed read them all.
+    const hook = /export function usePlannedCultos[\s\S]*?\n}\n/.exec(read("useConsoleData.js"))[0];
+    assert.match(hook, /followSetlists\(client, \(\) => asked\.current, \(cb\) => keryx\.entities\.ServiceItem\.subscribe\(cb\)\)/);
+    assert.match(hook, /const queryKey = \["console", "plannedCultos", ids\];/);
 });
 
 test("emptying a culto of the GERAR: refused, its setlist stays whole; an item that would not go is said, for the culto stays on screen", async () => {
