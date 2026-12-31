@@ -215,6 +215,8 @@ test("a message with no culto shows only on a computer not connected to the GERA
         const v = chatView({ status: st, rows: all, now: NOW });
         assert.deepEqual([v.rows.length, v.canWrite, v.canSend, v.target, v.line], [all.length, false, false, null, { words: "Este computador não está ligado ao GERAR.", tone: "quiet" }]);
         assert.equal(messagePlace(old[0], v), "here");
+        assert.equal(chatUnread(old, v, { base: "", by: {} }).count, 2, "shown here, so one nobody read lights the dot");
+        assert.equal(chatUnread(old, v, chatSeen(v, { base: "", by: {} })).any, false);
     }
 });
 

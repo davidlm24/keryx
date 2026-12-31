@@ -98,7 +98,10 @@ function createDevices({ load, save, loadInvites = null, saveInvites = null, now
     const savedAt = new Map(); // id -> when its lastSeen was saved
 
     const read = () => normalizeDevices(load(), now(), clock.alive).map((d) => (pending.has(d.id) ? { ...d, lastSeen: pending.get(d.id) } : d));
-    const write = (rows) => { save(rows); for (const d of rows) { pending.delete(d.id); savedAt.set(d.id, now()); } };
+    // The Equipe's rows stay in the file, out of the 30 and read by nobody here:
+    // a church that goes back to an older KERYX finds her phones still paired.
+    const teamRows = () => { const list = load(); return Array.isArray(list) ? list.filter((d) => d && d.role === "team") : []; };
+    const write = (rows) => { save([...rows, ...teamRows()]); for (const d of rows) { pending.delete(d.id); savedAt.set(d.id, now()); } };
     // "Last seen" alone is worth no error: a disk that refuses it now (full,
     // the file held by another program) never turns a phone away nor stops
     // KERYX from closing. It stays in memory for the next save.

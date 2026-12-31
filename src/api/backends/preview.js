@@ -14,7 +14,7 @@ import { reportCode, reportMail } from "@shared/support.mjs";
 import { emptySetup, chooseSetup, dismissSetup, pendingSetup, afterInstall, setupStatus } from "@shared/bibleSetup.mjs";
 import { BIBLE_VERSIONS } from "@/lib/bibleBooks";
 import { previewSyncCall } from "./previewSync";
-import { previewGerarCall, previewGerarOnStatus } from "./previewGerar";
+import { previewGerarCall, previewGerarOnStatus, previewGerarOnAgenda } from "./previewGerar";
 import { previewPhonesCall } from "./previewPhones";
 
 const API = "/__keryx/";
@@ -268,7 +268,7 @@ export function createPreviewBridge() {
         sync: { call: previewSyncCall },
         // Configurações › Conexões › GERAR: made-up states (previewGerar.js;
         // localStorage keryx.preview.gerar picks one).
-        gerar: { call: previewGerarCall, onStatus: previewGerarOnStatus },
+        gerar: { call: previewGerarCall, onStatus: previewGerarOnStatus, onAgenda: previewGerarOnAgenda },
         // The controle remoto (the /Remote tab posts to /api/remote): the
         // console tab hears its commands as the desktop console hears
         // keryx:remote, and answers (scripts/preview/server.cjs).

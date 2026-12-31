@@ -18,7 +18,8 @@ import { usePendingMedia } from "@/hooks/usePendingMedia";
 import { useFontRows } from "@/hooks/useFonts";
 import { isFontMedia, fontFamilies } from "@/lib/fonts";
 import { visibleService } from "@/lib/console/consoleSetlist";
-import { followList } from "@/lib/console/listCache";
+import { followList, followSetlists } from "@/lib/console/listCache";
+import { plannedCultos, unsureCultos } from "@/lib/console/bulkDelete";
 
 // What the console reads: the library (songs, media, communication pieces),
 // the services and the chosen service's items, the themes. Each list follows
@@ -120,6 +121,27 @@ export const useServiceTemplates = () => useList("ServiceTemplate", ["name"]).da
 export function useServices() {
     const q = useList("Service", ["-date"]);
     return { services: q.data, loaded: q.isSuccess };
+}
+
+// The cultos without the GERAR's that nobody planned here (plannedCultos): what
+// Duplicar copies from and what Relatórios counts. All of them while it reads.
+// It hears the items by itself: a page in a window of its own has no useRundown.
+// And its key is not under "serviceItems", which is read again at every item.
+export function usePlannedCultos(services, sent) {
+    const client = useQueryClient();
+    const ids = useMemo(() => unsureCultos(services, sent), [services, sent]);
+    const queryKey = ["console", "plannedCultos", ids];
+    const asked = useRef(queryKey);
+    asked.current = queryKey;
+    useEffect(() => followSetlists(client, () => asked.current, (cb) => keryx.entities.ServiceItem.subscribe(cb)), [client]);
+    const { data: held } = useQuery({
+        queryKey,
+        queryFn: async () => [...new Set((await keryx.entities.ServiceItem.filter({ serviceId: { $in: ids } })).map((it) => it.serviceId))],
+        enabled: ids.length > 0,
+        // One culto more or less asks again: what is known of the others holds meanwhile.
+        placeholderData: (was) => was,
+    });
+    return useMemo(() => (held ? plannedCultos(services, held, sent) : services), [services, held, sent]);
 }
 
 // Mídia and the background library are separate (owner's decision
