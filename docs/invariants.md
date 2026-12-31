@@ -228,6 +228,7 @@ A file named without a folder: `.cjs` is in `electron/` (`db/` too), `.jsx` and 
 
 ## The console's lists
 
+- Every read runs without internet (`networkMode: "always"` in src/lib/query-client.js): the data is this computer's, and React Query's default stops all of them at the browser's `offline` event, so with the church's Wi-Fi down an item added to the Setlist did not show until it was back. `refetchOnReconnect` is said there too, for "always" turns it off and a network screen needs it. A query of its own never sets another `networkMode`. (query-client.test.mjs)
 - A row's stage is built when its drag starts or it is used, never while it is drawn: `stageDragProps` takes a function. Built for every row at every slide, it froze a big library. (dragStage.js)
 - The Biblioteca's rows are `React.memo`: a new thing a row shows is a prop that keeps its identity (never an inline function, object or glyph), and a new thing it does goes in `acts.current`. (Library.jsx; libraryRows.test.mjs)
 - Never change an array of rows in place, make a new one: `syncedSongsForMedia` indexes the songs once per array. (videoSound.js, listCache.js)
