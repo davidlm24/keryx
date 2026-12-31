@@ -9,11 +9,18 @@
 //     That clip's picture back on them (Desfazer, Mostrar o vídeo) plays on.
 //   - Only what was playing comes back, once: Tocar pressed meanwhile, or
 //     another sound in its place, and it is the operator's again.
+//   - The other way round, a sound started over the aviso (or Tocar on the one
+//     that waits) silences the aviso's music while it, or its sequence, is on
+//     (owner 2026-12-27; `hushed`, live-state.mjs): there is no notice then.
 //   - "Tocar junto" (Transições) is the church asking for both.
 //   - Locked, the player does not move: it waits for the screens.
 import { heard } from "../../../shared/live-state.mjs";
 import { soundPlan } from "../soundPlan.js";
 import { playedOut } from "./player.js";
+
+// Giving it back is not the operator starting a sound: in a sequence, the next
+// aviso with music still has it.
+const BESIDE = { transition: { mode: "mix" } };
 
 // What it holds: { key, held }. `key`: the aviso already seen to; `held`: the
 // music waiting ({ url, shownAt, position }), known again after a Desfazer
@@ -47,7 +54,7 @@ const whereHeld = (live, held) => (live.audio ? "audio" : ["video", "media"].fin
 
 // -> (live, prefs) => the operations to run now ([[op, args]]), or null.
 export function createNoticeMusic(store = noticeStore()) {
-    const transport = (action, layer = "audio") => [["transport", { layer, action }]];
+    const transport = (action, layer = "audio", more = {}) => [["transport", { layer, action, ...more }]];
     return function look(live, prefs) {
         if (!live) return null;
         const { audio, locked } = live;
@@ -62,6 +69,6 @@ export function createNoticeMusic(store = noticeStore()) {
         }
         const goesOn = !notice && held && !locked && whereHeld(live, held);
         keep({ key: notice ? was.key : null, held: goesOn ? null : held });
-        return goesOn ? transport("play", goesOn) : null;
+        return goesOn ? transport("play", goesOn, BESIDE) : null;
     };
 }

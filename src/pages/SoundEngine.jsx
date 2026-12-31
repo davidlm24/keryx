@@ -117,9 +117,10 @@ function useSoundOut() {
     }, []);
 }
 
-// An Escola activity's discussion time: the clock ticks only while one is on air.
+// The Escola's discussion time (an activity's, or its timer's): the clock
+// ticks only while one is on air.
 function ActivityBell({ live }) {
-    const discussing = Boolean(live?.content?.revealed);
+    const discussing = Boolean(live?.content?.revealed || live?.tool?.bell);
     const now = useLiveNow(1000, discussing);
     const bell = discussing ? soundPlan(live, now).bell : null;
     return bell ? <Chime key={bell} /> : null;

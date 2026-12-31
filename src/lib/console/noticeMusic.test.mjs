@@ -8,6 +8,7 @@ import { createNoticeMusic, noticeStore } from "./noticeMusic.js";
 import { createAirWatch } from "./airWatch.js";
 import { markNotices } from "./noticeFiles.js";
 import { undoEndOps, undoVideoLeft } from "./restore.js";
+import { sequenceNow } from "./noticeList.js";
 import { sendOps } from "./sendChain.js";
 import { stageFromMedia, stageFromPiece, stageOp } from "./stage.js";
 import { withTransitions } from "./transitions.js";
@@ -138,6 +139,93 @@ test("another sound sent meanwhile takes its place: nothing of the old one comes
     a.act(40, "audio.show", { kind: "audio", url: http("c.mp3"), title: "c", transition: { mode: "cut" } });
     a.act(50, "communication.clear");
     assert.deepEqual([a.sent, a.doc.audio.url], [["transport audio pause"], http("c.mp3")]);
+});
+
+// The owner's answer of 2026-12-27: "Silence the aviso's music. Only the sound
+// you just started plays; the aviso stays on screen without music."
+const send = (a, sec, op, args, p = prefs) => a.act(sec, op, withTransitions(op, args, p));
+const song = { kind: "audio", url: http("c.mp3"), title: "c" };
+const clip = { kind: "video", url: http("clipe.mp4"), title: "Clipe" };
+
+test("a sound started over an aviso with music silences the aviso's, which stays on the screens", () => {
+    for (const [op, args] of [["audio.show", song], ["audio.show", { ...song, bed: true }], ["audio.playlist", { items: [song] }], ["video.show", clip]]) {
+        const a = air();
+        send(a, 0, "communication.show", { item: loud() });
+        send(a, 10, op, args);
+        assert.equal(soundPlan(a.doc, a.at).notice, null, op);
+        assert.equal((a.doc.audio || a.doc.video).playback.paused, false);
+        assert.deepEqual([a.doc.communication.item.id, a.doc.communication.startedAt, a.sent], ["n", T, []], "it is still on, its count untouched");
+        // The sound stopped: the aviso does not start singing again by itself.
+        send(a, 20, a.doc.audio ? "audio.clear" : "video.clear", {});
+        assert.deepEqual(a.plays(), []);
+        // The same aviso sent again is a new one.
+        send(a, 30, "communication.show", { item: loud() });
+        assert.deepEqual(a.plays(), [http("contagem.mp3")]);
+    }
+    // Nothing that sounds: the aviso's music plays on.
+    const mute = air();
+    send(mute, 0, "communication.show", { item: loud() });
+    send(mute, 10, "video.show", { ...clip, muted: true });
+    assert.deepEqual(mute.plays(), [http("contagem.mp3")]);
+});
+
+test("Tocar, or Próximo, on the music that waits is a sound started too; the bar and the volume are not", () => {
+    for (const [op, args] of [["transport", { layer: "audio", action: "play" }], ["playlist.goTo", { layer: "audio", index: 1 }]]) {
+        const a = air();
+        send(a, 0, "audio.playlist", { items: list.items });
+        send(a, 10, "communication.show", { item: loud() });
+        send(a, 12, "transport", { layer: "audio", action: "seek", time: 40 });
+        send(a, 13, "transport", { layer: "audio", action: "volume", volume: 0.5 });
+        assert.deepEqual(a.plays(), [http("contagem.mp3")]);
+        send(a, 15, op, args);
+        assert.deepEqual(a.plays(), [a.doc.audio.url], op);
+        send(a, 20, "transport", { layer: "audio", action: "pause" });
+        send(a, 30, "communication.clear", {});
+        assert.deepEqual([a.plays(), a.sent], [[], ["transport audio pause"]], "his from there");
+    }
+    // The Mídia under the aviso is not heard: nothing gives way to it.
+    const under = air();
+    send(under, 0, "media.show", clip);
+    send(under, 5, "transport", { layer: "media", action: "pause" });
+    under.act(10, [{ op: "communication.show", args: { item: loud() } }]);
+    if (under.doc.media) {
+        send(under, 15, "transport", { layer: "media", action: "play" });
+        assert.deepEqual(under.plays(), [http("contagem.mp3")]);
+    }
+});
+
+test("in a sequence the sound started stays for all of it, Anterior too, and Tocar junto keeps both", () => {
+    const many = { playlist: [loud(), quiet, loud({ id: "m" })], index: 0 };
+    for (const from of [0, 1]) {
+        const a = air();
+        send(a, 0, "communication.show", { ...many, index: from });
+        send(a, 5, "audio.show", song);
+        for (let i = 0; i < 3; i++) {
+            send(a, 10 + i, "communication.advance", { fromIndex: (from + i) % 3 });
+            assert.deepEqual(a.plays(), [song.url], `from ${from}, step ${i}`);
+        }
+        assert.deepEqual(a.sent, []);
+    }
+    const long = air();
+    send(long, 0, "communication.show", { playlist: Array.from({ length: 25 }, (_, i) => loud({ id: `n${i}` })), index: 3 });
+    send(long, 5, "audio.show", song);
+    long.act(10, sequenceNow(long.doc).step(-1).map(([op, args]) => ({ op, args })));
+    assert.deepEqual([long.doc.communication.playlistIndex, long.plays()], [2, [song.url]]);
+    const mix = { ...prefs, media_transition: "mix" };
+    const both = air(createNoticeMusic(), mix);
+    send(both, 0, "communication.show", { item: loud() }, mix);
+    send(both, 10, "audio.show", song, mix);
+    assert.deepEqual(both.plays(), [song.url, http("contagem.mp3")]);
+});
+
+test("Esc and its Desfazer: the aviso silenced comes back silent, the song sounding", () => {
+    const a = air();
+    send(a, 0, "communication.show", { item: loud() });
+    send(a, 10, "audio.show", song);
+    const before = a.doc;
+    a.act(20, "clear");
+    a.act(22, undoEndOps(before, T + 20_000).map(([op, args, more]) => ({ op, args: withTransitions(op, args, prefs), ...more })));
+    assert.deepEqual([a.doc.communication.item.id, a.plays(), a.sent], ["n", [song.url], []]);
 });
 
 test("a clip that became sound for the aviso plays on when its picture comes back", () => {

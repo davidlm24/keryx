@@ -1,8 +1,7 @@
 // What a category's rename or deletion (library/FundoCategories.jsx) moves,
 // all or nothing: a name left on some of the files came back as a category
-// of its own, and the same rename was then refused, "Já existe" (audit
-// DEZ-445). So the files go first and the church's list changes after them.
-// Pure but for the store: tested in categoryMoves.test.mjs.
+// of its own (audit DEZ-445). So the files go first and the church's list
+// changes after them. Pure but for the store: tested in categoryMoves.test.mjs.
 import { saveTogether } from "./saveTogether.js";
 
 // store: keryx.entities.Media; rows: the files.

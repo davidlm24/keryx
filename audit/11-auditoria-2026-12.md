@@ -161,7 +161,7 @@ Do registro antigo havia 83 linhas abertas. Só duas estavam resolvidas por inte
 
 **Os 14 pontos que as seções 7 e 8 deixaram em aberto têm resposta.** Falta só saber se a função `relato` já foi publicada de novo no Supabase.
 
-**Construídos, no mesmo PR desta seção:**
+**Construídos primeiro, os visuais (#581):**
 
 - O Aviso rápido aparece por cima do Logo; a Tela preta continua escondendo (DEZ-390).
 - O texto escondido em Camadas aparece como "Texto oculto", em cinza, na Setlist, nos Slides, em No ar, em Saídas e no Multiview. O Palco continua com a letra.
@@ -171,13 +171,14 @@ Do registro antigo havia 83 linhas abertas. Só duas estavam resolvidas por inte
 - Bíblia e músicas tem uma etiqueta por grupo.
 - A Sequência de um aviso mostra "Copiando o arquivo…" (DEZ-164).
 
-**Decididos, ainda por construir:**
+**Construídos depois, os de comportamento:**
 
-- Um som começado por cima de um aviso com música tira a música do aviso; o aviso fica na tela, e Tocar junto continua valendo.
+- Um som começado por cima de um aviso com música cala a música do aviso; o aviso fica na tela, e Tocar junto continua valendo (DEZ-392).
 - O Timer de discussão da Escola toca o sino no fim, só ele (DEZ-350).
 - Renomear uma categoria para o nome de outra pergunta e junta as duas (DEZ-445).
 - Um fundo em uso não pode ser excluído, e o KERYX diz o que o usa. Troca a regra do #556 (DEZ-380).
 - Quem entra na Escala sem função fica só com o nome; um "Equipe" já salvo fica.
-- A presença é guardada uma a uma, numa tabela nova que sincroniza, com plano próprio (DEZ-336).
+
+**Decidido, ainda por construir:** a presença é guardada uma a uma, numa tabela nova que sincroniza, com plano próprio (DEZ-336).
 
 **Sem código:** abaixo de 1400 px, Ferramentas começa na bandeja e abre pelo Ver (UX-007).

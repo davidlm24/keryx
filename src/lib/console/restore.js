@@ -24,7 +24,7 @@ export function restoreArgs(entry, startOf = null) {
     if (entry.layer === "content") return ["content.show", { kind: d.kind, ref: d.ref, title: d.title, artist: d.artist, slides: d.slides, index: d.index, style: d.style, stage: d.stage, audio: d.audio, follow: d.follow, ends: d.ends, starts: d.starts, introMode: d.intro ? d.introMode || "blank" : d.introMode, intro: Boolean(d.intro), revealed: d.revealed }];
     if (entry.layer === "media") return d.playlist ? ["media.playlist", { items: d.playlist, index: d.playlistIndex }] : ["media.show", { kind: d.kind, url: d.url, title: d.title, duration: d.duration, id: d.id, poster: d.poster, notes: d.notes, ...startArgs({ url: d.url, at: startOf?.(d) }, d.url) }];
     if (entry.layer === "communication") return d.playlist ? ["communication.show", { playlist: d.playlist, index: d.playlistIndex }] : ["communication.show", { item: d.item }];
-    if (entry.layer === "tool") return ["tool.show", { mode: d.mode, text: d.text, style: d.style, durationMs: d.mode === "timer" ? Math.max(1, d.endsAt - d.startedAt) : undefined }];
+    if (entry.layer === "tool") return ["tool.show", { mode: d.mode, text: d.text, style: d.style, durationMs: d.mode === "timer" ? Math.max(1, d.endsAt - d.startedAt) : undefined, ...(d.bell ? { bell: true } : {}) }];
     throw new Error(`Entrada de histórico desconhecida: ${entry.layer}`);
 }
 
@@ -106,6 +106,8 @@ export function undoEndOps(before, endedAt, kept = null, startOf = null, now = b
         if (op[1].revealed) op[1].revealed = Object.fromEntries(Object.entries(op[1].revealed).map(([i, r]) => [i, moved(r, ms, "at")]));
         // A list starts each item at 0 ("Tocar todos" has no Início).
         if (layer === "media") op[1] = { ...op[1], ...goesOn(before.media, endedAt, before.media.playlist ? 0 : from(before.media)) };
+        // Its music had given way to another sound: silent again.
+        if (layer === "communication" && before.communication.hushed) op[1].hushed = true;
         if (layer === "tool") op[1] = moved({ ...op[1], startedAt: before.tool.startedAt, endsAt: before.tool.endsAt }, ms, "startedAt", "endsAt");
         const follow = layer === "content" && before.content.follow;
         const beside = follow ? { follow: follow.clock ? { ...follow, clock: moved(follow.clock, ms, "at") } : follow }

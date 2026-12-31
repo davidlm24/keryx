@@ -4,7 +4,8 @@ import { soundPlan, mediaSoundOf, stillFading, heard, heardSince, BELL_MS } from
 import { screenExitMs, videoExitMs, ghostStart, ghostTrack } from "./exitFade.js";
 import { applyOp, emptyState, restoreState } from "../../shared/live-state.mjs";
 import { applyBatch } from "../../shared/live-batch.mjs";
-import { undoEndOps } from "./console/restore.js";
+import { restoreArgs, undoEndOps } from "./console/restore.js";
+import { stageFromTool, stageOp } from "./console/stage.js";
 
 const T0 = 1_000_000;
 const run = (ops, state = emptyState(T0)) => ops.reduce((s, [op, args, now = T0]) => applyOp(s, op, args, now), state);
@@ -109,6 +110,29 @@ test("an activity's discussion time rings once as it runs out", () => {
     }
     // Another item over the question is what the class is on now: no bell.
     assert.equal(soundPlan(applyOp(s, "media.show", video, T0 + 5000), end).bell, null);
+});
+
+test("the Escola's Timer de discussão rings as it ends, and no other timer does (DEZ-350, owner 2026-12-27)", () => {
+    const [op, args] = stageOp(stageFromTool("timer", { minutes: 2, bell: true }));
+    const s = applyOp(emptyState(T0), op, args, T0);
+    const end = T0 + 120_000;
+    assert.equal(soundPlan(s, end - 1).bell, null);
+    assert.equal(soundPlan(s, end).bell, end);
+    assert.equal(soundPlan(s, end + BELL_MS).bell, null, "a window opened later stays quiet");
+    assert.equal(soundPlan(applyOp(s, "screen.set", { mode: "black" }, T0 + 5000), end).bell, end, "under Tela preta too");
+    // More time given: it rings at the new end.
+    const more = applyOp(s, "tool.adjust", { deltaMs: 60_000 }, T0 + 5000);
+    assert.equal(soundPlan(more, end).bell, null);
+    assert.equal(soundPlan(more, end + 60_000).bell, end + 60_000);
+    // Put back by Voltar ao anterior or a Desfazer it still rings.
+    assert.equal(restoreArgs({ layer: "tool", data: s.tool })[1].bell, true);
+    // Off the air, or another item in its place: no bell.
+    assert.equal(soundPlan(applyOp(s, "tool.clear", {}, T0 + 5000), end).bell, null);
+    const [, plain] = stageOp(stageFromTool("timer", { minutes: 2 }));
+    assert.equal("bell" in plain, false);
+    const other = applyOp(emptyState(T0), "tool.show", plain, T0);
+    assert.equal(soundPlan(other, end).bell, null);
+    assert.equal("bell" in other.tool, false);
 });
 
 // EXT-001: a song's Fim fades its clip out for up to 10 s, and a Desfazer

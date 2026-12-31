@@ -41,6 +41,6 @@ export function sequenceNow(live) {
     const steps = (count) => Array.from({ length: count }, (_, i) => ["communication.advance", { fromIndex: (at + i) % n }]);
     return {
         title: "Avisos", pos: `${at + 1}/${n}`, name: nameOf(comm.item || {}),
-        step: (d) => (d > 0 ? steps(1) : n - 1 <= MAX_STEPS ? steps(n - 1) : [["communication.show", { playlist: comm.playlist, index: (at + n - 1) % n }]]),
+        step: (d) => (d > 0 ? steps(1) : n - 1 <= MAX_STEPS ? steps(n - 1) : [["communication.show", { playlist: comm.playlist, index: (at + n - 1) % n, ...(comm.hushed ? { hushed: true } : {}) }]]),
     };
 }

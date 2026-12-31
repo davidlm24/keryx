@@ -46,6 +46,7 @@ test("reserved names are refused; Outros never renamed or deleted", () => {
     assert.deepEqual(addMediaCategory(list, "Jovens").list, [...list, "Jovens"]);
     assert.ok(addMediaCategory(list, "louvor").error);
     assert.deepEqual(renameMediaCategory(list, "Louvor", "Adoração").list, ["Pregação", "Adoração", "Avisos", "Testemunho", "Outros"]);
+    assert.deepEqual(renameMediaCategory(list, "Louvor", "avisos"), { list: ["Pregação", "Avisos", "Testemunho", "Outros"], name: "Avisos", joins: "Avisos" });
     assert.ok(renameMediaCategory(list, FALLBACK_CATEGORY, "Diversos").error);
     assert.ok(removeMediaCategory(list, FALLBACK_CATEGORY).error);
     assert.deepEqual(removeMediaCategory(list, "Avisos").list, ["Pregação", "Louvor", "Testemunho", "Outros"]);

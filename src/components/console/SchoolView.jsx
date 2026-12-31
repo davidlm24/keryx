@@ -345,7 +345,7 @@ export default function SchoolView({ c, logoUrl, media, onSend, onAddToSetlist, 
                         <span className="kx-glyph"><Icon name="clock" /></span>
                         <div className="kx-row-main"><div className="kx-row-title">Timer de discussão</div><div className="kx-row-meta">vai à Prévia como qualquer item</div></div>
                         <select className="pl-pick" value={minutes} onChange={(e) => setMinutes(Number(e.target.value))} aria-label="Minutos">{[2, 3, 5, 10, 15].map((n) => <option key={n} value={n}>{n} min</option>)}</select>
-                        <Btn small onClick={() => c.setPrev(stageFromTool("timer", { minutes }))}>Pôr na prévia</Btn>
+                        <Btn small onClick={() => c.setPrev(stageFromTool("timer", { minutes, bell: true }))}>Pôr na prévia</Btn>
                     </div>
                 </Panel>
             </div>

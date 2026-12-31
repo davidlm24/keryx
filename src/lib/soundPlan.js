@@ -9,9 +9,11 @@
 //   - video: the video channel, always (it played over everything);
 //   - audio: the audio channel, always (and its `leaving`, exitFade.js);
 //   - track: a song's playback sent with the text (content.audio);
-//   - notice: an aviso's background audio, and chime its sound alert;
-//   - bell: an Escola activity's discussion time running out (the chime
-//     once, within 4 s of the end: a window opened later stays quiet).
+//   - notice: an aviso's background audio (until another sound starts over
+//     it: `hushed`), and chime its sound alert;
+//   - bell: the end of an Escola's discussion time, an activity's or its
+//     Timer de discussão's (tool.bell; no other timer rings): the chime
+//     once, within 4 s of the end: a window opened later stays quiet.
 // Tela preta and Logo only cover the screens: what is on air sounds on under
 // them (owner 2026-12-07, airActions.js; until 12/2026 they silenced the
 // media layer, and an aviso's chime rang again when the cover came off).
@@ -23,6 +25,7 @@ import { discussionTime } from "./activity.js";
 const AV = new Set(["video", "youtube"]);
 const isUrl = (v) => typeof v === "string" && (v.startsWith("http") || v.startsWith("data:") || v.startsWith("blob:") || v.startsWith("/"));
 export const BELL_MS = 4000;
+export const toolRings = (tool, now) => Boolean(tool.bell && now >= tool.endsAt && now - tool.endsAt < BELL_MS);
 
 // The live state as it is heard: nothing covers it.
 export const heard = (live) => (live && live.screen !== "show" ? { ...live, screen: "show" } : live);
@@ -45,12 +48,13 @@ export function soundPlan(live, now = 0, since = 0) {
         const t = discussionTime(activity, revealOf(content), now);
         if (t.done && now - t.endsAt < BELL_MS) bell = t.endsAt;
     }
+    if (layer === "tool" && toolRings(live.tool, now)) bell = live.tool.endsAt;
     return {
         media: layer === "media" && AV.has(live.media?.kind) ? live.media : null,
         video: live?.video || null,
         audio: live?.audio || null,
         track: content?.audio && starts(content.startedAt) ? { src: content.audio, key: content.startedAt } : null,
-        notice: comm && isUrl(item.background_audio) && starts(comm.startedAt) ? { src: item.background_audio, key: comm.startedAt } : null,
+        notice: comm && !comm.hushed && isUrl(item.background_audio) && starts(comm.startedAt) ? { src: item.background_audio, key: comm.startedAt } : null,
         chime: comm && item.sound_alert && starts(comm.startedAt) ? comm.startedAt : null,
         bell,
     };

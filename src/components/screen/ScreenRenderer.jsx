@@ -131,6 +131,7 @@ function Screen({ state, now, logoUrl = "", preview = false, motion = false, aud
                     ? <Suspense fallback={null}><ActivityView content={state.content} now={now} audio={sound} look={activityLook(state.content, showTitle, still)} /></Suspense>
                     : <Lyrics content={state.content} plain={plain} showTitle={showTitle} still={still} fades={!still && !(preview && calmComputer())} left={left} exit={ghost && (nothingAfter(state, under) ? ghost.ms : 0)} />)}
                 {layer === "tool" && <Tool tool={state.tool} now={now} />}
+                {layer === "tool" && sound && state.tool.bell && now >= state.tool.endsAt && now - state.tool.endsAt < 4000 && <Chime key={state.tool.endsAt} />}
                 {layer === "communication" && <Communication comm={state.communication} now={now} logoUrl={logoUrl} preview={preview} motion={motion} audio={sound} />}
                 {layer === "media" && (preview ? <MediaPoster media={state.media} motion={motion} /> : <LiveMediaView media={state.media} fadeOut={fadeOut} muted={!audio} />)}
             </div>
@@ -662,7 +663,7 @@ function Communication({ comm, now, logoUrl, preview, motion, audio }) {
         <>
             {picture && <><div key={file.index} className="ks-bg-img" style={{ backgroundImage: `url(${picture})` }} /><div className="ks-bg-dim" /></>}
             {video && <><video key={`${video}${file?.index ?? ""}`} className="ks-bg-video" src={video} autoPlay={playing} loop={!file || file.count === 1} muted playsInline preload="metadata" /><div className="ks-bg-dim" /></>}
-            {audio && isUrl(item.background_audio) && <audio key={comm.startedAt} src={item.background_audio} autoPlay loop className="hidden" />}
+            {audio && !comm.hushed && isUrl(item.background_audio) && <audio key={comm.startedAt} src={item.background_audio} autoPlay loop className="hidden" />}
             {audio && item.sound_alert && <Chime key={comm.startedAt} />}
             <div ref={boxRef} className={`ks-comm ks-comm-${item.type || "announcement"} ks-al-${item.text_position_h || "center"} ks-pos-${item.text_position_v || "middle"}`} style={{ "--ks-size": `calc(${NOTICE_CQW[item.font_size] || NOTICE_CQW.large} * var(--fit, 1))` }}>
                 {item.type === "attention" && <div className="ks-comm-flag">Atenção</div>}

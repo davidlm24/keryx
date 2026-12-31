@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { NOUNS, nameList, serviceName, itemsUsing, setlistLines, templateLines, templatesWithout, versionLines, themeLines, noDefaultLeft, bulkDeleteQuestion, renumberPlan, deletedSay, backgroundQuestion, backgroundSay, backgroundAction, backgroundRemoval, prefsAfterDelete, takenOutSay, deleteCulto, plannedCultos, unsureCultos } from "./bulkDelete.js";
+import { inUseNotice, UNREAD_USE, NOUNS, nameList, serviceName, itemsUsing, setlistLines, templateLines, templatesWithout, versionLines, themeLines, noDefaultLeft, bulkDeleteQuestion, renumberPlan, deletedSay, backgroundQuestion, backgroundSay, backgroundAction, backgroundRemoval, prefsAfterDelete, takenOutSay, deleteCulto, plannedCultos, unsureCultos } from "./bulkDelete.js";
 import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
@@ -151,11 +151,27 @@ test("Tirar dos fundos for several: one question that says where each origin goe
     assert.deepEqual(factory.warn, ["1 vem com o KERYX e sai da biblioteca de vez: para usar de novo, traga a imagem do computador."]);
     assert.equal(focusesCancel(factory), true, "nothing gives it back: it opens on Cancelar");
     assert.equal(backgroundQuestion({ skipped: [b("Campo")] }), null, "nothing can go further");
-    assert.equal(backgroundQuestion({ delete: [b("Cruz")] }, "1 tema usa este fundo: continua como está.").text, "1 tema usa este fundo: continua como está.");
+    // In use (owner 2026-12-27): it stays, and the question says which and why.
+    assert.equal(backgroundQuestion({ delete: [b("Cruz")], used: [[b("Praia"), ['Tema "Noite"', "Tela ociosa"]]] }).text, '1 está em uso e fica: Praia (Tema "Noite", Tela ociosa).');
+    assert.equal(backgroundQuestion({ used: [[b("Praia"), ["Tela ociosa"]]] }), null, "nothing goes: inUseNotice instead");
     const soft = backgroundQuestion({ untrack: [b("Igreja")] });
     assert.equal(soft.title, "Tirar o fundo?", "only a Mídia picture: Tirar");
     assert.deepEqual(soft.warn, []);
     assert.equal(focusesCancel(soft), false, "the Mídia keeps it: it opens on Tirar");
+});
+
+test("a background in use is not deleted: who uses it is said instead (owner 2026-12-27)", () => {
+    const one = inUseNotice([[{ name: "Praia" }, ['Tema "Noite"']]]);
+    assert.equal(one.title, '"Praia" está em uso');
+    assert.deepEqual(one.list, ['Tema "Noite"']);
+    assert.equal(one.text, "O fundo continua na biblioteca. Para tirar, escolha antes outro fundo ali.");
+    assert.equal(focusesCancel(one), true, "its one button, Fechar");
+    const blind = inUseNotice([[{ name: "Praia" }, [UNREAD_USE]]]);
+    assert.deepEqual([blind.title, blind.list], ["Não deu para tirar da biblioteca", undefined], "not said to be in use");
+    const two = inUseNotice([[{ name: "Praia" }, ['Tema "Noite"', "Tela ociosa"]], [{ name: "Mar" }, ["Setlist"]]]);
+    assert.equal(two.title, "Os 2 fundos estão em uso");
+    assert.deepEqual(two.list, ['Praia (Tema "Noite", Tela ociosa)', "Mar (Setlist)"]);
+    assert.match(two.text, /^Eles continuam na biblioteca\. .* em cada um desses lugares\.$/);
 });
 
 test("the marked backgrounds' action: Excluir with the trash when anything goes for good (owner 2026-10-22/23)", () => {
@@ -199,7 +215,9 @@ test("several backgrounds out at once: each origin its way, one plan (owner 2026
     assert.deepEqual(plan.skipped.map((b) => b.source), ["bundled:b"], "already excluded: nowhere further");
     assert.deepEqual(plan.delete.map((b) => b.mediaId), ["m1", "m3"], "the files sent here are deleted");
     assert.deepEqual(plan.untrack.map((b) => b.source), ["http://h/media/midia.png"], "a Mídia picture only leaves the backgrounds");
-    assert.deepEqual(backgroundRemoval([]), { exclude: [], delete: [], untrack: [], skipped: [] });
+    assert.deepEqual(backgroundRemoval([]), { exclude: [], delete: [], untrack: [], skipped: [], used: [] });
+    const some = backgroundRemoval(plan.delete, (url) => (url.endsWith("own.png") ? ['Tema "Noite"'] : []));
+    assert.deepEqual([some.delete.map((b) => b.mediaId), some.used.map(([b, names]) => [b.mediaId, names])], [["m3"], [["m1", ['Tema "Noite"']]]], "one in use stays");
 
     const media = [
         { id: "m1", file_url: "http://h/media/own.png" }, { id: "m3", file_url: "http://h/media/twice.png" },

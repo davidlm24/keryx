@@ -176,10 +176,13 @@ export function stageFromPieceList(all) {
 export const timerTitle = (seconds) => `Timer ${seconds % 60 ? mmss(seconds) : `${seconds / 60} min`}`;
 // `seconds`: a Setlist timer's own length, which need not be whole minutes
 // (DEZ-432, DEZ-163: "Timer 1:30" counted from 2:00).
-export function stageFromTool(mode, { text = "", minutes = 5, seconds = minutes * 60 } = {}) {
+// `bell`: it rings as it ends, the Escola's Timer de discussão alone (owner
+// 2026-12-27, DEZ-350); the count before a culto ends in silence.
+export function stageFromTool(mode, { text = "", minutes = 5, seconds = minutes * 60, bell = false } = {}) {
     const titles = { clock: "Relógio", stopwatch: "Cronômetro", timer: timerTitle(seconds), freetext: "Texto livre" };
     const args = { mode, text };
     if (mode === "timer") args.durationMs = seconds * 1000;
+    if (bell) args.bell = true;
     return { kind: "tool", id: `tool:${mode}:${text}:${seconds / 60}`, title: titles[mode], meta: "Ferramenta", slides: mode === "freetext" ? [{ text }] : [], index: 0, op: "tool.show", args };
 }
 

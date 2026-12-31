@@ -3,8 +3,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
     sourceOf, backgroundList, visibleBackgrounds, backgroundActions, categoriesOf, backgroundDefaults, backgroundLook, bgInForce, withBackgroundDefaults, tileActions, savePref, followLook, themeOnScreen,
-    CATEGORY_SUGGESTIONS, normalizeCategories, categoryList, managedCategories, addCategory, renameCategory, removeCategory, moveCategory, inCategory,
+    CATEGORY_SUGGESTIONS, normalizeCategories, categoryList, managedCategories, addCategory, renameCategory, removeCategory, moveCategory, inCategory, joinQuestion,
 } from "./backgroundPrefs.js";
+import { focusesCancel } from "./confirm.js";
 import { bundledBackgrounds, bundledBackgroundId } from "../backgrounds.js";
 import { bgSpec, bgFields } from "./backgroundSpec.js";
 import { themeBackgroundArgs, fundoSummary } from "./themes.js";
@@ -73,7 +74,7 @@ test("create, rename, delete and reorder a category", () => {
 
     assert.deepEqual(renameCategory(list, "Natureza", "Paisagens"), { list: ["Adoração", "Paisagens", "Outros"], name: "Paisagens" });
     assert.deepEqual(renameCategory(list, "Natureza", "natureza").list, ["Adoração", "natureza", "Outros"], "a change of case is a rename");
-    assert.ok(renameCategory(list, "Natureza", "Adoração").error);
+    assert.ok(renameCategory(list, "Natureza", "Suas imagens").error, "the church's own images are not a category");
     assert.ok(renameCategory(list, "Outros", "Diversos").error, "Outros keeps its name");
     assert.deepEqual(renameCategory(list, "Batismo", "Batismos").list, ["Adoração", "Natureza", "Outros", "Batismos"], "a name in use outside the list joins it");
 
@@ -83,6 +84,21 @@ test("create, rename, delete and reorder a category", () => {
     assert.deepEqual(moveCategory(list, "Natureza", -1), ["Natureza", "Adoração", "Outros"]);
     assert.deepEqual(moveCategory(list, "Outros", 1), list, "at the end: the same");
     assert.deepEqual(moveCategory(list, "Nenhuma", 1), list);
+});
+
+test("a rename onto another category's name joins the two, after a question (DEZ-445)", () => {
+    const list = ["Adoração", "Natureza", "Outros"];
+    assert.deepEqual(renameCategory(list, "Natureza", " adoração "), { list: ["Adoração", "Outros"], name: "Adoração", joins: "Adoração" }, "with the name that is there");
+    assert.deepEqual(renameCategory(list, "Natureza", "Outros").list, ["Adoração", "Outros"]);
+    assert.equal(renameCategory(list, "Natureza", "natureza").joins, undefined, "a change of case is not a join");
+    assert.ok(renameCategory(list, "Outros", "Adoração").error, "Outros never goes");
+
+    const q = joinQuestion("Natureza", "Adoração", 12, ["fundo", "fundos"]);
+    assert.equal(q.title, 'Juntar "Natureza" com "Adoração"?');
+    assert.match(q.text, /12 fundos vão de "Natureza" para ela, e "Natureza" sai da lista\. Não dá para desfazer\./);
+    assert.equal(focusesCancel(q), true);
+    assert.match(joinQuestion("A", "B", 1, ["arquivo", "arquivos"], "Sai do GERAR.").text, /1 arquivo vai .* Sai do GERAR\.$/);
+    assert.match(joinQuestion("A", "B", 0, ["arquivo", "arquivos"]).text, /"A" está vazia/);
 });
 
 test("a rename or a delete moves the factory photos with no settings too", () => {

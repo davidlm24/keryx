@@ -423,7 +423,8 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   Próximo, `playlist.goTo`, take `transition` and fade only the track they
   stop), the Fundo's video is muted. An aviso with music of its own pauses the
   player's, which goes on when it leaves, unless Tocar junto (noticeMusic.js, the
-  console's; owner 2026-12-22, mark 24 = A). **Esc stops the player's music**
+  console's; owner 2026-12-22, mark 24 = A); a sound started over that aviso
+  silences the aviso's music (`hushed`; owner 2026-12-27). **Esc stops the player's music**
   (owner 2026-10-17, Rodada G3 — reverses 2026-10-07, when the audio
   channel survived Esc; no switch keeps it) — **except a fundo musical**
   (owner 2026-12-01, after a Saturday when every Esc that took a verse off
@@ -697,10 +698,10 @@ stack, how to run it, the backend wiring, the data model and the known gaps.
   computer, so "Excluir…" asks with `danger`); a file sent or brought in is
   deleted (its Media row, and its BackgroundPref unless another copy is a
   background); a Mídia picture is "Tirar dos fundos" (its BackgroundPref
-  goes, the Mídia keeps it). While a theme, a culto, an aviso, a screen's drawing or the screens
-  still show the file, the BackgroundPref of either is only hidden, for its
-  dim and blur (`backgroundUse.js`; the December audit's DEZ-380, still for
-  the owner to confirm), and "Trazer da Mídia…" brings it back.
+  goes, the Mídia keeps it). **One in use stays** (owner 2026-12-27): the
+  question's place is taken by who uses it, by name (`backgroundUse.js`,
+  `inUseNotice`); of several marked only the free ones go. A Mídia file hidden
+  before that rule comes back by "Trazer da Mídia…".
   A hidden row (an old Oculto too) is never
   listed and offers nothing (`backgroundActions` → []). **The
   categories are the church's** (owner 2026-10-16), **edited inside the

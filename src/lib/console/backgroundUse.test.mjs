@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { backgroundUse, broughtBack, bringable } from "./backgroundUse.js";
-import { prefsAfterDelete } from "./bulkDelete.js";
+import { backgroundUse, broughtBack, bringable, ON_AIR_USE } from "./backgroundUse.js";
+import { prefsAfterDelete, UNREAD_USE } from "./bulkDelete.js";
 import { backgroundList, visibleBackgrounds, categoriesOf, withBackgroundDefaults } from "./backgroundPrefs.js";
 
 const CLIP = "http://127.0.0.1:7700/media/clipe.mp4";
@@ -9,32 +9,27 @@ const PIC = "http://127.0.0.1:7700/media/foto.webp";
 const FACTORY = "http://127.0.0.1:7700/media/bundled/backgrounds/a.webp";
 const spec = (value, kind = "video") => ({ kind, value });
 
-test("who still shows a background, by name (DEZ-380)", () => {
-    const say = (data, urls = [CLIP]) => { const u = backgroundUse(data); return [u.inUse(urls[0]), u.say(urls)]; };
-    assert.deepEqual(say({}), [false, ""]);
-    assert.deepEqual(say({ themes: [{ background: spec(CLIP) }, { background: spec(PIC, "image") }] }), [true, "1 tema usa este fundo: continua como está."]);
-    assert.deepEqual(say({ themes: [{ background: spec(CLIP) }, { background: spec(CLIP) }], services: [{ background: spec(CLIP) }], templates: [{ background: spec(CLIP) }] }), [true, "2 temas, 1 culto e 1 modelo de culto usam este fundo: continuam como estão."]);
-    assert.deepEqual(say({ themes: [{ background_image: PIC }], pieces: [{ background_image: PIC }, { background_video: CLIP }] }, [PIC]), [true, "1 tema e 1 aviso usam este fundo: continuam como estão."], "a theme from before backgrounds were one field");
-    assert.deepEqual(say({ user: { default_background: spec(PIC, "image") } }, [PIC]), [true, "O papel de parede da igreja usa este fundo: continua como está."]);
-    assert.deepEqual(say({ user: { idle_look: { bg: "media", media: spec(PIC, "image") } } }, [PIC]), [true, "A Tela ociosa usa este fundo: continua como está."]);
-    // An Escola material picks its Fundo in the same library, and takes the look from here when it is sent.
-    assert.deepEqual(say({ materials: [{ background_image: PIC }] }, [PIC]), [true, "1 material usa este fundo: continua como está."]);
-    assert.deepEqual(say({ pieces: [{ background_image: PIC }], materials: [{ background_image: PIC }, { background_image: PIC }] }, [PIC]), [true, "1 aviso e 2 materiais usam este fundo: continuam como estão."]);
-    // A screen's own drawing picks its Fundo in the same library (mark 13 = A).
-    assert.deepEqual(say({ screens: [{ design: { background: { image: PIC } } }, { design: null }, { design: { background: { image: "", color: "#101014" } } }] }, [PIC]), [true, "1 tela usa este fundo: continua como está."]);
-    assert.deepEqual(say({ screens: [{ design: { background: { image: PIC } } }, { design: { background: { image: PIC } } }], user: { default_background: spec(PIC, "image") } }, [PIC]), [true, "2 telas e o papel de parede da igreja usam este fundo: continuam como estão."]);
-    assert.deepEqual(say({ screens: null }), [true, ""]);
-    // Only on air (its theme was changed since): the look must stay, with nobody to name.
-    assert.deepEqual(say({ lives: [null, { background: spec(CLIP) }] }), [true, ""]);
-    assert.deepEqual(say({ lives: [{ defaultBackground: spec(CLIP) }] }), [true, ""]);
-    const several = backgroundUse({ themes: [{ background: spec(CLIP) }, { background: spec(PIC, "image") }] });
-    assert.equal(several.say([CLIP, PIC, "x"]), "2 temas usam algum deles: continuam como estão.");
-    // A list that could not be read: nothing is lost by a guess.
-    assert.deepEqual(say({ themes: null }), [true, ""]);
-    assert.deepEqual(say({ user: null }), [true, ""], "the profile too: it has the papel de parede and the Tela ociosa");
+test("who uses a background, each by its name (owner 2026-12-27)", () => {
+    const by = (data, url = CLIP) => { const u = backgroundUse(data); assert.equal(u.inUse(url), u.by(url).length > 0); return u.by(url); };
+    assert.deepEqual(by({}), []);
+    assert.deepEqual(by({ themes: [{ name: "Noite", background: spec(CLIP) }, { name: "Dia", background: spec(PIC, "image") }, { background: spec(CLIP) }] }), ['Tema "Noite"', "Tema sem nome"]);
+    assert.deepEqual(by({ services: [{ title: "Domingo", date: "2026-12-20", background: spec(CLIP) }, { service_type: "console", title: "Setlist", background: spec(CLIP) }], templates: [{ name: "Ceia", background: spec(CLIP) }] }), ['Culto "Domingo 20/12"', "Setlist", 'Modelo de culto "Ceia"']);
+    assert.deepEqual(by({ themes: [{ name: "Antigo", background_image: PIC }], pieces: [{ title: "Almoço", background_image: PIC }, { title: "Outro", background_video: CLIP }] }, PIC), ['Tema "Antigo"', 'Aviso "Almoço"'], "a theme from before backgrounds were one field");
+    assert.deepEqual(by({ user: { default_background: spec(PIC, "image"), idle_look: { bg: "media", media: spec(PIC, "image") } } }, PIC), ["Papel de parede da igreja", "Tela ociosa"]);
+    // An Escola material and a screen's own drawing pick their Fundo in the same library.
+    assert.deepEqual(by({ materials: [{ title: "Lição 3", background_image: PIC }] }, PIC), ['Material da Escola "Lição 3"']);
+    assert.deepEqual(by({ screens: [{ screen_path: "/StageView", design: { background: { image: PIC } } }, { name: "TV do hall", screen_path: "/Projection", design: { background: { image: PIC } } }, { design: null }] }, PIC), ['Tela "Palco"', 'Tela "TV do hall"']);
+    // On air only (its theme was changed since).
+    assert.deepEqual(by({ lives: [null, { background: spec(CLIP) }] }), [ON_AIR_USE]);
+    assert.deepEqual(by({ lives: [{ defaultBackground: spec(CLIP) }] }), [ON_AIR_USE]);
+    assert.deepEqual(by({ services: [{ title: "Ceia", background: spec(CLIP) }], lives: [{ defaultBackground: spec(CLIP) }] }), ['Culto "Ceia"'], "the papel de parede is the culto's: said once");
+    // A list that could not be read: nothing leaves by a guess.
+    assert.deepEqual(by({ themes: null }), [UNREAD_USE]);
+    assert.deepEqual(by({ user: null }), [UNREAD_USE], "the profile too: it has the papel de parede and the Tela ociosa");
+    assert.deepEqual(by({ user: null, themes: [{ name: "Noite", background: spec(CLIP) }] }), ['Tema "Noite"']);
 });
 
-test("the look of a background still in use stays when its file leaves the library (DEZ-380)", () => {
+test("the look of a background taken while its file was leaving stays, hidden (DEZ-380)", () => {
     const pref = { id: "p1", source: CLIP, dim_pct: 60 };
     const [entry] = backgroundList({ videos: [{ id: "m1", url: CLIP, title: "Clipe" }], prefs: [pref] });
     const used = backgroundUse({ themes: [{ background: spec(CLIP) }] });
